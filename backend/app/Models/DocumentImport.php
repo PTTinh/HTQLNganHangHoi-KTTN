@@ -1,0 +1,38 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class DocumentImport extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'uploaded_by',
+        'original_filename',
+        'file_path',
+        'file_type',
+        'parsed_count',
+        'status',
+    ];
+
+    public function uploader(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'uploaded_by');
+    }
+
+    public function questions(): HasMany
+    {
+        return $this->hasMany(Question::class, 'import_id');
+    }
+
+    public function exams(): HasMany
+    {
+        return $this->hasMany(Exam::class, 'import_id');
+    }
+}
+

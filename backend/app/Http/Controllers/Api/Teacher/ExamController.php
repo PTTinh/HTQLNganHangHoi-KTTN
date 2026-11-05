@@ -1,0 +1,339 @@
+<?php
+
+namespace App\Http\Controllers\Api\Teacher;
+
+use App\Enums\Difficulty;
+use App\Enums\ExamType;
+use App\Enums\ReviewMode;
+use App\Http\Controllers\Controller;
+use App\Models\Exam;
+use App\Models\ExamClassroom;
+use App\Models\ExamMatrix;
+use App\Models\ExamQuestion;
+use App\Services\MatrixGeneratorService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+
+class ExamController extends Controller
+{
+    public function __construct(
+        protected MatrixGeneratorService $matrixService
+    ) {}
+
+    public function index(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $query = Exam::with(['subject:id,code,name', 'teacher:id,full_name'])
+            ->withCount(['classrooms', 'examQuestions', 'matrices', 'attempts']);
+
+        if ($user->isTeacher()) {
+            $query->where('teacher_id', $user->id);
+        }
+
+        if ($subjectId = $request->input('subject_id')) {
+            $query->where('subject_id', $subjectId);
+        }
+
+        if ($status = $request->input('status')) {
+            $query->where('status', $status);
+        }
+
+        if ($search = $request->input('search')) {
+            $query->where(function ($q) use ($search) {
+                $q->where('title', 'like', "%{$search}%")
+                    ->orWhere('exam_code', 'like', "%{$search}%");
+            });
+        }
+
+        $exams = $query->orderBy('id', 'desc')->paginate($request->input('per_page', 15));
+
+        return response()->json($exams);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'subject_id' => 'required|exists:subjects,id',
+            'title' => 'required|string|max:255',
+            'description' => 'nullable|string',
+            'exam_type' => ['required', Rule::enum(ExamType::class)],
+            'duration_minutes' => 'required|integer|min:1|max:360',
+            'start_time' => 'required|date',
+            'end_time' => 'required|date|after:start_time',
+            'max_attempts' => 'nullable|integer|min:0',
+            'total_score_scale' => 'nullable|numeric|min:1|max:100',
+            'shuffle_questions' => 'boolean',
+            'shuffle_options' => 'boolean',
+            'review_mode' => ['nullable', Rule::enum(ReviewMode::class)],
+            'max_cheat_warnings' => 'nullable|integer|min:1|max:20',
+            'access_password' => 'nullable|string|max:50',
+            'classroom_ids' => 'nullable|array',
+            'classroom_ids.*' => 'exists:classrooms,id',
+        ]);
+
+        $validated['teacher_id'] = $request->user()->id;
+        $validated['exam_code'] = 'EX' . strtoupper(Str::random(6));
+        $validated['status'] = 'draft';
+        $validated['max_attempts'] = $validated['max_attempts'] ?? 1;
+        $validated['total_score_scale'] = $validated['total_score_scale'] ?? 10.0;
+        $validated['max_cheat_warnings'] = $validated['max_cheat_warnings'] ?? 3;
+        $validated['review_mode'] = $validated['review_mode'] ?? ReviewMode::AfterClosed->value;
+
+        $exam = DB::transaction(function () use ($validated) {
+            $classroomIds = $validated['classroom_ids'] ?? [];
+            unset($validated['classroom_ids']);
+
+            $exam = Exam::create($validated);
+
+            if (!empty($classroomIds)) {
+                foreach ($classroomIds as $cId) {
+                    ExamClassroom::create([
+                        'exam_id' => $exam->id,
+                        'classroom_id' => $cId,
+                    ]);
+                }
+            }
+
+            return $exam;
+        });
+
+        $exam->load(['subject:id,code,name', 'classrooms:id,name,class_code']);
+
+        return response()->json([
+            'message' => 'Tạo kỳ thi thành công.',
+            'exam' => $exam,
+        ], 201);
+    }
+
+    public function show(int $id): JsonResponse
+    {
+        $exam = Exam::with([
+            'subject:id,code,name',
+            'teacher:id,full_name,email',
+            'classrooms:id,name,class_code',
+            'examQuestions.question.options',
+            'matrices.category:id,name',
+        ])
+            ->withCount(['attempts'])
+            ->findOrFail($id);
+
+        if ($exam->examQuestions) {
+            foreach ($exam->examQuestions as $eq) {
+                if ($eq->question && $eq->question->options) {
+                    $eq->question->options->each->makeVisible('is_correct');
+                }
+            }
+        }
+
+        return response()->json($exam);
+    }
+
+    public function update(Request $request, int $id): JsonResponse
+    {
+        $exam = Exam::withCount('attempts')->findOrFail($id);
+
+        if ($exam->attempts_count > 0) {
+            // Limited update if attempts exist
+            $validated = $request->validate([
+                'title' => 'required|string|max:255',
+                'description' => 'nullable|string',
+                'end_time' => 'required|date|after:' . $exam->start_time->toISOString(),
+                'review_mode' => ['required', Rule::enum(ReviewMode::class)],
+            ]);
+            $exam->update($validated);
+            return response()->json([
+                'message' => 'Đã cập nhật thông tin kỳ thi (cấu hình câu hỏi không thể thay đổi do đã có thí sinh làm bài).',
+                'exam' => $exam,
+            ]);
+        }
+
+        $validated = $request->validate([
+            'title' => 'required|string|max:255',
+            'description' => 'nullable|string',
+            'duration_minutes' => 'required|integer|min:1|max:360',
+            'start_time' => 'required|date',
+            'end_time' => 'required|date|after:start_time',
+            'max_attempts' => 'nullable|integer|min:0',
+            'total_score_scale' => 'nullable|numeric|min:1|max:100',
+            'shuffle_questions' => 'boolean',
+            'shuffle_options' => 'boolean',
+            'review_mode' => ['nullable', Rule::enum(ReviewMode::class)],
+            'max_cheat_warnings' => 'nullable|integer|min:1|max:20',
+            'access_password' => 'nullable|string|max:50',
+            'classroom_ids' => 'nullable|array',
+            'classroom_ids.*' => 'exists:classrooms,id',
+        ]);
+
+        DB::transaction(function () use ($exam, $validated) {
+            if (isset($validated['classroom_ids'])) {
+                $exam->classrooms()->sync($validated['classroom_ids']);
+                unset($validated['classroom_ids']);
+            }
+            $exam->update($validated);
+        });
+
+        $exam->load(['subject:id,code,name', 'classrooms:id,name,class_code']);
+
+        return response()->json([
+            'message' => 'Cập nhật kỳ thi thành công.',
+            'exam' => $exam,
+        ]);
+    }
+
+    public function destroy(int $id): JsonResponse
+    {
+        $exam = Exam::withCount('attempts')->findOrFail($id);
+
+        if ($exam->attempts_count > 0) {
+            return response()->json(['message' => 'Không thể xóa kỳ thi đã có thí sinh làm bài.'], 422);
+        }
+
+        $exam->delete();
+
+        return response()->json(['message' => 'Đã xóa kỳ thi thành công.']);
+    }
+
+    public function updateFixedQuestions(Request $request, int $id): JsonResponse
+    {
+        $exam = Exam::withCount('attempts')->findOrFail($id);
+
+        if ($exam->attempts_count > 0) {
+            return response()->json(['message' => 'Không thể sửa danh sách câu hỏi khi đã có thí sinh làm bài.'], 422);
+        }
+
+        if ($exam->exam_type !== ExamType::Fixed) {
+            return response()->json(['message' => 'Chức năng chỉ áp dụng cho đề thi cố định.'], 422);
+        }
+
+        $validated = $request->validate([
+            'questions' => 'required|array|min:1',
+            'questions.*.question_id' => 'required|exists:questions,id',
+            'questions.*.score' => 'required|numeric|min:0.01',
+            'questions.*.order_index' => 'nullable|integer',
+        ]);
+
+        DB::transaction(function () use ($exam, $validated) {
+            $exam->examQuestions()->delete();
+
+            foreach ($validated['questions'] as $idx => $item) {
+                ExamQuestion::create([
+                    'exam_id' => $exam->id,
+                    'question_id' => $item['question_id'],
+                    'score' => $item['score'],
+                    'order_index' => $item['order_index'] ?? ($idx + 1),
+                ]);
+            }
+        });
+
+        return response()->json([
+            'message' => 'Đã lưu danh sách câu hỏi cho đề thi cố định.',
+            'total_questions' => count($validated['questions']),
+        ]);
+    }
+
+    public function checkMatrix(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'matrices' => 'required|array|min:1',
+            'matrices.*.category_id' => 'required|exists:question_categories,id',
+            'matrices.*.difficulty' => ['required', Rule::enum(Difficulty::class)],
+            'matrices.*.question_count' => 'required|integer|min:1',
+            'matrices.*.score_per_question' => 'required|numeric|min:0.01',
+        ]);
+
+        $result = $this->matrixService->checkAvailability($validated['matrices']);
+
+        return response()->json($result);
+    }
+
+    public function updateMatrix(Request $request, int $id): JsonResponse
+    {
+        $exam = Exam::withCount('attempts')->findOrFail($id);
+
+        if ($exam->attempts_count > 0) {
+            return response()->json(['message' => 'Không thể sửa ma trận khi đã có thí sinh làm bài.'], 422);
+        }
+
+        if ($exam->exam_type !== ExamType::Matrix) {
+            return response()->json(['message' => 'Chức năng chỉ áp dụng cho đề thi sinh theo ma trận.'], 422);
+        }
+
+        $validated = $request->validate([
+            'matrices' => 'required|array|min:1',
+            'matrices.*.category_id' => 'required|exists:question_categories,id',
+            'matrices.*.difficulty' => ['required', Rule::enum(Difficulty::class)],
+            'matrices.*.question_count' => 'required|integer|min:1',
+            'matrices.*.score_per_question' => 'required|numeric|min:0.01',
+        ]);
+
+        // Check availability
+        $check = $this->matrixService->checkAvailability($validated['matrices']);
+        if (!$check['is_valid']) {
+            return response()->json([
+                'message' => 'Số lượng câu hỏi trong ngân hàng không đủ để đáp ứng ma trận đề thi.',
+                'details' => $check,
+            ], 422);
+        }
+
+        DB::transaction(function () use ($exam, $validated) {
+            $exam->matrices()->delete();
+
+            foreach ($validated['matrices'] as $item) {
+                ExamMatrix::create([
+                    'exam_id' => $exam->id,
+                    'category_id' => $item['category_id'],
+                    'difficulty' => $item['difficulty'],
+                    'question_count' => $item['question_count'],
+                    'score_per_question' => $item['score_per_question'],
+                ]);
+            }
+        });
+
+        return response()->json([
+            'message' => 'Đã lưu cấu hình ma trận đề thi.',
+            'summary' => $check,
+        ]);
+    }
+
+    public function publish(int $id): JsonResponse
+    {
+        $exam = Exam::with(['examQuestions', 'matrices'])->findOrFail($id);
+
+        if ($exam->exam_type === ExamType::Fixed && $exam->examQuestions->isEmpty()) {
+            return response()->json(['message' => 'Đề thi cố định chưa có câu hỏi nào.'], 422);
+        }
+
+        if ($exam->exam_type === ExamType::Matrix) {
+            if ($exam->matrices->isEmpty()) {
+                return response()->json(['message' => 'Đề thi ma trận chưa được thiết lập các quy tắc rút đề.'], 422);
+            }
+            $check = $this->matrixService->checkAvailability($exam->matrices->toArray());
+            if (!$check['is_valid']) {
+                return response()->json(['message' => 'Ngân hàng câu hỏi hiện không đủ số lượng để sinh đề theo ma trận.'], 422);
+            }
+        }
+
+        $exam->update(['status' => 'published']);
+
+        return response()->json([
+            'message' => 'Đã phát hành kỳ thi thành công.',
+            'exam' => $exam,
+        ]);
+    }
+
+    public function close(int $id): JsonResponse
+    {
+        $exam = Exam::findOrFail($id);
+        $exam->update(['status' => 'closed']);
+
+        return response()->json([
+            'message' => 'Đã đóng kỳ thi thành công.',
+            'exam' => $exam,
+        ]);
+    }
+}
+

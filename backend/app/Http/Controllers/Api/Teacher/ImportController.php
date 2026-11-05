@@ -1,0 +1,208 @@
+<?php
+
+namespace App\Http\Controllers\Api\Teacher;
+
+use App\Enums\Difficulty;
+use App\Enums\ExamType;
+use App\Enums\ReviewMode;
+use App\Http\Controllers\Controller;
+use App\Models\DocumentImport;
+use App\Models\Exam;
+use App\Models\ExamClassroom;
+use App\Models\ExamQuestion;
+use App\Models\Question;
+use App\Models\QuestionOption;
+use App\Services\DocumentParser\DocxExtractor;
+use App\Services\DocumentParser\PdfExtractor;
+use App\Services\DocumentParser\QuestionTextParser;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+
+class ImportController extends Controller
+{
+    public function __construct(
+        protected DocxExtractor $docxExtractor,
+        protected PdfExtractor $pdfExtractor,
+        protected QuestionTextParser $textParser
+    ) {}
+
+    public function index(Request $request): JsonResponse
+    {
+        $imports = DocumentImport::where('uploaded_by', $request->user()->id)
+            ->withCount('questions')
+            ->orderBy('id', 'desc')
+            ->paginate(15);
+
+        return response()->json($imports);
+    }
+
+    public function parse(Request $request): JsonResponse
+    {
+        $request->validate([
+            'file' => 'required|file|mimes:docx,pdf|max:15360',
+        ]);
+
+        $file = $request->file('file');
+        $originalFilename = $file->getClientOriginalName();
+        $ext = strtolower($file->getClientOriginalExtension());
+
+        // Save original file to public storage
+        $storedPath = $file->storeAs('imports', uniqid('doc_') . '.' . $ext, 'public');
+        $absolutePath = Storage::disk('public')->path($storedPath);
+        $fileUrl = Storage::disk('public')->url($storedPath);
+
+        // Create import record
+        $import = DocumentImport::create([
+            'uploaded_by' => $request->user()->id,
+            'original_filename' => $originalFilename,
+            'file_path' => $storedPath,
+            'file_type' => $ext,
+            'status' => 'draft',
+        ]);
+
+        try {
+            if ($ext === 'docx') {
+                $rawText = $this->docxExtractor->extract($absolutePath, $import->id);
+            } else {
+                $rawText = $this->pdfExtractor->extract($absolutePath);
+            }
+
+            $draftQuestions = $this->textParser->parse($rawText);
+
+            return response()->json([
+                'import_id' => $import->id,
+                'original_filename' => $originalFilename,
+                'file_url' => $fileUrl,
+                'file_type' => $ext,
+                'draft_questions' => $draftQuestions,
+                'total_parsed' => count($draftQuestions),
+                'error_count' => count(array_filter($draftQuestions, fn ($q) => $q['has_error'])),
+            ]);
+        } catch (\Throwable $e) {
+            $import->update(['status' => 'failed']);
+            return response()->json([
+                'message' => 'Lỗi khi xử lý bóc tách tài liệu: ' . $e->getMessage(),
+            ], 422);
+        }
+    }
+
+    public function confirm(Request $request, int $id): JsonResponse
+    {
+        $import = DocumentImport::findOrFail($id);
+
+        if ($import->uploaded_by !== $request->user()->id && !$request->user()->isAdmin()) {
+            return response()->json(['message' => 'Bạn không sở hữu bản bóc tách này.'], 403);
+        }
+
+        $validated = $request->validate([
+            'questions' => 'required|array|min:1',
+            'questions.*.content' => 'required|string',
+            'questions.*.difficulty' => ['required', Rule::enum(Difficulty::class)],
+            'questions.*.category_id' => 'required|exists:question_categories,id',
+            'questions.*.explanation' => 'nullable|string',
+            'questions.*.options' => 'required|array|min:2',
+            'questions.*.options.*.label' => 'required|string',
+            'questions.*.options.*.content' => 'required|string',
+            'questions.*.options.*.is_correct' => 'required|boolean',
+
+            // Optional direct fixed exam creation (Azota flow)
+            'create_exam' => 'nullable|array',
+            'create_exam.title' => 'required_with:create_exam|string|max:255',
+            'create_exam.subject_id' => 'required_with:create_exam|exists:subjects,id',
+            'create_exam.classroom_id' => 'nullable|exists:classrooms,id',
+            'create_exam.duration_minutes' => 'required_with:create_exam|integer|min:5|max:300',
+            'create_exam.start_time' => 'required_with:create_exam|date',
+            'create_exam.end_time' => 'required_with:create_exam|date|after:create_exam.start_time',
+            'create_exam.review_mode' => ['nullable', Rule::enum(ReviewMode::class)],
+        ]);
+
+        $createdQuestionIds = [];
+        $createdExam = null;
+
+        DB::transaction(function () use ($import, $validated, $request, &$createdQuestionIds, &$createdExam) {
+            foreach ($validated['questions'] as $qData) {
+                $q = Question::create([
+                    'category_id' => $qData['category_id'],
+                    'created_by' => $request->user()->id,
+                    'import_id' => $import->id,
+                    'content' => $qData['content'],
+                    'difficulty' => $qData['difficulty'],
+                    'explanation' => $qData['explanation'] ?? null,
+                    'is_active' => true,
+                ]);
+
+                foreach ($qData['options'] as $sIdx => $opt) {
+                    QuestionOption::create([
+                        'question_id' => $q->id,
+                        'label' => $opt['label'],
+                        'content' => $opt['content'],
+                        'is_correct' => $opt['is_correct'],
+                        'sort_order' => $sIdx + 1,
+                    ]);
+                }
+
+                $createdQuestionIds[] = $q->id;
+            }
+
+            // Create fixed exam if requested
+            if (!empty($validated['create_exam'])) {
+                $examData = $validated['create_exam'];
+                $examCode = 'AZ' . strtoupper(Str::random(6));
+
+                $exam = Exam::create([
+                    'teacher_id' => $request->user()->id,
+                    'subject_id' => $examData['subject_id'],
+                    'import_id' => $import->id,
+                    'title' => $examData['title'],
+                    'exam_code' => $examCode,
+                    'exam_type' => ExamType::Fixed,
+                    'duration_minutes' => $examData['duration_minutes'],
+                    'start_time' => $examData['start_time'],
+                    'end_time' => $examData['end_time'],
+                    'max_attempts' => 1,
+                    'total_score_scale' => 10.0,
+                    'shuffle_questions' => true,
+                    'shuffle_options' => true,
+                    'review_mode' => $examData['review_mode'] ?? ReviewMode::FullReview,
+                    'max_cheat_warnings' => 3,
+                    'status' => 'published',
+                ]);
+
+                if (!empty($examData['classroom_id'])) {
+                    ExamClassroom::create([
+                        'exam_id' => $exam->id,
+                        'classroom_id' => $examData['classroom_id'],
+                    ]);
+                }
+
+                $scorePerQuestion = 10.0 / count($createdQuestionIds);
+                foreach ($createdQuestionIds as $order => $qId) {
+                    ExamQuestion::create([
+                        'exam_id' => $exam->id,
+                        'question_id' => $qId,
+                        'score' => $scorePerQuestion,
+                        'order_index' => $order + 1,
+                    ]);
+                }
+
+                $createdExam = $exam;
+            }
+
+            $import->update([
+                'status' => 'completed',
+                'parsed_count' => count($createdQuestionIds),
+            ]);
+        });
+
+        return response()->json([
+            'message' => 'Lưu câu hỏi thành công.',
+            'imported_count' => count($createdQuestionIds),
+            'exam' => $createdExam,
+        ], 201);
+    }
+}
+

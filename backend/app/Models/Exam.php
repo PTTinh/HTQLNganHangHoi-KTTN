@@ -1,0 +1,120 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\ExamType;
+use App\Enums\ReviewMode;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class Exam extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'teacher_id',
+        'subject_id',
+        'import_id',
+        'title',
+        'description',
+        'exam_code',
+        'exam_type',
+        'duration_minutes',
+        'start_time',
+        'end_time',
+        'max_attempts',
+        'total_score_scale',
+        'shuffle_questions',
+        'shuffle_options',
+        'review_mode',
+        'max_cheat_warnings',
+        'access_password',
+        'status',
+    ];
+
+    protected $hidden = [
+        'access_password',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'exam_type' => ExamType::class,
+            'review_mode' => ReviewMode::class,
+            'start_time' => 'datetime',
+            'end_time' => 'datetime',
+            'shuffle_questions' => 'boolean',
+            'shuffle_options' => 'boolean',
+            'total_score_scale' => 'float',
+            'max_attempts' => 'integer',
+            'max_cheat_warnings' => 'integer',
+            'duration_minutes' => 'integer',
+        ];
+    }
+
+    public function teacher(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'teacher_id');
+    }
+
+    public function subject(): BelongsTo
+    {
+        return $this->belongsTo(Subject::class);
+    }
+
+    public function import(): BelongsTo
+    {
+        return $this->belongsTo(DocumentImport::class, 'import_id');
+    }
+
+    public function classrooms(): BelongsToMany
+    {
+        return $this->belongsToMany(Classroom::class, 'exam_classrooms');
+    }
+
+    public function examQuestions(): HasMany
+    {
+        return $this->hasMany(ExamQuestion::class)->orderBy('order_index');
+    }
+
+    public function questions(): BelongsToMany
+    {
+        return $this->belongsToMany(Question::class, 'exam_questions')
+            ->withPivot(['id', 'score', 'order_index'])
+            ->withTimestamps()
+            ->orderByPivot('order_index');
+    }
+
+    public function matrices(): HasMany
+    {
+        return $this->hasMany(ExamMatrix::class);
+    }
+
+    public function attempts(): HasMany
+    {
+        return $this->hasMany(ExamAttempt::class);
+    }
+
+    public function isPublished(): bool
+    {
+        return $this->status === 'published';
+    }
+
+    public function isClosed(): bool
+    {
+        return $this->status === 'closed' || ($this->end_time && now()->isAfter($this->end_time));
+    }
+
+    public function isOpen(): bool
+    {
+        if ($this->status !== 'published') {
+            return false;
+        }
+        $now = now();
+        return $now->gte($this->start_time) && $now->lte($this->end_time);
+    }
+}
+
