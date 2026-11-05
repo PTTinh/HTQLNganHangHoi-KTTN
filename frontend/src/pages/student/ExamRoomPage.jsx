@@ -10,6 +10,7 @@ import {
   Tag,
   Modal,
   Badge,
+  Input,
   Spin,
   Typography,
   message,
@@ -25,6 +26,7 @@ import {
   SendOutlined,
   CloudSyncOutlined,
   WarningOutlined,
+  LockOutlined,
 } from '@ant-design/icons';
 import api from '../../api/client';
 import MathContent from '../../components/MathContent';
@@ -34,12 +36,20 @@ const { Title, Text } = Typography;
 export default function ExamRoomPage() {
   const { examId } = useParams();
   const navigate = useNavigate();
+  const localDraftKey = `exam_draft_${examId}`;
 
   const [loading, setLoading] = useState(true);
   const [paper, setPaper] = useState(null);
   const [answers, setAnswers] = useState({}); // { [question_id]: selected_option_id }
   const [flags, setFlags] = useState({}); // { [question_id]: boolean }
+  const answersRef = useRef({});
+  const flagsRef = useRef({});
   const [currentQIndex, setCurrentQIndex] = useState(0);
+
+  // Password modal state
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const [accessPassword, setAccessPassword] = useState('');
+  const [passwordError, setPasswordError] = useState('');
 
   // Timer
   const [remainingSeconds, setRemainingSeconds] = useState(0);
@@ -48,6 +58,32 @@ export default function ExamRoomPage() {
   const [syncStatus, setSyncStatus] = useState('synced'); // 'synced', 'saving', 'error'
   const dirtyAnswersRef = useRef(new Set());
   const debounceTimerRef = useRef(null);
+  const blurTimerRef = useRef(null);
+  const timeoutSubmittingRef = useRef(false);
+
+  useEffect(() => {
+    if (!paper) return;
+    let active = true;
+    const refresh = async () => {
+      try {
+        const { data } = await api.get(`/student/attempts/${paper.attempt_id}`);
+        if (!active) return;
+        if (data.status !== 'in_progress') {
+          localStorage.removeItem(localDraftKey);
+          navigate(`/student/exam-result/${paper.attempt_id}`, { replace: true });
+        } else {
+          setRemainingSeconds(data.remaining_seconds);
+        }
+      } catch { /* Keep the local draft during a connection failure. */ }
+    };
+    const timer = setInterval(refresh, 15000);
+    window.addEventListener('focus', refresh);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [paper, localDraftKey, navigate]);
 
   // Anti-cheat
   const [violationCount, setViolationCount] = useState(0);
@@ -78,6 +114,7 @@ export default function ExamRoomPage() {
       document.removeEventListener('cut', handleCopyPaste);
       document.removeEventListener('paste', handleCopyPaste);
       if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+      if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
     };
   }, [examId]);
 
@@ -87,8 +124,8 @@ export default function ExamRoomPage() {
 
     const recordViolation = async (type, details) => {
       const now = Date.now();
-      // Debounce violation logs within 1.5 seconds to prevent multi-fire on single tab switch
-      if (now - lastViolationTimeRef.current < 1500) return;
+      // Debounce violation logs within 2 seconds to prevent multi-fire on single tab switch
+      if (now - lastViolationTimeRef.current < 2000) return;
       lastViolationTimeRef.current = now;
 
       try {
@@ -101,6 +138,7 @@ export default function ExamRoomPage() {
         setViolationCount(newCount);
 
         if (res.data.force_submitted) {
+          localStorage.removeItem(localDraftKey);
           Modal.error({
             title: 'Bài thi bị đình chỉ!',
             content: res.data.message,
@@ -113,6 +151,7 @@ export default function ExamRoomPage() {
         }
       } catch (err) {
         if (err.response?.status === 403 && err.response?.data?.force_submitted) {
+          localStorage.removeItem(localDraftKey);
           Modal.error({
             title: 'Bài thi bị đình chỉ!',
             content: err.response.data.message,
@@ -125,12 +164,26 @@ export default function ExamRoomPage() {
 
     const handleVisibilityChange = () => {
       if (document.hidden) {
+        if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
         recordViolation('tab_switch', 'Thí sinh chuyển sang tab hoặc cửa sổ khác');
       }
     };
 
     const handleWindowBlur = () => {
-      recordViolation('window_blur', 'Thí sinh click ra ngoài màn hình thi');
+      // Only penalize window blur if focus stays outside the window for > 3 seconds (avoids OS popups/IME false positives)
+      if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+      blurTimerRef.current = setTimeout(() => {
+        if (!document.hidden && !document.hasFocus()) {
+          recordViolation('window_blur', 'Thí sinh rời tiêu điểm màn hình thi quá 3 giây');
+        }
+      }, 3000);
+    };
+
+    const handleWindowFocus = () => {
+      if (blurTimerRef.current) {
+        clearTimeout(blurTimerRef.current);
+        blurTimerRef.current = null;
+      }
     };
 
     const handleFullscreenChange = () => {
@@ -141,52 +194,89 @@ export default function ExamRoomPage() {
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('blur', handleWindowBlur);
+    window.addEventListener('focus', handleWindowFocus);
     document.addEventListener('fullscreenchange', handleFullscreenChange);
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('blur', handleWindowBlur);
+      window.removeEventListener('focus', handleWindowFocus);
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
     };
   }, [paper]);
 
   // Timer countdown
   useEffect(() => {
-    if (remainingSeconds <= 0) return;
+    if (!paper || loading) return;
+    if (remainingSeconds <= 0) {
+      handleAutoSubmitTimeOut();
+      return;
+    }
+    const timer = setTimeout(() => setRemainingSeconds((prev) => Math.max(0, prev - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [remainingSeconds, paper, loading]);
 
-    const timer = setInterval(() => {
-      setRemainingSeconds((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          handleAutoSubmitTimeOut();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [remainingSeconds]);
-
-  const initExam = async () => {
+  const initExam = async (passwordAttempt = null) => {
     setLoading(true);
+    setPasswordError('');
     try {
-      const res = await api.post(`/student/exams/${examId}/start`);
+      const payload = passwordAttempt ? { access_password: passwordAttempt } : {};
+      const res = await api.post(`/student/exams/${examId}/start`, payload);
       const data = res.data;
+      setPasswordModalOpen(false);
       setPaper(data);
       setRemainingSeconds(data.remaining_seconds);
       setViolationCount(data.violation_count);
       setMaxWarnings(data.max_cheat_warnings);
 
-      // Restore previously answered
+      // Restore previously answered from server + merge any unsynced local draft for same attempt
       const initialAnswers = {};
       const initialFlags = {};
       (data.questions || []).forEach((q) => {
         if (q.selected_option_id) initialAnswers[q.question_id] = q.selected_option_id;
         if (q.is_flagged) initialFlags[q.question_id] = true;
       });
+
+      try {
+        const rawDraft = localStorage.getItem(localDraftKey);
+        if (rawDraft) {
+          const parsedDraft = JSON.parse(rawDraft);
+          if (parsedDraft.attempt_id === data.attempt_id) {
+            Object.assign(initialAnswers, parsedDraft.answers || {});
+            Object.assign(initialFlags, parsedDraft.flags || {});
+          }
+        }
+      } catch (e) {}
+
+      answersRef.current = initialAnswers;
+      flagsRef.current = initialFlags;
       setAnswers(initialAnswers);
       setFlags(initialFlags);
+
+      dirtyAnswersRef.current.clear();
+      for (const q of data.questions || []) {
+        if ((initialAnswers[q.question_id] ?? null) !== (q.selected_option_id ?? null)
+          || Boolean(initialFlags[q.question_id]) !== Boolean(q.is_flagged)) {
+          dirtyAnswersRef.current.add(q.question_id);
+        }
+      }
+      if (dirtyAnswersRef.current.size > 0) {
+        const restored = [...dirtyAnswersRef.current];
+        setSyncStatus('saving');
+        try {
+          await api.put(`/student/attempts/${data.attempt_id}/sync-answers`, {
+            answers: restored.map((id) => ({
+              question_id: id,
+              selected_option_id: initialAnswers[id] ?? null,
+              is_flagged: Boolean(initialFlags[id]),
+            })),
+          });
+          restored.forEach((id) => dirtyAnswersRef.current.delete(id));
+          setSyncStatus('synced');
+        } catch {
+          setSyncStatus('error');
+        }
+      }
 
       // Request fullscreen
       try {
@@ -195,26 +285,52 @@ export default function ExamRoomPage() {
         }
       } catch (e) {}
     } catch (err) {
-      message.error(err.response?.data?.message || 'Không thể bắt đầu làm bài.');
-      navigate('/student/exams');
+      const errors = err.response?.data?.errors;
+      if (err.response?.status === 422 && errors?.access_password) {
+        setPasswordModalOpen(true);
+        if (passwordAttempt !== null) {
+          setPasswordError(errors.access_password[0] || 'Mật khẩu phòng thi không chính xác.');
+        }
+      } else {
+        message.error(err.response?.data?.message || 'Không thể bắt đầu làm bài.');
+        navigate('/student/exams');
+      }
     } finally {
       setLoading(false);
     }
   };
 
+  const persistLocalDraft = (nextAnswers, nextFlags) => {
+    if (!paper) return;
+    try {
+      localStorage.setItem(
+        localDraftKey,
+        JSON.stringify({
+          attempt_id: paper.attempt_id,
+          answers: nextAnswers,
+          flags: nextFlags,
+          updated_at: Date.now(),
+        })
+      );
+    } catch (e) {}
+  };
+
   const handleSelectOption = (questionId, optionId) => {
-    setAnswers((prev) => ({ ...prev, [questionId]: optionId }));
+    const nextAnswers = { ...answersRef.current, [questionId]: optionId };
+    answersRef.current = nextAnswers;
+    setAnswers(nextAnswers);
+    persistLocalDraft(nextAnswers, flagsRef.current);
     dirtyAnswersRef.current.add(questionId);
     triggerAutoSave();
   };
 
   const handleToggleFlag = (questionId) => {
-    setFlags((prev) => {
-      const updated = { ...prev, [questionId]: !prev[questionId] };
-      dirtyAnswersRef.current.add(questionId);
-      triggerAutoSave();
-      return updated;
-    });
+    const nextFlags = { ...flagsRef.current, [questionId]: !flagsRef.current[questionId] };
+    flagsRef.current = nextFlags;
+    setFlags(nextFlags);
+    persistLocalDraft(answersRef.current, nextFlags);
+    dirtyAnswersRef.current.add(questionId);
+    triggerAutoSave();
   };
 
   const triggerAutoSave = useCallback(() => {
@@ -224,46 +340,88 @@ export default function ExamRoomPage() {
     debounceTimerRef.current = setTimeout(async () => {
       if (!paper || dirtyAnswersRef.current.size === 0) return;
 
+      const currentAnswers = answersRef.current;
+      const currentFlags = flagsRef.current;
       const payload = Array.from(dirtyAnswersRef.current).map((qId) => ({
-        question_id: qId,
-        selected_option_id: answers[qId] || null,
-        is_flagged: Boolean(flags[qId]),
+        question_id: Number(qId),
+        selected_option_id: currentAnswers[qId] || null,
+        is_flagged: Boolean(currentFlags[qId]),
       }));
 
       try {
-        await api.put(`/student/attempts/${paper.attempt_id}/sync-answers`, { answers: payload });
-        dirtyAnswersRef.current.clear();
-        setSyncStatus('synced');
+        const res = await api.put(`/student/attempts/${paper.attempt_id}/sync-answers`, { answers: payload });
+        payload.forEach((item) => {
+          const id = item.question_id;
+          if ((answersRef.current[id] ?? null) === item.selected_option_id
+            && Boolean(flagsRef.current[id]) === item.is_flagged) {
+            dirtyAnswersRef.current.delete(id);
+          }
+        });
+        setSyncStatus(dirtyAnswersRef.current.size ? 'saving' : 'synced');
+        if (typeof res.data?.remaining_seconds === 'number') {
+          setRemainingSeconds(res.data.remaining_seconds);
+        }
       } catch (err) {
         setSyncStatus('error');
       }
-    }, 2500); // 2.5s debounce
-  }, [paper, answers, flags]);
+    }, 2000); // 2s debounce using up-to-date refs
+  }, [paper]);
+
+  useEffect(() => {
+    if (!paper) return;
+    const timer = setInterval(() => {
+      if (dirtyAnswersRef.current.size > 0) triggerAutoSave();
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [paper, triggerAutoSave]);
 
   const handleAutoSubmitTimeOut = async () => {
-    message.warning('Hết thời gian làm bài! Hệ thống đang tự động nộp bài...');
+    if (!paper || timeoutSubmittingRef.current) return;
+    timeoutSubmittingRef.current = true;
     try {
+      const { data } = await api.get(`/student/attempts/${paper.attempt_id}`);
+      if (data.status !== 'in_progress') {
+        localStorage.removeItem(localDraftKey);
+        navigate(`/student/exam-result/${paper.attempt_id}`, { replace: true });
+        return;
+      }
+      if (data.remaining_seconds > 0) {
+        setRemainingSeconds(data.remaining_seconds);
+        return;
+      }
+      message.warning('Hết thời gian làm bài! Hệ thống đang tự động nộp bài...');
+      const currentAnswers = answersRef.current;
+      const currentFlags = flagsRef.current;
       await api.post(`/student/attempts/${paper.attempt_id}/submit`, {
-        answers: Object.entries(answers).map(([qId, optId]) => ({
+        answers: Object.entries(currentAnswers).map(([qId, optId]) => ({
           question_id: Number(qId),
           selected_option_id: optId,
-          is_flagged: Boolean(flags[qId]),
+          is_flagged: Boolean(currentFlags[qId]),
         })),
       });
-    } catch (e) {}
-    navigate(`/student/exam-result/${paper.attempt_id}`);
+      localStorage.removeItem(localDraftKey);
+      navigate(`/student/exam-result/${paper.attempt_id}`);
+    } catch {
+      setSyncStatus('error');
+      setRemainingSeconds(1);
+    } finally {
+      timeoutSubmittingRef.current = false;
+    }
   };
 
   const handleFinalSubmit = async () => {
     setSubmitting(true);
     try {
-      const payload = Object.entries(answers).map(([qId, optId]) => ({
+      const currentAnswers = answersRef.current;
+      const currentFlags = flagsRef.current;
+      const payload = Object.entries(currentAnswers).map(([qId, optId]) => ({
         question_id: Number(qId),
         selected_option_id: optId,
-        is_flagged: Boolean(flags[qId]),
+        is_flagged: Boolean(currentFlags[qId]),
       }));
 
       await api.post(`/student/attempts/${paper.attempt_id}/submit`, { answers: payload });
+      localStorage.removeItem(localDraftKey);
       message.success('Nộp bài thi thành công!');
       if (document.fullscreenElement) {
         document.exitFullscreen().catch(() => {});
@@ -278,6 +436,36 @@ export default function ExamRoomPage() {
 
   if (loading) {
     return <div style={{ textAlign: 'center', padding: 80 }}><Spin size="large" /></div>;
+  }
+
+  if (passwordModalOpen && !paper) {
+    return (
+      <Modal
+        title={
+          <Space>
+            <LockOutlined style={{ color: '#faad14' }} />
+            <span>Nhập Mật khẩu Phòng thi</span>
+          </Space>
+        }
+        open={true}
+        onOk={() => initExam(accessPassword)}
+        onCancel={() => navigate('/student/exams')}
+        okText="Vào phòng thi"
+        cancelText="Quay lại"
+      >
+        <p>Kỳ thi này được bảo vệ bằng mật khẩu. Vui lòng nhập mật khẩu do giáo viên cung cấp:</p>
+        {passwordError && (
+          <Alert type="error" showIcon message={passwordError} style={{ marginBottom: 12 }} />
+        )}
+        <Input.Password
+          size="large"
+          placeholder="Nhập mật khẩu phòng thi..."
+          value={accessPassword}
+          onChange={(e) => setAccessPassword(e.target.value)}
+          onPressEnter={() => initExam(accessPassword)}
+        />
+      </Modal>
+    );
   }
 
   const currentQ = paper?.questions?.[currentQIndex];

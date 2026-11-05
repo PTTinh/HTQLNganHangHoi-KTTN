@@ -27,38 +27,31 @@ class AttemptService
     public function start(Exam $exam, User $student, ?string $password = null, ?string $ip = null): ExamAttempt
     {
         // 1. Verify exam status and time window
-        if (!$exam->isPublished()) {
+        if (! $exam->isPublished()) {
             throw ValidationException::withMessages(['exam' => ['Kỳ thi chưa được phát hành hoặc đã bị đóng.']]);
         }
 
         $now = now();
         if ($now->lt($exam->start_time)) {
-            throw ValidationException::withMessages(['exam' => ['Kỳ thi chưa đến thời gian mở (' . $exam->start_time->format('H:i d/m/Y') . ').']]);
+            throw ValidationException::withMessages(['exam' => ['Kỳ thi chưa đến thời gian mở ('.$exam->start_time->format('H:i d/m/Y').').']]);
         }
         if ($now->gt($exam->end_time)) {
-            throw ValidationException::withMessages(['exam' => ['Kỳ thi đã kết thúc vào lúc ' . $exam->end_time->format('H:i d/m/Y') . '.']]);
+            throw ValidationException::withMessages(['exam' => ['Kỳ thi đã kết thúc vào lúc '.$exam->end_time->format('H:i d/m/Y').'.']]);
         }
 
-        // 2. Verify password if required
-        if (!empty($exam->access_password)) {
-            if (empty($password) || !Hash::check($password, $exam->access_password)) {
-                throw ValidationException::withMessages(['password' => ['Mật khẩu phòng thi không chính xác.']]);
-            }
-        }
-
-        // 3. Verify classroom membership if assigned to classrooms
+        // 2. Verify classroom membership if assigned to classrooms
         if ($exam->classrooms()->exists()) {
             $hasAccess = ClassroomMember::whereIn('classroom_id', $exam->classrooms()->pluck('classrooms.id'))
                 ->where('student_id', $student->id)
                 ->where('status', 'approved')
                 ->exists();
 
-            if (!$hasAccess) {
+            if (! $hasAccess) {
                 throw ValidationException::withMessages(['exam' => ['Bạn không thuộc danh sách lớp học được giao đề thi này.']]);
             }
         }
 
-        // 4. Check if student currently has an active in_progress attempt (Resume on F5/refresh!)
+        // 3. Check if student currently has an active in_progress attempt (Resume on F5/refresh without re-asking password!)
         $existing = ExamAttempt::where('exam_id', $exam->id)
             ->where('student_id', $student->id)
             ->where('status', AttemptStatus::InProgress)
@@ -71,6 +64,21 @@ class AttemptService
                 app(GradingService::class)->grade($existing, AttemptStatus::AutoSubmitted->value);
             } else {
                 return $existing; // Continue existing attempt!
+            }
+        }
+
+        // 4. Verify password if required for starting a new attempt
+        if (! empty($exam->access_password)) {
+            $storedPassword = $exam->access_password;
+            $isHashed = str_starts_with($storedPassword, '$2y$') || str_starts_with($storedPassword, '$2a$') || str_starts_with($storedPassword, '$argon2');
+            $passwordValid = ! empty($password) && (
+                $isHashed ? Hash::check($password, $storedPassword) : hash_equals($storedPassword, $password)
+            );
+
+            if (! $passwordValid) {
+                throw ValidationException::withMessages([
+                    'access_password' => ['Mật khẩu phòng thi không chính xác hoặc chưa được nhập.'],
+                ]);
             }
         }
 
@@ -99,7 +107,7 @@ class AttemptService
                     ->map(fn ($eq) => ['question_id' => $eq->question_id, 'score' => (float) $eq->score])
                     ->all();
             } else {
-                $items = $this->matrixService->pick($exam->matrices()->get()->all());
+                $items = $this->matrixService->pick($exam->matrices()->get()->all(), $exam->teacher_id);
             }
 
             if (empty($items)) {
@@ -197,6 +205,7 @@ class AttemptService
             'exam_code' => $attempt->exam->exam_code,
             'duration_minutes' => $attempt->exam->duration_minutes,
             'remaining_seconds' => $attempt->remainingSeconds(),
+            'status' => $attempt->status->value,
             'server_time' => now()->toISOString(),
             'started_at' => $attempt->started_at->toISOString(),
             'expires_at' => $attempt->expires_at->toISOString(),
@@ -207,4 +216,3 @@ class AttemptService
         ];
     }
 }
-

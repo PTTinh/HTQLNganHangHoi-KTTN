@@ -5,19 +5,30 @@ namespace App\Services;
 use App\Enums\AttemptStatus;
 use App\Enums\ReviewMode;
 use App\Models\AttemptAnswer;
+use App\Models\Exam;
 use App\Models\ExamAttempt;
 use App\Models\QuestionOption;
 use Illuminate\Support\Facades\DB;
 
 class GradingService
 {
+    public function closeExam(Exam $exam): void
+    {
+        DB::transaction(function () use ($exam) {
+            $exam = Exam::whereKey($exam->id)->lockForUpdate()->firstOrFail();
+            $exam->update(['status' => 'closed']);
+            foreach ($exam->attempts()->where('status', AttemptStatus::InProgress)->get() as $attempt) {
+                $this->grade($attempt, AttemptStatus::AutoSubmitted->value);
+            }
+        });
+        $exam->refresh();
+    }
+
     /**
      * Grade an exam attempt.
      *
-     * @param ExamAttempt $attempt
-     * @param string $status 'submitted', 'auto_submitted', 'violated'
-     * @param array $finalAnswers Optional array of ['question_id', 'selected_option_id', 'is_flagged']
-     * @return ExamAttempt
+     * @param  string  $status  'submitted', 'auto_submitted', 'violated'
+     * @param  array  $finalAnswers  Optional array of ['question_id', 'selected_option_id', 'is_flagged']
      */
     public function grade(ExamAttempt $attempt, string $status = 'submitted', array $finalAnswers = []): ExamAttempt
     {
@@ -27,12 +38,16 @@ class GradingService
         }
 
         return DB::transaction(function () use ($attempt, $status, $finalAnswers) {
+            $attempt = ExamAttempt::whereKey($attempt->id)->lockForUpdate()->firstOrFail();
+            if (! $attempt->isInProgress()) {
+                return $attempt;
+            }
             // 1. Sync final answers if provided
-            if (!empty($finalAnswers)) {
+            if (! empty($finalAnswers)) {
                 foreach ($finalAnswers as $ans) {
                     $qId = (int) ($ans['question_id'] ?? 0);
-                    $optId = !empty($ans['selected_option_id']) ? (int) $ans['selected_option_id'] : null;
-                    $flagged = !empty($ans['is_flagged']);
+                    $optId = ! empty($ans['selected_option_id']) ? (int) $ans['selected_option_id'] : null;
+                    $flagged = ! empty($ans['is_flagged']);
 
                     if ($qId > 0) {
                         AttemptAnswer::where('attempt_id', $attempt->id)
@@ -46,14 +61,30 @@ class GradingService
                 }
             }
 
-            // 2. Perform SQL grading using JOIN with question_options
-            DB::statement('
-                UPDATE attempt_answers aa
-                LEFT JOIN question_options qo ON aa.selected_option_id = qo.id
-                SET aa.is_correct = IF(qo.is_correct = 1, 1, 0),
-                    aa.score_earned = IF(qo.is_correct = 1, aa.max_score, 0)
-                WHERE aa.attempt_id = ?
-            ', [$attempt->id]);
+            // 2. Perform SQL grading using JOIN with question_options (MySQL) or portable fallback
+            if (DB::getDriverName() === 'mysql') {
+                DB::statement('
+                    UPDATE attempt_answers aa
+                    LEFT JOIN question_options qo ON aa.selected_option_id = qo.id
+                    SET aa.is_correct = IF(qo.is_correct = 1, 1, 0),
+                        aa.score_earned = IF(qo.is_correct = 1, aa.max_score, 0)
+                    WHERE aa.attempt_id = ?
+                ', [$attempt->id]);
+            } else {
+                $answers = AttemptAnswer::where('attempt_id', $attempt->id)->get();
+                $selectedIds = $answers->pluck('selected_option_id')->filter()->all();
+                $correctOptionIds = ! empty($selectedIds)
+                    ? QuestionOption::whereIn('id', $selectedIds)->where('is_correct', true)->pluck('id')->flip()
+                    : collect();
+
+                foreach ($answers as $ans) {
+                    $isCorrect = $ans->selected_option_id && $correctOptionIds->has($ans->selected_option_id);
+                    $ans->update([
+                        'is_correct' => $isCorrect,
+                        'score_earned' => $isCorrect ? $ans->max_score : 0,
+                    ]);
+                }
+            }
 
             // 3. Aggregate totals
             $totals = AttemptAnswer::where('attempt_id', $attempt->id)
@@ -89,7 +120,7 @@ class GradingService
      */
     public function formatReviewResult(ExamAttempt $attempt): array
     {
-        $attempt->load(['exam:id,title,exam_code,total_score_scale,review_mode,end_time', 'answers.question.options']);
+        $attempt->load(['exam:id,title,exam_code,status,total_score_scale,review_mode,end_time', 'answers.question.options']);
         $exam = $attempt->exam;
         $reviewMode = $exam->review_mode;
 
@@ -174,4 +205,3 @@ class GradingService
         return $base;
     }
 }
-

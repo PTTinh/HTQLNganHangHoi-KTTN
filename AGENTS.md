@@ -1,0 +1,75 @@
+# Repository guidance
+
+## Project overview
+
+This is a Vietnamese question-bank and online examination system with admin, teacher, and student roles.
+
+- `backend/`: Laravel 12 REST API, PHP 8.2+, Eloquent, MySQL, Sanctum bearer-token authentication.
+- `frontend/`: React 19 JavaScript application, Vite 8, Ant Design, React Router, Zustand, Axios, and Recharts.
+- `t_i_li_u_thi_t_k_h_th_ng_thi_tr_c_nghi_m.md`: system design and intended workflows. Consult it for domain context; check the implementation before assuming a feature or contract exists.
+- The READMEs inside both applications are framework templates rather than project setup guides.
+
+## Code map
+
+- API endpoints: `backend/routes/api.php`; middleware aliases: `backend/bootstrap/app.php`.
+- Controllers: `backend/app/Http/Controllers/Api/{Admin,Teacher,Student}/` and `AuthController.php`.
+- Domain entities and values: `backend/app/Models/` and `backend/app/Enums/`.
+- Exam lifecycle: `AttemptService`, `GradingService`, `MatrixGeneratorService`, and `StatisticsService` in `backend/app/Services/`.
+- Word/PDF extraction and question parsing: `backend/app/Services/DocumentParser/`.
+- Schema and seed data: `backend/database/migrations/` and `backend/database/seeders/`.
+- Expired-attempt submission: `backend/app/Console/Commands/AutoSubmitExpiredAttempts.php`, scheduled every minute in `backend/routes/console.php`.
+- Frontend routes: `frontend/src/router.jsx`; role checks: `frontend/src/components/RoleGuard.jsx`.
+- Pages: `frontend/src/pages/{admin,teacher,student,auth}/`; shared layout: `frontend/src/layouts/AppLayout.jsx`.
+- Shared HTTP client: `frontend/src/api/client.js`; authentication state: `frontend/src/stores/authStore.js`.
+- Sanitized HTML and formula rendering: `frontend/src/components/MathContent.jsx`.
+
+## Development commands
+
+Run commands from the indicated application directory. The workspace uses Windows PowerShell; use separate terminals for long-running processes.
+
+Backend (`backend/`):
+
+```text
+composer install
+php artisan serve --host=127.0.0.1 --port=8000
+php artisan schedule:work
+```
+
+For a fresh installation, copy `.env.example` to `.env` only if `.env` does not exist, configure the local database, generate an application key, and run `php artisan migrate`. Preserve an existing environment and application key. Use `php artisan storage:link` when public uploaded assets need to be served.
+
+Frontend (`frontend/`):
+
+```text
+npm ci
+npm run dev
+npm run lint
+npm run build
+```
+
+Vite defaults to port 5173 and proxies `/api` and `/storage` to `http://127.0.0.1:8000`. Axios uses `/api` as its base URL. Laravel also has its own Vite/package configuration; the React application lives in `frontend/`. `composer run dev` starts Laravel's bundled development processes and does not start the separate React application.
+
+## Verification
+
+- For frontend changes, run `npm run lint` and `npm run build` in `frontend/`. There is currently no frontend test script.
+- For backend changes, run relevant tests with `php artisan test --filter=TestClassName` in `backend/`; use `composer test` for the complete backend suite.
+- `backend/phpunit.xml` configures MySQL at `127.0.0.1:3306` with the dedicated database `doan2_exam_test`. Feature tests use database migrations and can reset the configured database. Verify that testing resolves to the dedicated test database before running them; never point them at application data.
+- Existing feature coverage includes authentication/RBAC, attempts, matrix exams, import confirmation, and statistics. Unit coverage includes question-text parsing and DOCX extraction.
+- For PHP formatting, use `vendor/bin/pint --dirty` from `backend/` only when its scope matches the task; in a dirty worktree, prefer passing the specific changed PHP files to Pint.
+- Add focused regression coverage for behavioral changes to permissions, parsing, grading, and exam state. Report checks actually run and any unavailable prerequisites.
+
+## Implementation conventions
+
+- Follow neighboring code: PHP uses PSR-4 namespaces, four-space indentation, and Laravel conventions; frontend code uses function components, hooks, two-space indentation, and ES modules in `.js`/`.jsx` files.
+- Keep user-facing text in Vietnamese and files encoded as UTF-8. PowerShell output can misrender Vietnamese; verify the encoding before treating displayed text as corrupted or rewriting files.
+- Use existing enum values, Eloquent relationships, services, Axios client, and UI components before introducing parallel abstractions.
+- Keep frontend API calls, request validation, response shapes, pagination, and route definitions consistent when changing an API contract.
+- Enforce permissions and resource ownership on the server. Current teacher routes admit both teacher and admin roles; student routes admit students. Frontend guards are only navigation controls.
+- Preserve server-authoritative attempt timing, stable question/option ordering on resume, answer synchronization, grading state transitions, and review-mode restrictions. Never expose correct answers to students before the configured review policy permits them.
+- Preserve HTML sanitization when rendering imported question content and formulas.
+- Use migrations for schema changes. Avoid database resets, destructive migrations, or seeding over existing data unless the task explicitly requires them.
+
+## Workspace hygiene
+
+- Inspect `git status` before editing and preserve unrelated local changes. Do not revert, reformat, or commit the user's work as part of an unrelated task.
+- Do not print or commit `.env` contents, credentials, tokens, or uploaded private documents. Document configuration through placeholders or `.env.example` when needed.
+- Keep changes focused. Do not edit generated dependencies, build output, caches, or logs. Update dependency manifests and lockfiles together when a dependency change is necessary.

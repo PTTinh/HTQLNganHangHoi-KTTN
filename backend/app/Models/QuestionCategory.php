@@ -33,6 +33,11 @@ class QuestionCategory extends Model
         return $this->hasMany(QuestionCategory::class, 'parent_id');
     }
 
+    public function childrenRecursive(): HasMany
+    {
+        return $this->children()->withCount('questions')->with('childrenRecursive');
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
@@ -44,17 +49,34 @@ class QuestionCategory extends Model
     }
 
     /**
-     * Get all descendant category IDs recursively.
+     * Get all descendant category IDs without N+1 queries.
      *
      * @return array<int>
      */
     public function getAllDescendantIds(): array
     {
-        $ids = [$this->id];
-        foreach ($this->children as $child) {
-            $ids = array_merge($ids, $child->getAllDescendantIds());
+        $allCategories = self::where('subject_id', $this->subject_id)
+            ->get(['id', 'parent_id']);
+
+        $childrenByParent = [];
+        foreach ($allCategories as $cat) {
+            $pId = $cat->parent_id ?? 0;
+            $childrenByParent[$pId][] = $cat->id;
         }
-        return $ids;
+
+        $ids = [];
+        $queue = [$this->id];
+        while (!empty($queue)) {
+            $current = array_shift($queue);
+            $ids[] = $current;
+            if (!empty($childrenByParent[$current])) {
+                foreach ($childrenByParent[$current] as $childId) {
+                    $queue[] = $childId;
+                }
+            }
+        }
+
+        return array_values(array_unique($ids));
     }
 }
 

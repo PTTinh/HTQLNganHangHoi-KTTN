@@ -28,6 +28,7 @@ import {
   SaveOutlined,
   FormOutlined,
   DownloadOutlined,
+  EditOutlined,
 } from '@ant-design/icons';
 import api from '../../api/client';
 import MathContent from '../../components/MathContent';
@@ -42,6 +43,7 @@ export default function ImportPage() {
   const [categories, setCategories] = useState([]);
   const [classrooms, setClassrooms] = useState([]);
   const [subjects, setSubjects] = useState([]);
+  const [importHistory, setImportHistory] = useState([]);
 
   // Batch category
   const [batchCatId, setBatchCatId] = useState(null);
@@ -56,6 +58,7 @@ export default function ImportPage() {
 
   useEffect(() => {
     fetchMeta();
+    fetchHistory();
   }, []);
 
   const fetchMeta = async () => {
@@ -63,7 +66,7 @@ export default function ImportPage() {
       const [catRes, classRes, subRes] = await Promise.all([
         api.get('/teacher/categories'),
         api.get('/teacher/classrooms', { params: { all: true } }),
-        api.get('/admin/subjects', { params: { all: true } }),
+        api.get('/subjects', { params: { all: true } }),
       ]);
       setCategories(catRes.data);
       setClassrooms(classRes.data);
@@ -74,6 +77,90 @@ export default function ImportPage() {
       }
     } catch (err) {
       console.error(err);
+    }
+  };
+
+  const fetchHistory = async () => {
+    try {
+      const res = await api.get('/teacher/imports');
+      setImportHistory(res.data.data || []);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const flattenCategories = (items, prefix = '') =>
+    items.flatMap((c) => [
+      { label: `${prefix}${c.name}`, value: c.id },
+      ...flattenCategories(c.children_recursive || c.children || [], `${prefix}-- `),
+    ]);
+
+  const handleCancelDraft = async () => {
+    if (importResult?.import_id) {
+      try {
+        await api.delete(`/teacher/imports/${importResult.import_id}`);
+      } catch (e) {}
+    }
+    setImportResult(null);
+    setQuestions([]);
+    fetchHistory();
+  };
+
+  const handleDeleteHistoryItem = async (id) => {
+    try {
+      const res = await api.delete(`/teacher/imports/${id}`);
+      message.success(res.data.message);
+      fetchHistory();
+    } catch (err) {
+      message.error(err.response?.data?.message || 'Không thể xóa bản ghi.');
+    }
+  };
+
+  const handleReopenDraft = async (id) => {
+    setUploading(true);
+    try {
+      const res = await api.get(`/teacher/imports/${id}`);
+      setImportResult(res.data);
+      const firstCatId = categories[0]?.id || null;
+      const loadedQs = (res.data.draft_questions || []).map((q) => ({
+        ...q,
+        category_id: q.category_id || firstCatId,
+      }));
+      setQuestions(loadedQs);
+      message.success(`Đã mở lại bản nháp: ${res.data.original_filename}`);
+
+      // If docx and file_url exists, render docx preview
+      if (res.data.file_type === 'docx' && res.data.file_url) {
+        setTimeout(async () => {
+          if (docxContainerRef.current) {
+            try {
+              const fileRes = await fetch(res.data.file_url);
+              const blob = await fileRes.blob();
+              docxContainerRef.current.innerHTML = '';
+              await renderAsync(blob, docxContainerRef.current);
+            } catch (err) {
+              console.error('Docx render error:', err);
+            }
+          }
+        }, 300);
+      }
+    } catch {
+      message.error('Không thể mở bản nháp.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleSaveDraftProgress = async () => {
+    if (!importResult?.import_id) return;
+    try {
+      await api.put(`/teacher/imports/${importResult.import_id}/draft`, {
+        questions,
+      });
+      message.success('Đã lưu tiến độ bản nháp!');
+      fetchHistory();
+    } catch {
+      message.error('Không thể lưu bản nháp.');
     }
   };
 
@@ -130,12 +217,21 @@ export default function ImportPage() {
 
     // Re-validate errors
     const q = updated[index];
-    const errors = [];
+    const errors = [...(q.answer_key_errors || [])];
     if (!q.content || !q.content.trim()) errors.push('Nội dung câu hỏi bị trống.');
-    if (!q.options || q.options.length < 4) errors.push('Cần đủ 4 phương án A, B, C, D.');
+    const labels = (q.options || []).map((o) => o.label);
+    const missing = ['A', 'B', 'C', 'D'].filter((label) => !labels.includes(label));
+    if (missing.length) errors.push(`Thiếu phương án: ${missing.join(', ')}.`);
+    [...new Set(labels)].forEach((label) => {
+      const count = labels.filter((value) => value === label).length;
+      if (count > 1) errors.push(`Nhãn phương án ${label} bị trùng (${count} lần).`);
+    });
+    (q.options || []).forEach((option) => {
+      if (!option.content?.trim()) errors.push(`Nội dung phương án ${option.label} bị trống.`);
+    });
     const correctCount = (q.options || []).filter((o) => o.is_correct).length;
     if (correctCount === 0) errors.push('Chưa xác định được đáp án đúng.');
-    else if (correctCount > 1) errors.push(`Có ${correctCount} đáp án được đánh dấu là đúng.`);
+    else if (correctCount > 1) errors.push(`Đáp án đúng xung đột hoặc có nhiều phương án được đánh dấu: ${q.options.filter((o) => o.is_correct).map((o) => o.label).join(', ')}.`);
 
     q.has_error = errors.length > 0;
     q.errors = errors;
@@ -149,6 +245,7 @@ export default function ImportPage() {
     opts.forEach((o, i) => {
       o.is_correct = i === optIndex;
     });
+    updated[qIndex].answer_key_errors = [];
     updateQuestion(qIndex, 'options', opts);
   };
 
@@ -189,6 +286,7 @@ export default function ImportPage() {
       setIsExamModalOpen(false);
       setImportResult(null);
       setQuestions([]);
+      fetchHistory();
     } catch (err) {
       message.error(err.response?.data?.message || 'Có lỗi khi lưu câu hỏi.');
     } finally {
@@ -207,8 +305,14 @@ export default function ImportPage() {
         {importResult && (
           <Space>
             <Button
-              type="primary"
               icon={<SaveOutlined />}
+              onClick={handleSaveDraftProgress}
+            >
+              Lưu bản nháp
+            </Button>
+            <Button
+              type="primary"
+              icon={<CheckCircleOutlined />}
               disabled={totalErrors > 0}
               loading={saving}
               onClick={() => handleConfirmSave(null)}
@@ -277,6 +381,55 @@ export default function ImportPage() {
           >
             Nạp file Word mẫu (de_thi_mau.docx)
           </Button>
+
+          {importHistory.length > 0 && (
+            <div style={{ marginTop: 32, textAlign: 'left' }}>
+              <Divider plain><Text strong>Lịch sử các file đã bóc tách gần đây</Text></Divider>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {importHistory.slice(0, 5).map((item) => (
+                  <div
+                    key={item.id}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      padding: '8px 12px',
+                      background: '#fafafa',
+                      borderRadius: 6,
+                      border: '1px solid #f0f0f0',
+                    }}
+                  >
+                    <Space>
+                      {item.file_type === 'docx' ? <FileWordOutlined style={{ color: '#1677ff' }} /> : <FilePdfOutlined style={{ color: '#ff4d4f' }} />}
+                      <b>{item.original_filename}</b>
+                      <Tag color={item.status === 'completed' ? 'success' : item.status === 'draft' ? 'warning' : 'error'}>
+                        {item.status === 'completed' ? `Đã lưu (${item.questions_count || item.parsed_count} câu)` : item.status === 'draft' ? 'Bản nháp' : 'Lỗi'}
+                      </Tag>
+                      <Text type="secondary" style={{ fontSize: 12 }}>
+                        {new Date(item.created_at).toLocaleString('vi-VN')}
+                      </Text>
+                    </Space>
+                    <Space>
+                      {item.status === 'draft' && (
+                        <Button
+                          size="small"
+                          type="primary"
+                          ghost
+                          icon={<EditOutlined />}
+                          onClick={() => handleReopenDraft(item.id)}
+                        >
+                          Mở lại bản nháp
+                        </Button>
+                      )}
+                      <Button size="small" danger type="text" onClick={() => handleDeleteHistoryItem(item.id)}>
+                        Xóa
+                      </Button>
+                    </Space>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </Card>
       ) : (
         <div>
@@ -305,12 +458,9 @@ export default function ImportPage() {
                     style={{ width: 240 }}
                     value={batchCatId}
                     onChange={handleApplyBatchCategory}
-                    options={categories.flatMap((c) => [
-                      { label: c.name, value: c.id },
-                      ...(c.children || []).map((ch) => ({ label: `-- ${ch.name}`, value: ch.id })),
-                    ])}
+                    options={flattenCategories(categories)}
                   />
-                  <Button onClick={() => setImportResult(null)}>Hủy & Tải file khác</Button>
+                  <Button danger onClick={handleCancelDraft}>Hủy & Xóa nháp</Button>
                 </Space>
               </Col>
             </Row>
@@ -360,6 +510,7 @@ export default function ImportPage() {
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <Space>
                           <span style={{ fontWeight: 'bold' }}>Câu {qIndex + 1}</span>
+                          {q.source_page != null && <Tag color="blue">Trang {q.source_page}</Tag>}
                           {q.has_error ? (
                             <Tag color="red">Lỗi cú pháp</Tag>
                           ) : (
@@ -384,10 +535,7 @@ export default function ImportPage() {
                             style={{ width: 160 }}
                             value={q.category_id}
                             onChange={(val) => updateQuestion(qIndex, 'category_id', val)}
-                            options={categories.flatMap((c) => [
-                              { label: c.name, value: c.id },
-                              ...(c.children || []).map((ch) => ({ label: `-- ${ch.name}`, value: ch.id })),
-                            ])}
+                            options={flattenCategories(categories)}
                           />
                         </Space>
                       </div>

@@ -12,6 +12,7 @@ use App\Models\ExamClassroom;
 use App\Models\ExamQuestion;
 use App\Models\Question;
 use App\Models\QuestionOption;
+use App\Models\SystemSetting;
 use App\Services\DocumentParser\DocxExtractor;
 use App\Services\DocumentParser\PdfExtractor;
 use App\Services\DocumentParser\QuestionTextParser;
@@ -32,18 +33,113 @@ class ImportController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $imports = DocumentImport::where('uploaded_by', $request->user()->id)
-            ->withCount('questions')
-            ->orderBy('id', 'desc')
-            ->paginate(15);
+        $query = DocumentImport::with('uploader:id,full_name,email')
+            ->withCount('questions');
+
+        if ($request->user()->isTeacher()) {
+            $query->where('uploaded_by', $request->user()->id);
+        }
+
+        $imports = $query->orderBy('id', 'desc')->paginate(15);
+
+        $imports->getCollection()->transform(function ($import) {
+            $import->has_draft = $import->status === 'draft' && ! empty($import->draft_data);
+
+            return $import;
+        });
 
         return response()->json($imports);
     }
 
+    /**
+     * Reopen a saved draft in the split-screen editor.
+     */
+    public function show(Request $request, int $id): JsonResponse
+    {
+        $import = DocumentImport::findOrFail($id);
+
+        if ($request->user()->isTeacher() && $import->uploaded_by !== $request->user()->id) {
+            return response()->json(['message' => 'Bạn không sở hữu bản bóc tách này.'], 403);
+        }
+
+        if ($import->status !== 'draft') {
+            return response()->json(['message' => 'Bản bóc tách này đã được lưu vào ngân hàng hoặc bị lỗi, không thể mở lại bản nháp.'], 422);
+        }
+
+        $draftQuestions = $import->draft_data['questions'] ?? [];
+
+        return response()->json([
+            'import_id' => $import->id,
+            'original_filename' => $import->original_filename,
+            'file_url' => $import->file_path ? Storage::disk('public')->url($import->file_path) : null,
+            'file_type' => $import->file_type,
+            'draft_questions' => $draftQuestions,
+            'total_parsed' => count($draftQuestions),
+            'error_count' => count(array_filter($draftQuestions, fn ($q) => ! empty($q['has_error']))),
+            'saved_at' => $import->draft_data['saved_at'] ?? null,
+        ]);
+    }
+
+    /**
+     * Save in-progress edits of a draft without importing questions yet.
+     */
+    public function saveDraft(Request $request, int $id): JsonResponse
+    {
+        $import = DocumentImport::findOrFail($id);
+
+        if ($request->user()->isTeacher() && $import->uploaded_by !== $request->user()->id) {
+            return response()->json(['message' => 'Bạn không sở hữu bản bóc tách này.'], 403);
+        }
+
+        if ($import->status !== 'draft') {
+            return response()->json(['message' => 'Chỉ có thể lưu nháp cho bản bóc tách chưa hoàn tất.'], 422);
+        }
+
+        $request->validate([
+            'questions' => 'present|array|max:500',
+            'questions.*.content' => 'nullable|string',
+            'questions.*.options' => 'nullable|array',
+        ]);
+
+        // Keep the full question payload (difficulty, category, explanation...) rather than only validated keys
+        $questions = array_values($request->input('questions', []));
+
+        $import->update([
+            'draft_data' => ['questions' => $questions, 'saved_at' => now()->toISOString()],
+            'parsed_count' => count($questions),
+        ]);
+
+        return response()->json(['message' => 'Đã lưu bản nháp.', 'saved_at' => $import->draft_data['saved_at']]);
+    }
+
+    public function destroy(Request $request, int $id): JsonResponse
+    {
+        $import = DocumentImport::withCount('questions')->findOrFail($id);
+
+        if ($request->user()->isTeacher() && $import->uploaded_by !== $request->user()->id) {
+            return response()->json(['message' => 'Bạn không có quyền xóa bản ghi bóc tách này.'], 403);
+        }
+
+        if ($import->file_path && Storage::disk('public')->exists($import->file_path)) {
+            Storage::disk('public')->delete($import->file_path);
+        }
+
+        if ($import->questions_count === 0) {
+            Storage::disk('public')->deleteDirectory("questions/{$import->id}");
+        }
+
+        $import->delete();
+
+        return response()->json([
+            'message' => 'Đã xóa bản ghi bóc tách và dọn dẹp tệp tạm.',
+        ]);
+    }
+
     public function parse(Request $request): JsonResponse
     {
+        $maxKb = (int) SystemSetting::getValue('max_upload_size_kb', config('exam.max_upload_size_kb', 15360));
         $request->validate([
-            'file' => 'required|file|mimes:docx,pdf|max:15360',
+            'file' => "required|file|mimes:docx,pdf|max:{$maxKb}",
         ]);
 
         $file = $request->file('file');
@@ -51,7 +147,7 @@ class ImportController extends Controller
         $ext = strtolower($file->getClientOriginalExtension());
 
         // Save original file to public storage
-        $storedPath = $file->storeAs('imports', uniqid('doc_') . '.' . $ext, 'public');
+        $storedPath = $file->storeAs('imports', uniqid('doc_').'.'.$ext, 'public');
         $absolutePath = Storage::disk('public')->path($storedPath);
         $fileUrl = Storage::disk('public')->url($storedPath);
 
@@ -66,12 +162,18 @@ class ImportController extends Controller
 
         try {
             if ($ext === 'docx') {
-                $rawText = $this->docxExtractor->extract($absolutePath, $import->id);
+                $blocks = $this->docxExtractor->extractBlocks($absolutePath, $import->id);
             } else {
-                $rawText = $this->pdfExtractor->extract($absolutePath);
+                $blocks = $this->pdfExtractor->extractBlocks($absolutePath);
             }
 
-            $draftQuestions = $this->textParser->parse($rawText);
+            $draftQuestions = $this->textParser->parseBlocks($blocks);
+
+            // Persist the draft so the teacher can reopen and continue editing later
+            $import->update([
+                'draft_data' => ['questions' => $draftQuestions, 'saved_at' => now()->toISOString()],
+                'parsed_count' => count($draftQuestions),
+            ]);
 
             return response()->json([
                 'import_id' => $import->id,
@@ -84,8 +186,9 @@ class ImportController extends Controller
             ]);
         } catch (\Throwable $e) {
             $import->update(['status' => 'failed']);
+
             return response()->json([
-                'message' => 'Lỗi khi xử lý bóc tách tài liệu: ' . $e->getMessage(),
+                'message' => 'Lỗi khi xử lý bóc tách tài liệu: '.$e->getMessage(),
             ], 422);
         }
     }
@@ -94,7 +197,7 @@ class ImportController extends Controller
     {
         $import = DocumentImport::findOrFail($id);
 
-        if ($import->uploaded_by !== $request->user()->id && !$request->user()->isAdmin()) {
+        if ($import->uploaded_by !== $request->user()->id && ! $request->user()->isAdmin()) {
             return response()->json(['message' => 'Bạn không sở hữu bản bóc tách này.'], 403);
         }
 
@@ -133,6 +236,7 @@ class ImportController extends Controller
                     'difficulty' => $qData['difficulty'],
                     'explanation' => $qData['explanation'] ?? null,
                     'is_active' => true,
+                    'visibility' => $request->user()->isAdmin() ? Question::VISIBILITY_PUBLIC : Question::VISIBILITY_PRIVATE,
                 ]);
 
                 foreach ($qData['options'] as $sIdx => $opt) {
@@ -149,9 +253,9 @@ class ImportController extends Controller
             }
 
             // Create fixed exam if requested
-            if (!empty($validated['create_exam'])) {
+            if (! empty($validated['create_exam'])) {
                 $examData = $validated['create_exam'];
-                $examCode = 'AZ' . strtoupper(Str::random(6));
+                $examCode = 'AZ'.strtoupper(Str::random(6));
 
                 $exam = Exam::create([
                     'teacher_id' => $request->user()->id,
@@ -172,7 +276,7 @@ class ImportController extends Controller
                     'status' => 'published',
                 ]);
 
-                if (!empty($examData['classroom_id'])) {
+                if (! empty($examData['classroom_id'])) {
                     ExamClassroom::create([
                         'exam_id' => $exam->id,
                         'classroom_id' => $examData['classroom_id'],
@@ -195,6 +299,7 @@ class ImportController extends Controller
             $import->update([
                 'status' => 'completed',
                 'parsed_count' => count($createdQuestionIds),
+                'draft_data' => null,
             ]);
         });
 
@@ -205,4 +310,3 @@ class ImportController extends Controller
         ], 201);
     }
 }
-

@@ -14,6 +14,11 @@ import {
   Typography,
   Popconfirm,
   Badge,
+  Tabs,
+  Switch,
+  Statistic,
+  Row,
+  Col,
 } from 'antd';
 import {
   TeamOutlined,
@@ -23,6 +28,10 @@ import {
   CheckOutlined,
   StopOutlined,
   DeleteOutlined,
+  DownloadOutlined,
+  TableOutlined,
+  SettingOutlined,
+  ReloadOutlined,
 } from '@ant-design/icons';
 import api from '../../api/client';
 
@@ -41,6 +50,11 @@ export default function ClassroomsPage() {
   const [selectedClass, setSelectedClass] = useState(null);
   const [members, setMembers] = useState([]);
   const [drawerLoading, setDrawerLoading] = useState(false);
+  const [drawerTab, setDrawerTab] = useState('members');
+
+  // Gradebook state
+  const [gradebook, setGradebook] = useState(null);
+  const [gradebookLoading, setGradebookLoading] = useState(false);
 
   // Add students modal
   const [isAddStudentsOpen, setIsAddStudentsOpen] = useState(false);
@@ -57,7 +71,7 @@ export default function ClassroomsPage() {
     try {
       const res = await api.get('/teacher/classrooms', { params: { all: true } });
       setClassrooms(res.data);
-    } catch (err) {
+    } catch {
       message.error('Không thể tải danh sách lớp học.');
     } finally {
       setLoading(false);
@@ -66,10 +80,42 @@ export default function ClassroomsPage() {
 
   const fetchSubjects = async () => {
     try {
-      const res = await api.get('/admin/subjects', { params: { all: true } });
+      const res = await api.get('/subjects', { params: { all: true } });
       setSubjects(res.data);
     } catch (err) {
       console.error(err);
+    }
+  };
+
+  const fetchGradebook = async (classroomId) => {
+    setGradebookLoading(true);
+    try {
+      const res = await api.get(`/teacher/classrooms/${classroomId}/gradebook`);
+      setGradebook(res.data);
+    } catch {
+      message.error('Không thể tải dữ liệu sổ điểm của lớp.');
+    } finally {
+      setGradebookLoading(false);
+    }
+  };
+
+  const handleExportGradebook = async () => {
+    if (!selectedClass) return;
+    try {
+      const res = await api.get(`/teacher/classrooms/${selectedClass.id}/gradebook/export`, {
+        responseType: 'blob',
+      });
+      const url = window.URL.createObjectURL(new Blob([res.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `So_diem_${selectedClass.class_code}.xlsx`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      message.success('Đã tải xuống sổ điểm Excel!');
+    } catch {
+      message.error('Không thể xuất file Excel sổ điểm.');
     }
   };
 
@@ -85,14 +131,18 @@ export default function ClassroomsPage() {
     }
   };
 
-  const handleOpenDrawer = async (classroom) => {
+  const handleOpenDrawer = async (classroom, initialTab = 'members') => {
     setSelectedClass(classroom);
+    setDrawerTab(initialTab);
     setDrawerLoading(true);
     try {
       const res = await api.get(`/teacher/classrooms/${classroom.id}`);
       setSelectedClass(res.data.classroom);
       setMembers(res.data.members);
-    } catch (err) {
+      if (initialTab === 'gradebook') {
+        fetchGradebook(classroom.id);
+      }
+    } catch {
       message.error('Không thể tải chi tiết lớp học.');
     } finally {
       setDrawerLoading(false);
@@ -103,12 +153,27 @@ export default function ClassroomsPage() {
     try {
       await api.patch(`/teacher/classrooms/${selectedClass.id}/members/${memberId}`, { status });
       message.success('Cập nhật thành viên thành công!');
-      // Refresh members
       const res = await api.get(`/teacher/classrooms/${selectedClass.id}`);
       setMembers(res.data.members);
       fetchClassrooms();
-    } catch (err) {
+      if (gradebook) fetchGradebook(selectedClass.id);
+    } catch {
       message.error('Thao tác thất bại.');
+    }
+  };
+
+  const handleToggleClassSetting = async (field, value) => {
+    try {
+      await api.put(`/teacher/classrooms/${selectedClass.id}`, {
+        name: selectedClass.name,
+        academic_year: selectedClass.academic_year,
+        [field]: value,
+      });
+      setSelectedClass({ ...selectedClass, [field]: value });
+      message.success('Cập nhật thiết lập lớp thành công!');
+      fetchClassrooms();
+    } catch {
+      message.error('Không thể lưu thiết lập.');
     }
   };
 
@@ -170,6 +235,16 @@ export default function ClassroomsPage() {
       ),
     },
     {
+      title: 'Chế độ duyệt',
+      dataIndex: 'require_approval',
+      key: 'require_approval',
+      render: (req) => (
+        <Tag color={req ? 'orange' : 'default'}>
+          {req ? 'Cần GV duyệt' : 'Vào thẳng'}
+        </Tag>
+      ),
+    },
+    {
       title: 'Học sinh',
       key: 'students',
       render: (_, r) => (
@@ -190,10 +265,16 @@ export default function ClassroomsPage() {
     {
       title: 'Hành động',
       key: 'actions',
+      align: 'right',
       render: (_, r) => (
-        <Button size="small" type="primary" ghost onClick={() => handleOpenDrawer(r)}>
-          Quản lý thành viên
-        </Button>
+        <Space>
+          <Button size="small" icon={<TableOutlined />} onClick={() => handleOpenDrawer(r, 'gradebook')}>
+            Sổ điểm
+          </Button>
+          <Button size="small" type="primary" ghost onClick={() => handleOpenDrawer(r, 'members')}>
+            Thành viên
+          </Button>
+        </Space>
       ),
     },
   ];
@@ -233,6 +314,7 @@ export default function ClassroomsPage() {
     {
       title: 'Hành động',
       key: 'actions',
+      align: 'right',
       render: (_, r) => (
         <Space>
           {r.status === 'pending' && (
@@ -274,10 +356,95 @@ export default function ClassroomsPage() {
     },
   ];
 
+  // Dynamic Gradebook Matrix Columns
+  const buildGradebookColumns = () => {
+    if (!gradebook || !gradebook.exams) return [];
+
+    const cols = [
+      {
+        title: 'MSSV',
+        dataIndex: 'student_code',
+        key: 'student_code',
+        fixed: 'left',
+        width: 110,
+        render: (code) => code || '---',
+      },
+      {
+        title: 'Họ và tên',
+        dataIndex: 'full_name',
+        key: 'full_name',
+        fixed: 'left',
+        width: 170,
+        render: (name) => <span style={{ fontWeight: 600 }}>{name}</span>,
+      },
+    ];
+
+    // Exam score columns
+    gradebook.exams.forEach((exam) => {
+      cols.push({
+        title: (
+          <div style={{ textAlign: 'center' }}>
+            <div style={{ fontWeight: 600 }}>{exam.title}</div>
+            <Text type="secondary" style={{ fontSize: 11 }}>
+              {exam.exam_code} • Thang {exam.total_score_scale}
+            </Text>
+          </div>
+        ),
+        key: `exam_${exam.id}`,
+        width: 140,
+        align: 'center',
+        render: (_, row) => {
+          const item = row.scores[exam.id];
+          if (!item || item.score === null) {
+            return <span style={{ color: '#bfbfbf' }}>---</span>;
+          }
+          return (
+            <div>
+              <b style={{ color: '#1677ff', fontSize: 14 }}>{Number(item.score).toFixed(2)}</b>
+              {item.attempts > 1 && (
+                <div style={{ fontSize: 11, color: '#8c8c8c' }}>({item.attempts} lượt)</div>
+              )}
+            </div>
+          );
+        },
+      });
+    });
+
+    cols.push(
+      {
+        title: 'Đã hoàn thành',
+        key: 'completed',
+        width: 120,
+        align: 'center',
+        render: (_, r) => `${r.completed_count}/${gradebook.exams.length}`,
+      },
+      {
+        title: 'Điểm TB tích lũy',
+        dataIndex: 'cumulative_average',
+        key: 'cumulative_average',
+        fixed: 'right',
+        width: 140,
+        align: 'center',
+        render: (avg) => (
+          avg !== null ? (
+            <Tag color={avg >= 8 ? 'green' : avg >= 5 ? 'blue' : 'red'} style={{ fontWeight: 'bold', fontSize: 13 }}>
+              {Number(avg).toFixed(2)}
+            </Tag>
+          ) : '---'
+        ),
+      }
+    );
+
+    return cols;
+  };
+
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <Title level={3} style={{ margin: 0 }}>Quản lý Lớp học</Title>
+        <div>
+          <Title level={3} style={{ margin: 0 }}>Quản lý Lớp học & Sổ điểm</Title>
+          <Text type="secondary">Cấu hình mã lớp, kiểm soát phê duyệt thành viên và sổ điểm ma trận toàn diện</Text>
+        </div>
         <Button type="primary" icon={<PlusOutlined />} onClick={() => setIsCreateOpen(true)}>
           Tạo lớp học mới
         </Button>
@@ -323,6 +490,15 @@ export default function ClassroomsPage() {
             <Input placeholder="2026-2027" />
           </Form.Item>
 
+          <Form.Item
+            name="require_approval"
+            label="Yêu cầu giáo viên phê duyệt khi học sinh nhập mã lớp"
+            valuePropName="checked"
+            initialValue={false}
+          >
+            <Switch checkedChildren="Bật (cần duyệt)" unCheckedChildren="Tắt (vào thẳng)" />
+          </Form.Item>
+
           <Paragraph type="secondary" style={{ fontSize: 13 }}>
             * Hệ thống sẽ tự động cấp một <b>Mã lớp 6 ký tự</b> ngẫu nhiên (kiểu Azota) để học sinh tự tham gia vào lớp.
           </Paragraph>
@@ -338,23 +514,35 @@ export default function ClassroomsPage() {
         </Form>
       </Modal>
 
-      {/* Drawer Classroom Detail & Member Management */}
+      {/* Drawer Classroom Detail & Member Management / Gradebook */}
       <Drawer
-        title={selectedClass ? `Chi tiết: ${selectedClass.name}` : 'Chi tiết lớp'}
-        width={720}
+        title={selectedClass ? `Lớp: ${selectedClass.name} (${selectedClass.class_code})` : 'Chi tiết lớp'}
+        width={960}
         open={Boolean(selectedClass)}
-        onClose={() => setSelectedClass(null)}
+        onClose={() => {
+          setSelectedClass(null);
+          setGradebook(null);
+        }}
         extra={
-          <Button type="primary" icon={<UserAddOutlined />} onClick={() => setIsAddStudentsOpen(true)}>
-            Thêm học sinh
-          </Button>
+          <Space>
+            {drawerTab === 'members' && (
+              <Button type="primary" icon={<UserAddOutlined />} onClick={() => setIsAddStudentsOpen(true)}>
+                Thêm học sinh
+              </Button>
+            )}
+            {drawerTab === 'gradebook' && (
+              <Button icon={<DownloadOutlined />} type="primary" onClick={handleExportGradebook}>
+                Xuất Excel Sổ điểm
+              </Button>
+            )}
+          </Space>
         }
       >
         {selectedClass && (
           <div>
             <Card size="small" style={{ marginBottom: 16, background: '#f5f5f5' }}>
               <Space split={<Text type="secondary">|</Text>} wrap>
-                <span>Môn học: <b>{selectedClass.subject?.name}</b></span>
+                <span>Môn: <b>{selectedClass.subject?.name}</b></span>
                 <span>Năm học: <b>{selectedClass.academic_year || '---'}</b></span>
                 <span>
                   Mã lớp:{' '}
@@ -365,17 +553,142 @@ export default function ClassroomsPage() {
                     Sao chép
                   </Button>
                 </span>
+                <span>
+                  Duyệt vào lớp:{' '}
+                  <b>{selectedClass.require_approval ? 'Bật (Cần duyệt)' : 'Tắt (Vào thẳng)'}</b>
+                </span>
               </Space>
             </Card>
 
-            <Title level={5}>Danh sách học sinh trong lớp ({members.length})</Title>
-            <Table
-              dataSource={members}
-              columns={memberColumns}
-              rowKey="id"
-              loading={drawerLoading}
-              pagination={{ pageSize: 8 }}
-              size="small"
+            <Tabs
+              activeKey={drawerTab}
+              onChange={(key) => {
+                setDrawerTab(key);
+                if (key === 'gradebook' && !gradebook) {
+                  fetchGradebook(selectedClass.id);
+                }
+              }}
+              items={[
+                {
+                  key: 'members',
+                  label: (
+                    <span>
+                      <TeamOutlined />
+                      Danh sách học sinh ({members.length})
+                    </span>
+                  ),
+                  children: (
+                    <Table
+                      dataSource={members}
+                      columns={memberColumns}
+                      rowKey="id"
+                      loading={drawerLoading}
+                      pagination={{ pageSize: 10 }}
+                      size="small"
+                    />
+                  ),
+                },
+                {
+                  key: 'gradebook',
+                  label: (
+                    <span>
+                      <TableOutlined />
+                      Sổ điểm tổng hợp (Gradebook)
+                    </span>
+                  ),
+                  children: (
+                    <div>
+                      {gradebook && (
+                        <Row gutter={16} style={{ marginBottom: 16 }}>
+                          <Col span={8}>
+                            <Card size="small">
+                              <Statistic title="Sĩ số lớp" value={gradebook.summary?.student_count || 0} suffix="học sinh" />
+                            </Card>
+                          </Col>
+                          <Col span={8}>
+                            <Card size="small">
+                              <Statistic title="Số bài thi đã giao" value={gradebook.summary?.exam_count || 0} suffix="bài" />
+                            </Card>
+                          </Col>
+                          <Col span={8}>
+                            <Card size="small">
+                              <Statistic
+                                title="Điểm trung bình cả lớp"
+                                value={gradebook.summary?.class_average !== null ? gradebook.summary?.class_average : '---'}
+                                precision={2}
+                                valueStyle={{ color: '#1677ff' }}
+                              />
+                            </Card>
+                          </Col>
+                        </Row>
+                      )}
+
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                        <Text type="secondary">
+                          * Điểm số được tính theo cơ chế riêng từng bài thi (Lấy điểm cao nhất / Lần cuối / Trung bình) và quy về thang 10.
+                        </Text>
+                        <Button
+                          size="small"
+                          icon={<ReloadOutlined />}
+                          onClick={() => fetchGradebook(selectedClass.id)}
+                          loading={gradebookLoading}
+                        >
+                          Làm mới bảng điểm
+                        </Button>
+                      </div>
+
+                      <Table
+                        dataSource={gradebook?.rows || []}
+                        columns={buildGradebookColumns()}
+                        rowKey="student_id"
+                        loading={gradebookLoading}
+                        pagination={{ pageSize: 12 }}
+                        scroll={{ x: 'max-content' }}
+                        size="small"
+                        bordered
+                      />
+                    </div>
+                  ),
+                },
+                {
+                  key: 'settings',
+                  label: (
+                    <span>
+                      <SettingOutlined />
+                      Cài đặt lớp
+                    </span>
+                  ),
+                  children: (
+                    <div style={{ maxWidth: 500, padding: 16 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+                        <div>
+                          <div style={{ fontWeight: 600 }}>Yêu cầu giáo viên phê duyệt khi vào lớp</div>
+                          <Text type="secondary" style={{ fontSize: 13 }}>
+                            Học sinh nhập mã lớp sẽ ở trạng thái chờ duyệt, không vào thẳng được đề thi ngay.
+                          </Text>
+                        </div>
+                        <Switch
+                          checked={selectedClass.require_approval}
+                          onChange={(val) => handleToggleClassSetting('require_approval', val)}
+                        />
+                      </div>
+
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div>
+                          <div style={{ fontWeight: 600 }}>Trạng thái lớp học</div>
+                          <Text type="secondary" style={{ fontSize: 13 }}>
+                            Đóng lớp sẽ ngăn học sinh mới tham gia hoặc làm các bài thi thuộc lớp này.
+                          </Text>
+                        </div>
+                        <Switch
+                          checked={selectedClass.is_active}
+                          onChange={(val) => handleToggleClassSetting('is_active', val)}
+                        />
+                      </div>
+                    </div>
+                  ),
+                },
+              ]}
             />
           </div>
         )}
@@ -402,4 +715,3 @@ export default function ClassroomsPage() {
     </div>
   );
 }
-

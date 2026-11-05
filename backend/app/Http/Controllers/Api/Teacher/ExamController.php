@@ -10,18 +10,30 @@ use App\Models\Exam;
 use App\Models\ExamClassroom;
 use App\Models\ExamMatrix;
 use App\Models\ExamQuestion;
+use App\Models\Question;
+use App\Models\SystemSetting;
+use App\Services\GradingService;
 use App\Services\MatrixGeneratorService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ExamController extends Controller
 {
     public function __construct(
         protected MatrixGeneratorService $matrixService
     ) {}
+
+    private function authorizeExamAccess(Request $request, Exam $exam): void
+    {
+        if ($request->user()->isTeacher() && $exam->teacher_id !== $request->user()->id) {
+            abort(403, 'Bạn chỉ có quyền thao tác trên kỳ thi do chính mình tạo.');
+        }
+    }
 
     public function index(Request $request): JsonResponse
     {
@@ -65,6 +77,7 @@ class ExamController extends Controller
             'start_time' => 'required|date',
             'end_time' => 'required|date|after:start_time',
             'max_attempts' => 'nullable|integer|min:0',
+            'grading_method' => 'nullable|in:highest,latest,average',
             'total_score_scale' => 'nullable|numeric|min:1|max:100',
             'shuffle_questions' => 'boolean',
             'shuffle_options' => 'boolean',
@@ -76,12 +89,16 @@ class ExamController extends Controller
         ]);
 
         $validated['teacher_id'] = $request->user()->id;
-        $validated['exam_code'] = 'EX' . strtoupper(Str::random(6));
+        $validated['exam_code'] = 'EX'.strtoupper(Str::random(6));
         $validated['status'] = 'draft';
         $validated['max_attempts'] = $validated['max_attempts'] ?? 1;
         $validated['total_score_scale'] = $validated['total_score_scale'] ?? 10.0;
-        $validated['max_cheat_warnings'] = $validated['max_cheat_warnings'] ?? 3;
+        $validated['max_cheat_warnings'] = $validated['max_cheat_warnings'] ?? (int) SystemSetting::getValue('default_max_cheat_warnings', 3);
+        $validated['grading_method'] = $validated['grading_method'] ?? 'highest';
         $validated['review_mode'] = $validated['review_mode'] ?? ReviewMode::AfterClosed->value;
+        $validated['access_password'] = ! empty($validated['access_password'])
+            ? Hash::make($validated['access_password'])
+            : null;
 
         $exam = DB::transaction(function () use ($validated) {
             $classroomIds = $validated['classroom_ids'] ?? [];
@@ -89,7 +106,7 @@ class ExamController extends Controller
 
             $exam = Exam::create($validated);
 
-            if (!empty($classroomIds)) {
+            if (! empty($classroomIds)) {
                 foreach ($classroomIds as $cId) {
                     ExamClassroom::create([
                         'exam_id' => $exam->id,
@@ -109,7 +126,7 @@ class ExamController extends Controller
         ], 201);
     }
 
-    public function show(int $id): JsonResponse
+    public function show(Request $request, int $id): JsonResponse
     {
         $exam = Exam::with([
             'subject:id,code,name',
@@ -120,6 +137,16 @@ class ExamController extends Controller
         ])
             ->withCount(['attempts'])
             ->findOrFail($id);
+
+        $this->authorizeExamAccess($request, $exam);
+
+        if (! $request->user()->isAdmin()) {
+            $usableIds = Question::usableBy($request->user()->id)
+                ->whereIn('id', $exam->examQuestions->pluck('question_id'))->pluck('id');
+            $exam->setRelation('examQuestions', $exam->examQuestions->filter(
+                fn ($eq) => $usableIds->contains($eq->question_id)
+            )->values());
+        }
 
         if ($exam->examQuestions) {
             foreach ($exam->examQuestions as $eq) {
@@ -135,16 +162,19 @@ class ExamController extends Controller
     public function update(Request $request, int $id): JsonResponse
     {
         $exam = Exam::withCount('attempts')->findOrFail($id);
+        $this->authorizeExamAccess($request, $exam);
 
         if ($exam->attempts_count > 0) {
             // Limited update if attempts exist
             $validated = $request->validate([
                 'title' => 'required|string|max:255',
                 'description' => 'nullable|string',
-                'end_time' => 'required|date|after:' . $exam->start_time->toISOString(),
+                'end_time' => 'required|date|after:'.$exam->start_time->toISOString(),
                 'review_mode' => ['required', Rule::enum(ReviewMode::class)],
+                'grading_method' => 'nullable|in:highest,latest,average',
             ]);
             $exam->update($validated);
+
             return response()->json([
                 'message' => 'Đã cập nhật thông tin kỳ thi (cấu hình câu hỏi không thể thay đổi do đã có thí sinh làm bài).',
                 'exam' => $exam,
@@ -158,15 +188,26 @@ class ExamController extends Controller
             'start_time' => 'required|date',
             'end_time' => 'required|date|after:start_time',
             'max_attempts' => 'nullable|integer|min:0',
+            'grading_method' => 'nullable|in:highest,latest,average',
             'total_score_scale' => 'nullable|numeric|min:1|max:100',
             'shuffle_questions' => 'boolean',
             'shuffle_options' => 'boolean',
             'review_mode' => ['nullable', Rule::enum(ReviewMode::class)],
             'max_cheat_warnings' => 'nullable|integer|min:1|max:20',
             'access_password' => 'nullable|string|max:50',
+            'clear_password' => 'nullable|boolean',
             'classroom_ids' => 'nullable|array',
             'classroom_ids.*' => 'exists:classrooms,id',
         ]);
+
+        if (! empty($validated['clear_password'])) {
+            $validated['access_password'] = null;
+        } elseif (! empty($validated['access_password'])) {
+            $validated['access_password'] = Hash::make($validated['access_password']);
+        } else {
+            unset($validated['access_password']);
+        }
+        unset($validated['clear_password']);
 
         DB::transaction(function () use ($exam, $validated) {
             if (isset($validated['classroom_ids'])) {
@@ -184,9 +225,10 @@ class ExamController extends Controller
         ]);
     }
 
-    public function destroy(int $id): JsonResponse
+    public function destroy(Request $request, int $id): JsonResponse
     {
         $exam = Exam::withCount('attempts')->findOrFail($id);
+        $this->authorizeExamAccess($request, $exam);
 
         if ($exam->attempts_count > 0) {
             return response()->json(['message' => 'Không thể xóa kỳ thi đã có thí sinh làm bài.'], 422);
@@ -197,9 +239,65 @@ class ExamController extends Controller
         return response()->json(['message' => 'Đã xóa kỳ thi thành công.']);
     }
 
+    public function duplicate(Request $request, int $id): JsonResponse
+    {
+        $original = Exam::with(['examQuestions', 'matrices', 'classrooms'])->findOrFail($id);
+        $this->authorizeExamAccess($request, $original);
+
+        $copy = DB::transaction(function () use ($original, $request) {
+            $newExam = Exam::create([
+                'teacher_id' => $request->user()->id,
+                'subject_id' => $original->subject_id,
+                'title' => $original->title.' (Bản sao)',
+                'description' => $original->description,
+                'exam_code' => 'EX'.strtoupper(Str::random(6)),
+                'exam_type' => $original->exam_type,
+                'duration_minutes' => $original->duration_minutes,
+                'start_time' => now(),
+                'end_time' => now()->addDays(7),
+                'max_attempts' => $original->max_attempts,
+                'grading_method' => $original->grading_method ?? 'highest',
+                'total_score_scale' => $original->total_score_scale,
+                'shuffle_questions' => $original->shuffle_questions,
+                'shuffle_options' => $original->shuffle_options,
+                'review_mode' => $original->review_mode,
+                'max_cheat_warnings' => $original->max_cheat_warnings,
+                'access_password' => $original->access_password,
+                'status' => 'draft',
+            ]);
+
+            foreach ($original->examQuestions as $eq) {
+                ExamQuestion::create([
+                    'exam_id' => $newExam->id,
+                    'question_id' => $eq->question_id,
+                    'score' => $eq->score,
+                    'order_index' => $eq->order_index,
+                ]);
+            }
+
+            foreach ($original->matrices as $m) {
+                ExamMatrix::create([
+                    'exam_id' => $newExam->id,
+                    'category_id' => $m->category_id,
+                    'difficulty' => $m->difficulty,
+                    'question_count' => $m->question_count,
+                    'score_per_question' => $m->score_per_question,
+                ]);
+            }
+
+            return $newExam;
+        });
+
+        return response()->json([
+            'message' => 'Nhân bản đề thi thành công (trạng thái Bản nháp).',
+            'exam' => $copy,
+        ], 201);
+    }
+
     public function updateFixedQuestions(Request $request, int $id): JsonResponse
     {
         $exam = Exam::withCount('attempts')->findOrFail($id);
+        $this->authorizeExamAccess($request, $exam);
 
         if ($exam->attempts_count > 0) {
             return response()->json(['message' => 'Không thể sửa danh sách câu hỏi khi đã có thí sinh làm bài.'], 422);
@@ -215,6 +313,11 @@ class ExamController extends Controller
             'questions.*.score' => 'required|numeric|min:0.01',
             'questions.*.order_index' => 'nullable|integer',
         ]);
+
+        $questionIds = collect($validated['questions'])->pluck('question_id')->unique();
+        if (! $request->user()->isAdmin() && Question::usableBy($request->user()->id)->whereIn('id', $questionIds)->count() !== $questionIds->count()) {
+            abort(403, 'Bạn không có quyền sử dụng một số câu hỏi trong đề.');
+        }
 
         DB::transaction(function () use ($exam, $validated) {
             $exam->examQuestions()->delete();
@@ -245,7 +348,7 @@ class ExamController extends Controller
             'matrices.*.score_per_question' => 'required|numeric|min:0.01',
         ]);
 
-        $result = $this->matrixService->checkAvailability($validated['matrices']);
+        $result = $this->matrixService->checkAvailability($validated['matrices'], $request->user()->id);
 
         return response()->json($result);
     }
@@ -253,6 +356,7 @@ class ExamController extends Controller
     public function updateMatrix(Request $request, int $id): JsonResponse
     {
         $exam = Exam::withCount('attempts')->findOrFail($id);
+        $this->authorizeExamAccess($request, $exam);
 
         if ($exam->attempts_count > 0) {
             return response()->json(['message' => 'Không thể sửa ma trận khi đã có thí sinh làm bài.'], 422);
@@ -271,8 +375,8 @@ class ExamController extends Controller
         ]);
 
         // Check availability
-        $check = $this->matrixService->checkAvailability($validated['matrices']);
-        if (!$check['is_valid']) {
+        $check = $this->matrixService->checkAvailability($validated['matrices'], $exam->teacher_id);
+        if (! $check['is_valid']) {
             return response()->json([
                 'message' => 'Số lượng câu hỏi trong ngân hàng không đủ để đáp ứng ma trận đề thi.',
                 'details' => $check,
@@ -299,9 +403,10 @@ class ExamController extends Controller
         ]);
     }
 
-    public function publish(int $id): JsonResponse
+    public function publish(Request $request, int $id): JsonResponse
     {
         $exam = Exam::with(['examQuestions', 'matrices'])->findOrFail($id);
+        $this->authorizeExamAccess($request, $exam);
 
         if ($exam->exam_type === ExamType::Fixed && $exam->examQuestions->isEmpty()) {
             return response()->json(['message' => 'Đề thi cố định chưa có câu hỏi nào.'], 422);
@@ -311,8 +416,8 @@ class ExamController extends Controller
             if ($exam->matrices->isEmpty()) {
                 return response()->json(['message' => 'Đề thi ma trận chưa được thiết lập các quy tắc rút đề.'], 422);
             }
-            $check = $this->matrixService->checkAvailability($exam->matrices->toArray());
-            if (!$check['is_valid']) {
+            $check = $this->matrixService->checkAvailability($exam->matrices->toArray(), $exam->teacher_id);
+            if (! $check['is_valid']) {
                 return response()->json(['message' => 'Ngân hàng câu hỏi hiện không đủ số lượng để sinh đề theo ma trận.'], 422);
             }
         }
@@ -325,10 +430,96 @@ class ExamController extends Controller
         ]);
     }
 
-    public function close(int $id): JsonResponse
+    /**
+     * Teacher preview: build a sample paper (draws a random set for matrix exams) including correct answers.
+     * Nothing is persisted, so previews never affect attempts or statistics.
+     */
+    public function preview(Request $request, int $id): JsonResponse
+    {
+        $exam = Exam::with(['subject:id,code,name', 'examQuestions', 'matrices'])->findOrFail($id);
+        $this->authorizeExamAccess($request, $exam);
+
+        try {
+            if ($exam->exam_type === ExamType::Fixed) {
+                $items = $exam->examQuestions
+                    ->map(fn ($eq) => ['question_id' => $eq->question_id, 'score' => (float) $eq->score])
+                    ->all();
+            } else {
+                $items = $this->matrixService->pick($exam->matrices->all(), $exam->teacher_id);
+            }
+        } catch (ValidationException $e) {
+            return response()->json([
+                'message' => collect($e->errors())->flatten()->first() ?? 'Không thể rút thử đề từ ma trận.',
+            ], 422);
+        }
+
+        if (empty($items)) {
+            return response()->json(['message' => 'Đề thi chưa có câu hỏi nào để xem thử.'], 422);
+        }
+
+        if ($exam->shuffle_questions) {
+            shuffle($items);
+        }
+
+        $questions = Question::with(['options', 'category:id,name'])
+            ->whereIn('id', array_column($items, 'question_id'))
+            ->when(! $request->user()->isAdmin(), fn ($q) => $q->usableBy($request->user()->id))
+            ->get()
+            ->keyBy('id');
+
+        if ($questions->count() !== count(array_unique(array_column($items, 'question_id')))) {
+            abort(403, 'Bạn không có quyền sử dụng một số câu hỏi trong đề.');
+        }
+
+        $alphabet = ['A', 'B', 'C', 'D', 'E', 'F'];
+        $paper = [];
+        foreach ($items as $idx => $item) {
+            $q = $questions->get($item['question_id']);
+            if (! $q) {
+                continue;
+            }
+            $options = $q->options->values();
+            if ($exam->shuffle_options) {
+                $options = $options->shuffle()->values();
+            }
+            $paper[] = [
+                'order' => $idx + 1,
+                'question_id' => $q->id,
+                'content' => $q->content,
+                'difficulty' => $q->difficulty?->value,
+                'category' => $q->category?->name,
+                'explanation' => $q->explanation,
+                'score' => round((float) $item['score'], 2),
+                'options' => $options->map(fn ($o, $i) => [
+                    'id' => $o->id,
+                    'display_label' => $alphabet[$i] ?? chr(65 + $i),
+                    'content' => $o->content,
+                    'is_correct' => (bool) $o->is_correct,
+                ])->all(),
+            ];
+        }
+
+        return response()->json([
+            'exam' => [
+                'id' => $exam->id,
+                'title' => $exam->title,
+                'exam_code' => $exam->exam_code,
+                'exam_type' => $exam->exam_type->value,
+                'duration_minutes' => $exam->duration_minutes,
+                'total_score_scale' => $exam->total_score_scale,
+                'subject' => $exam->subject,
+            ],
+            'total_questions' => count($paper),
+            'total_score' => round(array_sum(array_column($paper, 'score')), 2),
+            'questions' => $paper,
+        ]);
+    }
+
+    public function close(Request $request, int $id): JsonResponse
     {
         $exam = Exam::findOrFail($id);
-        $exam->update(['status' => 'closed']);
+        $this->authorizeExamAccess($request, $exam);
+        app(GradingService::class)->closeExam($exam);
 
         return response()->json([
             'message' => 'Đã đóng kỳ thi thành công.',
@@ -336,4 +527,3 @@ class ExamController extends Controller
         ]);
     }
 }
-

@@ -19,12 +19,14 @@ class Classroom extends Model
         'class_code',
         'academic_year',
         'is_active',
+        'require_approval',
     ];
 
     protected function casts(): array
     {
         return [
             'is_active' => 'boolean',
+            'require_approval' => 'boolean',
         ];
     }
 

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Enums\Role;
+use App\Exports\UserTemplateExport;
 use App\Http\Controllers\Controller;
 use App\Imports\UsersImport;
 use App\Models\User;
@@ -64,6 +65,7 @@ class UserController extends Controller
     public function show(int $id): JsonResponse
     {
         $user = User::findOrFail($id);
+
         return response()->json($user);
     }
 
@@ -80,7 +82,7 @@ class UserController extends Controller
             'password' => 'nullable|string|min:6',
         ]);
 
-        if (!empty($validated['password'])) {
+        if (! empty($validated['password'])) {
             $validated['password'] = Hash::make($validated['password']);
         } else {
             unset($validated['password']);
@@ -111,13 +113,62 @@ class UserController extends Controller
         ]);
     }
 
+    public function downloadTemplate()
+    {
+        return Excel::download(new UserTemplateExport, 'Mau_Import_Nguoi_Dung.xlsx');
+    }
+
+    public function bulkStatus(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'user_ids' => 'required|array|min:1',
+            'user_ids.*' => 'integer|exists:users,id',
+            'status' => 'required|in:active,locked',
+        ]);
+
+        $currentUserId = $request->user()->id;
+        $status = $validated['status'];
+
+        // Protect current admin from locking themselves
+        $userIds = array_filter($validated['user_ids'], fn ($id) => $id != $currentUserId);
+
+        $count = User::whereIn('id', $userIds)
+            ->where('status', '!=', $status)
+            ->update(['status' => $status]);
+
+        return response()->json([
+            'message' => ($status === 'active' ? 'Đã mở khóa ' : 'Đã khóa ')."{$count} tài khoản thành công.",
+            'updated_count' => $count,
+        ]);
+    }
+
+    public function resetPassword(Request $request, int $id): JsonResponse
+    {
+        $user = User::findOrFail($id);
+
+        $validated = $request->validate([
+            'password' => 'nullable|string|min:6',
+        ]);
+
+        $customPassword = $validated['password'] ?? null;
+        $newPassword = $customPassword ?? '123456';
+        $user->update([
+            'password' => Hash::make($newPassword),
+        ]);
+
+        return response()->json([
+            'message' => "Đã đặt lại mật khẩu cho tài khoản {$user->email}.",
+            'default_password' => $customPassword ? null : '123456',
+        ]);
+    }
+
     public function import(Request $request): JsonResponse
     {
         $request->validate([
             'file' => 'required|file|mimes:xlsx,xls,csv|max:5120',
         ]);
 
-        $import = new UsersImport();
+        $import = new UsersImport;
         Excel::import($import, $request->file('file'));
 
         return response()->json([
@@ -127,4 +178,3 @@ class UserController extends Controller
         ]);
     }
 }
-

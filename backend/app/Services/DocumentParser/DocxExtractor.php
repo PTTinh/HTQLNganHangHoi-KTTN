@@ -10,39 +10,67 @@ class DocxExtractor
     /**
      * Extract formatted text and images from a docx file.
      *
-     * @param string $filePath Absolute path or storage path to docx file
-     * @param int $importId
-     * @return string
+     * @param  string  $filePath  Absolute path or storage path to docx file
      */
-    public function extract(string $filePath, int $importId): string
+    public function extract(string $filePath, int|string $importId): string
     {
-        $zip = new ZipArchive();
+        return implode("\n", array_map(function ($block) {
+            $text = $block['text'];
+            foreach (array_reverse($block['bold_ranges']) as $range) {
+                $text = substr_replace($text, '**', $range['start'] + $range['length'], 0);
+                $text = substr_replace($text, '**', $range['start'], 0);
+            }
+
+            return $text;
+        }, $this->extractBlocks($filePath, $importId)));
+    }
+
+    public function extractBlocks(string $filePath, int|string $importId): array
+    {
+        $zip = new ZipArchive;
         if ($zip->open($filePath) !== true) {
             throw new \RuntimeException('Không thể mở file .docx. File có thể bị hỏng hoặc sai định dạng.');
         }
 
-        // 1. Extract media images and build map of rId -> image public url
-        $imageMap = $this->extractImages($zip, $importId);
+        try {
+            $xmlContent = $zip->getFromName('word/document.xml');
+            if (! $xmlContent) {
+                throw new \RuntimeException('File .docx không chứa word/document.xml hợp lệ.');
+            }
+            $dom = $this->loadXml($xmlContent, 'word/document.xml');
+            $imageMap = $this->extractImages($zip, $importId);
+            $stylesXml = $zip->getFromName('word/styles.xml');
+            $styles = $stylesXml ? $this->loadXml($stylesXml, 'word/styles.xml') : null;
 
-        // 2. Read word/document.xml
-        $xmlContent = $zip->getFromName('word/document.xml');
-        $zip->close();
-
-        if (!$xmlContent) {
-            throw new \RuntimeException('File .docx không chứa word/document.xml hợp lệ.');
+            return $this->parseDocument($dom, $imageMap, $styles);
+        } finally {
+            $zip->close();
         }
-
-        // 3. Parse XML paragraphs and runs
-        return $this->parseXmlToText($xmlContent, $imageMap);
     }
 
-    private function extractImages(ZipArchive $zip, int $importId): array
+    private function loadXml(string $xml, string $part): \DOMDocument
+    {
+        $previous = libxml_use_internal_errors(true);
+        try {
+            $dom = new \DOMDocument;
+            if (! $dom->loadXML($xml, LIBXML_NONET)) {
+                throw new \RuntimeException('Cấu trúc XML không hợp lệ trong DOCX: '.$part.'.');
+            }
+
+            return $dom;
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+        }
+    }
+
+    private function extractImages(ZipArchive $zip, int|string $importId): array
     {
         $imageMap = []; // rId => public_url
         $relsXml = $zip->getFromName('word/_rels/document.xml.rels');
 
         if ($relsXml) {
-            $sxml = simplexml_load_string($relsXml);
+            $sxml = simplexml_import_dom($this->loadXml($relsXml, 'word/_rels/document.xml.rels'));
             if ($sxml) {
                 foreach ($sxml->Relationship as $rel) {
                     $id = (string) $rel['Id'];
@@ -51,11 +79,11 @@ class DocxExtractor
 
                     if (str_contains($type, '/image')) {
                         // Target is typically like "media/image1.png"
-                        $zipEntry = 'word/' . ltrim($target, '/');
+                        $zipEntry = 'word/'.ltrim($target, '/');
                         $imageBytes = $zip->getFromName($zipEntry);
                         if ($imageBytes !== false) {
                             $ext = pathinfo($target, PATHINFO_EXTENSION) ?: 'png';
-                            $fileName = "img_{$id}." . $ext;
+                            $fileName = "img_{$id}.".$ext;
                             $relativeStoragePath = "questions/{$importId}/{$fileName}";
 
                             Storage::disk('public')->put($relativeStoragePath, $imageBytes);
@@ -69,78 +97,132 @@ class DocxExtractor
         return $imageMap;
     }
 
-    private function parseXmlToText(string $xmlContent, array $imageMap): string
+    private function parseDocument(\DOMDocument $dom, array $imageMap, ?\DOMDocument $styles): array
     {
-        // Suppress errors for namespace prefixes
-        libxml_use_internal_errors(true);
-        $dom = new \DOMDocument();
-        $dom->loadXML($xmlContent, LIBXML_NOENT | LIBXML_XINCLUDE | LIBXML_NOERROR | LIBXML_NOWARNING);
-        libxml_clear_errors();
-
         $xpath = new \DOMXPath($dom);
         $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
         $xpath->registerNamespace('a', 'http://schemas.openxmlformats.org/drawingml/2006/main');
         $xpath->registerNamespace('r', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships');
 
-        // Iterate over paragraphs (<w:p>)
-        $paragraphs = $xpath->query('//w:p');
-        $outputLines = [];
+        $body = $xpath->query('/w:document/w:body')->item(0);
+        if (! $body) {
+            throw new \RuntimeException('DOCX không có phần thân tài liệu word/document.xml hợp lệ.');
+        }
+        $styleMap = [];
+        $defaultBold = false;
+        if ($styles) {
+            $styleXpath = new \DOMXPath($styles);
+            $styleXpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+            $defaultBold = $this->boldValue($styleXpath->query('//w:docDefaults/w:rPrDefault/w:rPr/w:b')->item(0)) ?? false;
+            foreach ($styleXpath->query('//w:style') as $style) {
+                $styleMap[$style->getAttribute('w:styleId')] = [
+                    'bold' => $this->boldValue($styleXpath->query('w:rPr/w:b', $style)->item(0)),
+                    'parent' => $styleXpath->query('w:basedOn', $style)->item(0)?->getAttribute('w:val'),
+                ];
+            }
+        }
+        $output = [];
+        $this->walkBlocks($body, $xpath, $imageMap, $styleMap, $defaultBold, $output);
 
-        foreach ($paragraphs as $p) {
-            $lineContent = '';
+        return $output;
+    }
 
-            // Query runs (<w:r>) inside paragraph
-            $runs = $xpath->query('.//w:r', $p);
-            foreach ($runs as $r) {
-                // Check run properties for underline or highlight or red/distinctive color
-                $isCorrectSignal = false;
+    private function boldValue(?\DOMNode $node): ?bool
+    {
+        return $node instanceof \DOMElement
+            ? ! in_array(strtolower($node->getAttribute('w:val')), ['0', 'false', 'off'], true)
+            : null;
+    }
 
-                $u = $xpath->query('.//w:rPr/w:u', $r);
-                if ($u->length > 0 && ($u->item(0)->getAttribute('w:val') !== 'none')) {
+    private function styleBold(?string $id, array $styles): ?bool
+    {
+        $seen = [];
+        while ($id && isset($styles[$id]) && ! isset($seen[$id])) {
+            $seen[$id] = true;
+            if ($styles[$id]['bold'] !== null) {
+                return $styles[$id]['bold'];
+            }
+            $id = $styles[$id]['parent'];
+        }
+
+        return null;
+    }
+
+    private function walkBlocks(\DOMNode $node, \DOMXPath $xpath, array $imageMap, array $styles, bool $defaultBold, array &$output): void
+    {
+        foreach ($node->childNodes as $child) {
+            if ($child->namespaceURI === 'http://schemas.openxmlformats.org/wordprocessingml/2006/main' && $child->localName === 'p') {
+                $output[] = $this->paragraph($child, $xpath, $imageMap, $styles, $defaultBold);
+            } else {
+                // Tables, rows, cells and content controls retain document order.
+                $this->walkBlocks($child, $xpath, $imageMap, $styles, $defaultBold, $output);
+            }
+        }
+    }
+
+    private function paragraph(\DOMNode $p, \DOMXPath $xpath, array $imageMap, array $styles, bool $defaultBold): array
+    {
+        $lineContent = '';
+        $boldRanges = [];
+        $paragraphStyle = $xpath->query('w:pPr/w:pStyle', $p)->item(0)?->getAttribute('w:val');
+
+        $runs = $xpath->query('.//w:r', $p);
+        foreach ($runs as $r) {
+            if (! $xpath->query('ancestor::w:p[1]', $r)->item(0)->isSameNode($p)) {
+                continue;
+            }
+            // Check run properties for underline or highlight or red/distinctive color
+            $isCorrectSignal = false;
+
+            $u = $xpath->query('.//w:rPr/w:u', $r);
+            if ($u->length > 0 && ($u->item(0)->getAttribute('w:val') !== 'none')) {
+                $isCorrectSignal = true;
+            }
+
+            $color = $xpath->query('.//w:rPr/w:color', $r);
+            if ($color->length > 0) {
+                $val = strtolower($color->item(0)->getAttribute('w:val'));
+                // Non-black, non-auto color (e.g. red, green) often indicates answer
+                if (! empty($val) && ! in_array($val, ['000000', 'auto', '333333'], true)) {
                     $isCorrectSignal = true;
-                }
-
-                $color = $xpath->query('.//w:rPr/w:color', $r);
-                if ($color->length > 0) {
-                    $val = strtolower($color->item(0)->getAttribute('w:val'));
-                    // Non-black, non-auto color (e.g. red, green) often indicates answer
-                    if (!empty($val) && !in_array($val, ['000000', 'auto', '333333'], true)) {
-                        $isCorrectSignal = true;
-                    }
-                }
-
-                $highlight = $xpath->query('.//w:rPr/w:highlight', $r);
-                if ($highlight->length > 0 && ($highlight->item(0)->getAttribute('w:val') !== 'none')) {
-                    $isCorrectSignal = true;
-                }
-
-                // Check text
-                $tNodes = $xpath->query('.//w:t', $r);
-                $runText = '';
-                foreach ($tNodes as $t) {
-                    $runText .= $t->nodeValue;
-                }
-
-                // Check for embedded drawing image
-                $blips = $xpath->query('.//a:blip', $r);
-                foreach ($blips as $blip) {
-                    $rId = $blip->getAttribute('r:embed');
-                    if (isset($imageMap[$rId])) {
-                        $runText .= ' <img src="' . htmlspecialchars($imageMap[$rId]) . '" alt="question-image" style="max-width:100%;height:auto;" /> ';
-                    }
-                }
-
-                if ($isCorrectSignal && !empty(trim($runText))) {
-                    $lineContent .= '[[CORRECT]]' . $runText;
-                } else {
-                    $lineContent .= $runText;
                 }
             }
 
-            $outputLines[] = trim($lineContent);
+            $highlight = $xpath->query('.//w:rPr/w:highlight', $r);
+            if ($highlight->length > 0 && ($highlight->item(0)->getAttribute('w:val') !== 'none')) {
+                $isCorrectSignal = true;
+            }
+
+            $runText = '';
+            foreach ($xpath->query('.//w:t|.//w:tab|.//w:br|.//w:cr|.//a:blip', $r) as $part) {
+                if ($part->localName === 't') {
+                    $runText .= $part->nodeValue;
+                } elseif ($part->localName === 'tab') {
+                    $runText .= "\t";
+                } elseif (in_array($part->localName, ['br', 'cr'], true)) {
+                    $runText .= "\n";
+                } else {
+                    $rId = $part->getAttribute('r:embed');
+                    if (isset($imageMap[$rId])) {
+                        $runText .= ' <img src="'.htmlspecialchars($imageMap[$rId]).'" alt="question-image" style="max-width:100%;height:auto;" /> ';
+                    }
+                }
+            }
+
+            if ($isCorrectSignal && ! empty(trim($runText))) {
+                $lineContent .= '[[CORRECT]]';
+            }
+            $runStyle = $xpath->query('w:rPr/w:rStyle', $r)->item(0)?->getAttribute('w:val');
+            $isBold = $this->boldValue($xpath->query('w:rPr/w:b', $r)->item(0))
+                ?? $this->styleBold($runStyle, $styles)
+                ?? $this->styleBold($paragraphStyle, $styles)
+                ?? $defaultBold;
+            if ($isBold && $runText !== '') {
+                $boldRanges[] = ['start' => strlen($lineContent), 'length' => strlen($runText)];
+            }
+            $lineContent .= $runText;
         }
 
-        return implode("\n", $outputLines);
+        return ['text' => $lineContent, 'source_page' => null, 'bold_ranges' => $boldRanges];
     }
 }
-

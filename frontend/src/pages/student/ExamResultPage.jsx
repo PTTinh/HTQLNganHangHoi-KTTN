@@ -7,7 +7,9 @@ import {
   CloseCircleOutlined,
   ArrowLeftOutlined,
   FileTextOutlined,
+  CommentOutlined,
 } from '@ant-design/icons';
+import { Modal, Input, message } from 'antd';
 import api from '../../api/client';
 import MathContent from '../../components/MathContent';
 
@@ -19,6 +21,8 @@ export default function ExamResultPage() {
 
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [feedbackModal, setFeedbackModal] = useState({ visible: false, question: null, content: '' });
+  const [sendingFeedback, setSendingFeedback] = useState(false);
 
   useEffect(() => {
     fetchResult();
@@ -33,6 +37,26 @@ export default function ExamResultPage() {
       console.error(err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSendFeedback = async () => {
+    if (!feedbackModal.content.trim()) {
+      message.warning('Vui lòng nhập nội dung thắc mắc / báo lỗi!');
+      return;
+    }
+    setSendingFeedback(true);
+    try {
+      await api.post(`/student/attempts/${attemptId}/report-question`, {
+        question_id: feedbackModal.question.question_id,
+        content: feedbackModal.content,
+      });
+      message.success('Đã gửi phản hồi cho giáo viên thành công!');
+      setFeedbackModal({ visible: false, question: null, content: '' });
+    } catch (err) {
+      message.error(err.response?.data?.message || 'Không thể gửi phản hồi.');
+    } finally {
+      setSendingFeedback(false);
     }
   };
 
@@ -150,13 +174,23 @@ export default function ExamResultPage() {
                 border: q.is_correct ? '1px solid #b7eb8f' : '1px solid #ffa39e',
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <b>Câu {q.question_order || idx + 1}: ({q.score_earned} / {q.max_score} điểm)</b>
-                {q.is_correct ? (
-                  <Tag color="success" icon={<CheckCircleOutlined />}>Đúng</Tag>
-                ) : (
-                  <Tag color="error" icon={<CloseCircleOutlined />}>Sai</Tag>
-                )}
+                <Space>
+                  {q.is_correct ? (
+                    <Tag color="success" icon={<CheckCircleOutlined />}>Đúng</Tag>
+                  ) : (
+                    <Tag color="error" icon={<CloseCircleOutlined />}>Sai</Tag>
+                  )}
+                  <Button
+                    size="small"
+                    type="link"
+                    icon={<CommentOutlined />}
+                    onClick={() => setFeedbackModal({ visible: true, question: q, content: '' })}
+                  >
+                    Báo lỗi câu này
+                  </Button>
+                </Space>
               </div>
 
               <div style={{ fontSize: 15, marginBottom: 12 }}>
@@ -225,6 +259,25 @@ export default function ExamResultPage() {
           </Text>
         </Card>
       )}
+
+      {/* Modal Report / Question Feedback */}
+      <Modal
+        title={`Báo lỗi / Thắc mắc câu hỏi số ${feedbackModal.question?.question_order || ''}`}
+        open={feedbackModal.visible}
+        onCancel={() => setFeedbackModal({ visible: false, question: null, content: '' })}
+        onOk={handleSendFeedback}
+        confirmLoading={sendingFeedback}
+        okText="Gửi cho Giáo viên"
+        cancelText="Hủy"
+      >
+        <p>Nếu bạn phát hiện câu hỏi có sai sót về đáp án, công thức hiển thị hoặc cách chấm điểm, hãy nhập phản hồi bên dưới:</p>
+        <Input.TextArea
+          rows={4}
+          placeholder="Mô tả chi tiết thắc mắc hoặc báo lỗi..."
+          value={feedbackModal.content}
+          onChange={(e) => setFeedbackModal({ ...feedbackModal, content: e.target.value })}
+        />
+      </Modal>
     </div>
   );
 }

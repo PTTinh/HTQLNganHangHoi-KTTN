@@ -26,6 +26,7 @@ class Exam extends Model
         'start_time',
         'end_time',
         'max_attempts',
+        'grading_method',
         'total_score_scale',
         'shuffle_questions',
         'shuffle_options',
@@ -38,6 +39,15 @@ class Exam extends Model
     protected $hidden = [
         'access_password',
     ];
+
+    protected $appends = [
+        'has_password',
+    ];
+
+    public function getHasPasswordAttribute(): bool
+    {
+        return !empty($this->access_password);
+    }
 
     protected function casts(): array
     {
@@ -115,6 +125,30 @@ class Exam extends Model
         }
         $now = now();
         return $now->gte($this->start_time) && $now->lte($this->end_time);
+    }
+
+    /**
+     * Resolve the final score from a student's attempts according to grading_method
+     * (highest | latest | average). In-progress attempts are ignored.
+     */
+    public function resolveFinalScore(iterable $attempts): ?float
+    {
+        $finished = collect($attempts)
+            ->filter(fn ($a) => $a->status !== \App\Enums\AttemptStatus::InProgress && $a->total_score !== null)
+            ->sortBy('attempt_number')
+            ->values();
+
+        if ($finished->isEmpty()) {
+            return null;
+        }
+
+        $score = match ($this->grading_method ?? 'highest') {
+            'latest' => (float) $finished->last()->total_score,
+            'average' => (float) $finished->avg('total_score'),
+            default => (float) $finished->max('total_score'),
+        };
+
+        return round($score, 2);
     }
 }
 

@@ -117,6 +117,9 @@ export default function StudentClassroomsPage() {
         if (r.latest_attempt.status === 'in_progress') {
           return <Tag color="processing">Đang làm dở</Tag>;
         }
+        if (r.review_mode === 'no_review' || r.latest_attempt.total_score == null) {
+          return <Tag>Đã nộp (Ẩn điểm)</Tag>;
+        }
         return (
           <Tag color="success">
             Đạt: <b>{r.latest_attempt.total_score}</b> điểm

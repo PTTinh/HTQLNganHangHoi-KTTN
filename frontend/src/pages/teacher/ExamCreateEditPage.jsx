@@ -40,6 +40,7 @@ export default function ExamCreateEditPage() {
   const [categories, setCategories] = useState([]);
   const [classrooms, setClassrooms] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [hasExistingPassword, setHasExistingPassword] = useState(false);
 
   // Exam info form
   const [form] = Form.useForm();
@@ -65,7 +66,7 @@ export default function ExamCreateEditPage() {
   const fetchMeta = async () => {
     try {
       const [subRes, catRes, classRes] = await Promise.all([
-        api.get('/admin/subjects', { params: { all: true } }),
+        api.get('/subjects', { params: { all: true } }),
         api.get('/teacher/categories'),
         api.get('/teacher/classrooms', { params: { all: true } }),
       ]);
@@ -76,6 +77,12 @@ export default function ExamCreateEditPage() {
       console.error(err);
     }
   };
+
+  const flattenCategories = (items, prefix = '') =>
+    items.flatMap((c) => [
+      { label: `${prefix}${c.name}`, value: c.id },
+      ...flattenCategories(c.children_recursive || c.children || [], `${prefix}-- `),
+    ]);
 
   const loadExam = async () => {
     setLoading(true);
@@ -91,14 +98,15 @@ export default function ExamCreateEditPage() {
         start_time: ex.start_time?.slice(0, 16),
         end_time: ex.end_time?.slice(0, 16),
         max_attempts: ex.max_attempts,
+        grading_method: ex.grading_method || 'highest',
         total_score_scale: ex.total_score_scale,
         shuffle_questions: ex.shuffle_questions,
         shuffle_options: ex.shuffle_options,
         review_mode: ex.review_mode,
         max_cheat_warnings: ex.max_cheat_warnings,
-        access_password: ex.access_password,
         classroom_ids: (ex.classrooms || []).map((c) => c.id),
       });
+      setHasExistingPassword(Boolean(ex.has_password));
 
       if (ex.exam_type === 'fixed' && ex.exam_questions) {
         setSelectedQuestionIds(ex.exam_questions.map((eq) => eq.question_id));
@@ -235,6 +243,7 @@ export default function ExamCreateEditPage() {
             exam_type: 'matrix',
             duration_minutes: 45,
             max_attempts: 1,
+            grading_method: 'highest',
             total_score_scale: 10.0,
             shuffle_questions: true,
             shuffle_options: true,
@@ -313,9 +322,37 @@ export default function ExamCreateEditPage() {
                   />
                 </Form.Item>
 
-                <Form.Item name="max_cheat_warnings" label="Ngưỡng cảnh báo chuyển tab / thoát Fullscreen">
-                  <InputNumber min={1} max={10} style={{ width: '100%' }} />
+                <Form.Item name="grading_method" label="Cách tính điểm khi thi nhiều lần">
+                  <Select
+                    options={[
+                      { label: 'Lấy điểm lần cao nhất (Highest)', value: 'highest' },
+                      { label: 'Lấy điểm lần nộp cuối cùng (Latest)', value: 'latest' },
+                      { label: 'Lấy điểm trung bình tất cả các lượt (Average)', value: 'average' },
+                    ]}
+                  />
                 </Form.Item>
+
+                <Row gutter={12}>
+                  <Col span={12}>
+                    <Form.Item name="max_cheat_warnings" label="Ngưỡng cảnh báo chuyển tab / Fullscreen">
+                      <InputNumber min={1} max={10} style={{ width: '100%' }} />
+                    </Form.Item>
+                  </Col>
+                  <Col span={12}>
+                    <Form.Item
+                      name="access_password"
+                      label={hasExistingPassword ? 'Đổi mật khẩu phòng thi (đang bật)' : 'Mật khẩu phòng thi (tùy chọn)'}
+                    >
+                      <Input.Password placeholder="Để trống nếu không đặt mật khẩu" />
+                    </Form.Item>
+                  </Col>
+                </Row>
+
+                {isEdit && hasExistingPassword && (
+                  <Form.Item name="clear_password" label="Gỡ bỏ mật khẩu phòng thi hiện tại" valuePropName="checked">
+                    <Switch />
+                  </Form.Item>
+                )}
 
                 <Row gutter={12}>
                   <Col span={12}>
@@ -417,10 +454,7 @@ export default function ExamCreateEditPage() {
                     placeholder="Chọn chương"
                     value={row.category_id}
                     onChange={(val) => handleMatrixChange(idx, 'category_id', val)}
-                    options={categories.flatMap((c) => [
-                      { label: c.name, value: c.id },
-                      ...(c.children || []).map((ch) => ({ label: `-- ${ch.name}`, value: ch.id })),
-                    ])}
+                    options={flattenCategories(categories)}
                   />
                 </Col>
                 <Col span={6}>

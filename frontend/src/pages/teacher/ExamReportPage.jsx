@@ -13,6 +13,8 @@ import {
   Progress,
   Modal,
   Badge,
+  Select,
+  Popconfirm,
   message,
   Typography,
   Alert,
@@ -83,8 +85,81 @@ export default function ExamReportPage() {
     }
   };
 
-  const handleExportExcel = () => {
-    window.open(`/api/teacher/exams/${id}/export`, '_blank');
+  const handleExportExcel = async () => {
+    try {
+      const res = await api.get(`/teacher/exams/${id}/export`, {
+        responseType: 'blob',
+      });
+      const blob = new Blob([res.data], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `Bang_Diem_${exam?.exam_code || id}.xlsx`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      message.success('Đã xuất bảng điểm Excel thành công!');
+    } catch (err) {
+      message.error('Không thể xuất file Excel.');
+    }
+  };
+
+  const handleUpdateQuestionDifficulty = async (questionId, difficulty) => {
+    try {
+      await api.post('/teacher/questions/bulk-update', {
+        question_ids: [questionId],
+        difficulty,
+      });
+      message.success('Đã cập nhật mức độ khó mới vào Ngân hàng câu hỏi!');
+      fetchData();
+    } catch (err) {
+      message.error(err.response?.data?.message || 'Không thể cập nhật độ khó.');
+    }
+  };
+
+  const handleAddTime = async (attemptId, minutes) => {
+    try {
+      const res = await api.post(`/teacher/exams/${id}/attempts/${attemptId}/add-time`, { minutes });
+      message.success(res.data.message);
+      fetchData();
+    } catch (err) {
+      message.error(err.response?.data?.message || 'Không thể cộng thêm giờ.');
+    }
+  };
+
+  const handleForceSubmit = async (attemptId, asViolated = false) => {
+    try {
+      const res = await api.post(`/teacher/exams/${id}/attempts/${attemptId}/force-submit`, {
+        as_violated: asViolated,
+      });
+      message.success(res.data.message);
+      fetchData();
+    } catch (err) {
+      message.error(err.response?.data?.message || 'Không thể thu bài.');
+    }
+  };
+
+  const handleResetAttempt = async (attemptId) => {
+    try {
+      const res = await api.delete(`/teacher/exams/${id}/attempts/${attemptId}/reset`);
+      message.success(res.data.message);
+      fetchData();
+    } catch (err) {
+      message.error(err.response?.data?.message || 'Không thể hủy lượt thi.');
+    }
+  };
+
+  const handleSyncAllDifficulty = async () => {
+    try {
+      const res = await api.post(`/teacher/exams/${id}/sync-difficulty`);
+      message.success(res.data.message);
+      fetchData();
+    } catch (err) {
+      message.error(err.response?.data?.message || 'Không thể đồng bộ độ khó.');
+    }
   };
 
   const handleViewAttemptDetail = async (attemptId) => {
@@ -163,10 +238,21 @@ export default function ExamReportPage() {
     {
       title: 'Thao tác',
       key: 'actions',
+      width: 220,
       render: (_, r) => (
-        <Button size="small" icon={<EyeOutlined />} onClick={() => handleViewAttemptDetail(r.id)}>
-          Xem bài làm
-        </Button>
+        <Space>
+          <Button size="small" icon={<EyeOutlined />} onClick={() => handleViewAttemptDetail(r.id)}>
+            Xem bài làm
+          </Button>
+          <Popconfirm
+            title="Hủy lượt thi này để thí sinh được vào làm lại từ đầu?"
+            onConfirm={() => handleResetAttempt(r.id)}
+          >
+            <Button size="small" danger>
+              Cho thi lại
+            </Button>
+          </Popconfirm>
+        </Space>
       ),
     },
   ];
@@ -226,17 +312,34 @@ export default function ExamReportPage() {
       ),
     },
     {
-      title: 'Khuyến nghị sư phạm (Moodle)',
+      title: 'Khuyến nghị sư phạm & Điều chỉnh (Moodle)',
       key: 'recs',
-      width: '25%',
+      width: '28%',
       render: (_, r) => (
-        <ul style={{ paddingLeft: 16, margin: 0, fontSize: 12 }}>
-          {(r.recommendations || []).map((rec, idx) => (
-            <li key={idx} style={{ color: rec.includes('tốt') ? '#389e0d' : '#d4380d' }}>
-              {rec}
-            </li>
-          ))}
-        </ul>
+        <div>
+          <ul style={{ paddingLeft: 16, margin: '0 0 8px 0', fontSize: 12 }}>
+            {(r.recommendations || []).map((rec, idx) => (
+              <li key={idx} style={{ color: rec.includes('tốt') ? '#389e0d' : '#d4380d' }}>
+                {rec}
+              </li>
+            ))}
+          </ul>
+          <Space size="small">
+            <span style={{ fontSize: 12, color: '#8c8c8c' }}>Độ khó Ngân hàng:</span>
+            <Select
+              size="small"
+              value={r.difficulty_level}
+              style={{ width: 135 }}
+              onChange={(val) => handleUpdateQuestionDifficulty(r.question_id, val)}
+              options={[
+                { label: 'Nhận biết', value: 'remember' },
+                { label: 'Thông hiểu', value: 'understand' },
+                { label: 'Vận dụng', value: 'apply' },
+                { label: 'Vận dụng cao', value: 'high_apply' },
+              ]}
+            />
+          </Space>
+        </div>
       ),
     },
   ];
@@ -328,6 +431,15 @@ export default function ExamReportPage() {
                   description="p: Tỉ lệ học sinh làm đúng (0.0 - 1.0). D: Chênh lệch tỉ lệ đúng giữa top 27% điểm cao và 27% điểm thấp. Các phương án nhiễu có dưới 5% lượt chọn cần được xem xét lại."
                   style={{ marginBottom: 16 }}
                 />
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
+                  <Button
+                    type="primary"
+                    icon={<ReloadOutlined />}
+                    onClick={handleSyncAllDifficulty}
+                  >
+                    Đồng bộ độ khó thực tế (p) vào Ngân hàng câu hỏi
+                  </Button>
+                </div>
                 <Table
                   dataSource={itemAnalysis}
                   columns={itemColumns}
@@ -400,6 +512,36 @@ export default function ExamReportPage() {
                       dataIndex: 'violation_count',
                       render: (c) => (
                         <Tag color={c > 0 ? 'red' : 'green'}>{c} lần</Tag>
+                      ),
+                    },
+                    {
+                      title: 'Can thiệp phòng thi',
+                      key: 'proctor_actions',
+                      render: (_, r) => (
+                        <Space wrap>
+                          <Button size="small" onClick={() => handleAddTime(r.attempt_id, 5)}>
+                            +5 phút
+                          </Button>
+                          <Button size="small" onClick={() => handleAddTime(r.attempt_id, 10)}>
+                            +10 phút
+                          </Button>
+                          <Popconfirm
+                            title="Thu bài cưỡng chế và chấm điểm ngay cho thí sinh này?"
+                            onConfirm={() => handleForceSubmit(r.attempt_id, false)}
+                          >
+                            <Button size="small" type="primary" ghost>
+                              Thu bài
+                            </Button>
+                          </Popconfirm>
+                          <Popconfirm
+                            title="Đình chỉ bài thi do vi phạm quy chế?"
+                            onConfirm={() => handleForceSubmit(r.attempt_id, true)}
+                          >
+                            <Button size="small" danger>
+                              Đình chỉ
+                            </Button>
+                          </Popconfirm>
+                        </Space>
                       ),
                     },
                   ]}

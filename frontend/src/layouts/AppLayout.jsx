@@ -12,6 +12,8 @@ import {
   CheckCircleOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
+  SafetyCertificateOutlined,
+  ThunderboltOutlined,
 } from '@ant-design/icons';
 import { useAuthStore } from '../stores/authStore';
 
@@ -42,21 +44,41 @@ export default function AppLayout() {
 
   if (userRole === 'admin') {
     menuItems = [
-      { key: '/admin/dashboard', icon: <DashboardOutlined />, label: 'Tổng quan' },
-      { key: '/admin/users', icon: <UserOutlined />, label: 'Quản lý Người dùng' },
-      { key: '/admin/subjects', icon: <BookOutlined />, label: 'Môn học' },
+      {
+        type: 'group',
+        label: collapsed ? null : 'QUẢN TRỊ HỆ THỐNG',
+        children: [
+          { key: '/admin/dashboard', icon: <DashboardOutlined />, label: 'Tổng quan hệ thống' },
+          { key: '/admin/users', icon: <UserOutlined />, label: 'Quản lý Người dùng' },
+          { key: '/admin/subjects', icon: <BookOutlined />, label: 'Danh mục Môn học' },
+          { key: '/admin/system', icon: <SafetyCertificateOutlined />, label: 'Kiểm duyệt & Cấu hình' },
+        ],
+      },
+      {
+        type: 'group',
+        label: collapsed ? null : 'GIÁM SÁT ĐÀO TẠO & KHO CHUNG',
+        children: [
+          { key: '/teacher/classrooms', icon: <TeamOutlined />, label: 'Lớp học toàn trường' },
+          { key: '/teacher/questions', icon: <BookOutlined />, label: 'Ngân hàng câu hỏi chung' },
+          { key: '/teacher/imports', icon: <FileWordOutlined />, label: 'Bóc tách Word/PDF' },
+          { key: '/teacher/exams', icon: <FormOutlined />, label: 'Giám sát Kỳ thi' },
+        ],
+      },
     ];
   } else if (userRole === 'teacher') {
     menuItems = [
-      { key: '/teacher/classrooms', icon: <TeamOutlined />, label: 'Lớp học' },
+      { key: '/teacher/dashboard', icon: <DashboardOutlined />, label: 'Tổng quan giảng dạy' },
+      { key: '/teacher/classrooms', icon: <TeamOutlined />, label: 'Lớp học & Sổ điểm' },
       { key: '/teacher/questions', icon: <BookOutlined />, label: 'Ngân hàng câu hỏi' },
       { key: '/teacher/imports', icon: <FileWordOutlined />, label: 'Bóc tách Word/PDF' },
       { key: '/teacher/exams', icon: <FormOutlined />, label: 'Quản lý Đề thi' },
     ];
   } else {
     menuItems = [
-      { key: '/student/classrooms', icon: <TeamOutlined />, label: 'Lớp học của tôi' },
+      { key: '/student/dashboard', icon: <DashboardOutlined />, label: 'Góc học tập' },
       { key: '/student/exams', icon: <CheckCircleOutlined />, label: 'Kỳ thi trực tuyến' },
+      { key: '/student/practice', icon: <ThunderboltOutlined />, label: 'Tự ôn tập & Sổ câu sai' },
+      { key: '/student/classrooms', icon: <TeamOutlined />, label: 'Lớp học của tôi' },
     ];
   }
 

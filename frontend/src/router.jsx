@@ -2,6 +2,15 @@ import React from 'react';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import AppLayout from './layouts/AppLayout';
 import RoleGuard from './components/RoleGuard';
+import { useAuthStore } from './stores/authStore';
+
+function HomeRedirect() {
+  const { user, token } = useAuthStore();
+  if (!token || !user) return <Navigate to="/login" replace />;
+  if (user.role === 'admin') return <Navigate to="/admin/dashboard" replace />;
+  if (user.role === 'teacher') return <Navigate to="/teacher/dashboard" replace />;
+  return <Navigate to="/student/dashboard" replace />;
+}
 
 // Auth
 import LoginPage from './pages/auth/LoginPage';
@@ -11,8 +20,10 @@ import ProfilePage from './pages/auth/ProfilePage';
 import AdminDashboardPage from './pages/admin/AdminDashboardPage';
 import UsersPage from './pages/admin/UsersPage';
 import SubjectsPage from './pages/admin/SubjectsPage';
+import AdminSystemPage from './pages/admin/AdminSystemPage';
 
 // Teacher
+import TeacherDashboardPage from './pages/teacher/TeacherDashboardPage';
 import ClassroomsPage from './pages/teacher/ClassroomsPage';
 import QuestionBankPage from './pages/teacher/QuestionBankPage';
 import ImportPage from './pages/teacher/ImportPage';
@@ -21,8 +32,10 @@ import ExamCreateEditPage from './pages/teacher/ExamCreateEditPage';
 import ExamReportPage from './pages/teacher/ExamReportPage';
 
 // Student
+import StudentDashboardPage from './pages/student/StudentDashboardPage';
 import StudentClassroomsPage from './pages/student/StudentClassroomsPage';
 import StudentExamsPage from './pages/student/StudentExamsPage';
+import StudentPracticePage from './pages/student/StudentPracticePage';
 import ExamRoomPage from './pages/student/ExamRoomPage';
 import ExamResultPage from './pages/student/ExamResultPage';
 
@@ -41,7 +54,7 @@ export const router = createBrowserRouter([
     children: [
       {
         index: true,
-        element: <Navigate to="/login" replace />,
+        element: <HomeRedirect />,
       },
       {
         path: 'profile',
@@ -73,8 +86,24 @@ export const router = createBrowserRouter([
           </RoleGuard>
         ),
       },
+      {
+        path: 'admin/system',
+        element: (
+          <RoleGuard roles={['admin']}>
+            <AdminSystemPage />
+          </RoleGuard>
+        ),
+      },
 
       // Teacher routes
+      {
+        path: 'teacher/dashboard',
+        element: (
+          <RoleGuard roles={['teacher', 'admin']}>
+            <TeacherDashboardPage />
+          </RoleGuard>
+        ),
+      },
       {
         path: 'teacher/classrooms',
         element: (
@@ -134,6 +163,14 @@ export const router = createBrowserRouter([
 
       // Student routes
       {
+        path: 'student/dashboard',
+        element: (
+          <RoleGuard roles={['student']}>
+            <StudentDashboardPage />
+          </RoleGuard>
+        ),
+      },
+      {
         path: 'student/classrooms',
         element: (
           <RoleGuard roles={['student']}>
@@ -146,6 +183,14 @@ export const router = createBrowserRouter([
         element: (
           <RoleGuard roles={['student']}>
             <StudentExamsPage />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: 'student/practice',
+        element: (
+          <RoleGuard roles={['student']}>
+            <StudentPracticePage />
           </RoleGuard>
         ),
       },

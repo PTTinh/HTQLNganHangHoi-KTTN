@@ -21,7 +21,7 @@ class QuestionCategoryController extends Controller
 
         // Return tree structure
         $rootCategories = $query->whereNull('parent_id')
-            ->with(['children' => fn ($q) => $q->withCount('questions')->with(['children' => fn ($q2) => $q2->withCount('questions')])])
+            ->with(['creator:id,full_name,role', 'childrenRecursive'])
             ->orderBy('name')
             ->get();
 
@@ -51,6 +51,10 @@ class QuestionCategoryController extends Controller
     {
         $category = QuestionCategory::findOrFail($id);
 
+        if ($request->user()->isTeacher() && $category->created_by !== $request->user()->id) {
+            return response()->json(['message' => 'Bạn chỉ có quyền chỉnh sửa danh mục do chính mình tạo.'], 403);
+        }
+
         $validated = $request->validate([
             'name' => 'required|string|max:200',
             'parent_id' => 'nullable|exists:question_categories,id',
@@ -68,9 +72,13 @@ class QuestionCategoryController extends Controller
         ]);
     }
 
-    public function destroy(int $id): JsonResponse
+    public function destroy(Request $request, int $id): JsonResponse
     {
         $category = QuestionCategory::withCount(['questions', 'children'])->findOrFail($id);
+
+        if ($request->user()->isTeacher() && $category->created_by !== $request->user()->id) {
+            return response()->json(['message' => 'Bạn chỉ có quyền xóa danh mục do chính mình tạo.'], 403);
+        }
 
         if ($category->questions_count > 0) {
             return response()->json([

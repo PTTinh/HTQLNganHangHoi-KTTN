@@ -20,14 +20,41 @@ class Question extends Model
         'difficulty',
         'explanation',
         'is_active',
+        'visibility',
+        'tags',
     ];
+
+    public const VISIBILITY_PRIVATE = 'private';
+
+    public const VISIBILITY_PENDING = 'pending_public';
+
+    public const VISIBILITY_PUBLIC = 'public';
 
     protected function casts(): array
     {
         return [
             'difficulty' => Difficulty::class,
             'is_active' => 'boolean',
+            'tags' => 'array',
         ];
+    }
+
+    /**
+     * Questions a given user may use: public/pending ones plus the user's own private questions.
+     */
+    public function scopeUsableBy($query, ?int $userId)
+    {
+        return $query->where(function ($q) use ($userId) {
+            $q->where('visibility', self::VISIBILITY_PUBLIC);
+            if ($userId) {
+                $q->orWhere('created_by', $userId);
+            }
+        });
+    }
+
+    public function feedbacks(): HasMany
+    {
+        return $this->hasMany(QuestionFeedback::class);
     }
 
     public function category(): BelongsTo
@@ -60,4 +87,3 @@ class Question extends Model
         return $this->hasMany(AttemptAnswer::class);
     }
 }
-

@@ -20,10 +20,12 @@ import {
   LockOutlined,
   UnlockOutlined,
   EditOutlined,
+  DownloadOutlined,
+  KeyOutlined,
 } from '@ant-design/icons';
 import api from '../../api/client';
 
-const { Title } = Typography;
+const { Title, Text } = Typography;
 
 export default function UsersPage() {
   const [users, setUsers] = useState([]);
@@ -32,6 +34,7 @@ export default function UsersPage() {
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [selectedRowKeys, setSelectedRowKeys] = useState([]);
 
   // Modals
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -39,6 +42,9 @@ export default function UsersPage() {
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importFile, setImportFile] = useState(null);
+
+  // Reset password modal
+  const [resetModal, setResetModal] = useState({ visible: false, user: null, newPassword: '' });
 
   const [form] = Form.useForm();
 
@@ -64,10 +70,28 @@ export default function UsersPage() {
         pageSize: res.data.per_page,
         total: res.data.total,
       });
-    } catch (err) {
+      setSelectedRowKeys([]);
+    } catch {
       message.error('Không thể tải danh sách người dùng.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleDownloadTemplate = async () => {
+    try {
+      const res = await api.get('/admin/users-template', { responseType: 'blob' });
+      const url = window.URL.createObjectURL(new Blob([res.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', 'Mau_Import_Nguoi_Dung.xlsx');
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      message.success('Đã tải xuống file Excel mẫu.');
+    } catch {
+      message.error('Không thể tải file mẫu.');
     }
   };
 
@@ -112,6 +136,36 @@ export default function UsersPage() {
       fetchUsers(pagination.current);
     } catch (err) {
       message.error(err.response?.data?.message || 'Thao tác thất bại.');
+    }
+  };
+
+  const handleBulkStatus = async (status) => {
+    if (selectedRowKeys.length === 0) {
+      message.warning('Vui lòng chọn ít nhất một người dùng.');
+      return;
+    }
+    try {
+      const res = await api.post('/admin/users/bulk-status', {
+        user_ids: selectedRowKeys,
+        status,
+      });
+      message.success(res.data.message);
+      fetchUsers(pagination.current);
+    } catch (err) {
+      message.error(err.response?.data?.message || 'Thao tác thất bại.');
+    }
+  };
+
+  const handleResetPassword = async () => {
+    if (!resetModal.user) return;
+    try {
+      const res = await api.post(`/admin/users/${resetModal.user.id}/reset-password`, {
+        password: resetModal.newPassword || undefined,
+      });
+      message.success(res.data.message);
+      setResetModal({ visible: false, user: null, newPassword: '' });
+    } catch (err) {
+      message.error(err.response?.data?.message || 'Không thể đặt lại mật khẩu.');
     }
   };
 
@@ -180,10 +234,18 @@ export default function UsersPage() {
     {
       title: 'Hành động',
       key: 'actions',
+      align: 'right',
       render: (_, r) => (
         <Space>
           <Button size="small" icon={<EditOutlined />} onClick={() => handleOpenEdit(r)}>
             Sửa
+          </Button>
+          <Button
+            size="small"
+            icon={<KeyOutlined />}
+            onClick={() => setResetModal({ visible: true, user: r, newPassword: '123456' })}
+          >
+            Đổi MK
           </Button>
           <Popconfirm
             title={r.status === 'active' ? 'Bạn có chắc muốn khóa tài khoản này?' : 'Mở khóa tài khoản này?'}
@@ -207,8 +269,14 @@ export default function UsersPage() {
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <Title level={3} style={{ margin: 0 }}>Quản lý Người dùng</Title>
+        <div>
+          <Title level={3} style={{ margin: 0 }}>Quản lý Người dùng</Title>
+          <Text type="secondary">Quản lý tài khoản Admin, Giáo viên và Sinh viên toàn hệ thống</Text>
+        </div>
         <Space>
+          <Button icon={<DownloadOutlined />} onClick={handleDownloadTemplate}>
+            Tải mẫu Excel
+          </Button>
           <Button icon={<UploadOutlined />} onClick={() => setIsImportOpen(true)}>
             Import Excel
           </Button>
@@ -218,50 +286,74 @@ export default function UsersPage() {
         </Space>
       </div>
 
-      <Space style={{ marginBottom: 16 }} wrap>
-        <Input
-          placeholder="Tìm theo tên, email, MSSV..."
-          prefix={<SearchOutlined />}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          style={{ width: 260 }}
-          allowClear
-        />
-        <Select
-          placeholder="Lọc vai trò"
-          value={roleFilter || undefined}
-          onChange={setRoleFilter}
-          style={{ width: 150 }}
-          allowClear
-          options={[
-            { label: 'Tất cả vai trò', value: '' },
-            { label: 'Quản trị viên', value: 'admin' },
-            { label: 'Giáo viên', value: 'teacher' },
-            { label: 'Học sinh', value: 'student' },
-          ]}
-        />
-        <Select
-          placeholder="Lọc trạng thái"
-          value={statusFilter || undefined}
-          onChange={setStatusFilter}
-          style={{ width: 140 }}
-          allowClear
-          options={[
-            { label: 'Tất cả trạng thái', value: '' },
-            { label: 'Hoạt động', value: 'active' },
-            { label: 'Đã khóa', value: 'locked' },
-          ]}
-        />
-      </Space>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 8 }}>
+        <Space wrap>
+          <Input
+            placeholder="Tìm theo tên, email, MSSV..."
+            prefix={<SearchOutlined />}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            style={{ width: 260 }}
+            allowClear
+          />
+          <Select
+            placeholder="Lọc vai trò"
+            value={roleFilter || undefined}
+            onChange={setRoleFilter}
+            style={{ width: 150 }}
+            allowClear
+            options={[
+              { label: 'Tất cả vai trò', value: '' },
+              { label: 'Quản trị viên', value: 'admin' },
+              { label: 'Giáo viên', value: 'teacher' },
+              { label: 'Học sinh', value: 'student' },
+            ]}
+          />
+          <Select
+            placeholder="Lọc trạng thái"
+            value={statusFilter || undefined}
+            onChange={setStatusFilter}
+            style={{ width: 140 }}
+            allowClear
+            options={[
+              { label: 'Tất cả trạng thái', value: '' },
+              { label: 'Hoạt động', value: 'active' },
+              { label: 'Đã khóa', value: 'locked' },
+            ]}
+          />
+        </Space>
+
+        {selectedRowKeys.length > 0 && (
+          <Space>
+            <Text>Đã chọn <b>{selectedRowKeys.length}</b> tài khoản:</Text>
+            <Button size="small" type="primary" onClick={() => handleBulkStatus('active')}>
+              Kích hoạt hàng loạt
+            </Button>
+            <Popconfirm
+              title={`Khóa ${selectedRowKeys.length} tài khoản đã chọn?`}
+              onConfirm={() => handleBulkStatus('locked')}
+            >
+              <Button size="small" danger>
+                Khóa hàng loạt
+              </Button>
+            </Popconfirm>
+          </Space>
+        )}
+      </div>
 
       <Table
         dataSource={users}
         columns={columns}
         rowKey="id"
         loading={loading}
+        rowSelection={{
+          selectedRowKeys,
+          onChange: setSelectedRowKeys,
+        }}
         pagination={{
           ...pagination,
           onChange: (p) => fetchUsers(p),
+          showTotal: (total) => `Tổng số ${total} tài khoản`,
         }}
       />
 
@@ -342,6 +434,27 @@ export default function UsersPage() {
         </Form>
       </Modal>
 
+      {/* Modal Reset Password */}
+      <Modal
+        title={`Đặt lại mật khẩu cho: ${resetModal.user?.full_name}`}
+        open={resetModal.visible}
+        onCancel={() => setResetModal({ visible: false, user: null, newPassword: '' })}
+        onOk={handleResetPassword}
+        okText="Xác nhận đổi mật khẩu"
+        cancelText="Hủy"
+      >
+        <div style={{ marginBottom: 12 }}>
+          <Text type="secondary">Tài khoản: <b>{resetModal.user?.email}</b></Text>
+        </div>
+        <Form.Item label="Mật khẩu mới">
+          <Input
+            value={resetModal.newPassword}
+            onChange={(e) => setResetModal({ ...resetModal, newPassword: e.target.value })}
+            placeholder="Mặc định: 123456"
+          />
+        </Form.Item>
+      </Modal>
+
       {/* Modal Import Excel */}
       <Modal
         title="Import danh sách người dùng từ file Excel"
@@ -352,10 +465,15 @@ export default function UsersPage() {
         okText="Bắt đầu Import"
         cancelText="Đóng"
       >
-        <p>Hỗ trợ file định dạng <code>.xlsx</code>, <code>.xls</code>, <code>.csv</code>.</p>
-        <p style={{ color: '#8c8c8c', fontSize: 13 }}>
-          Các cột tiêu đề đề xuất: <code>full_name</code> (hoặc <code>ho_va_ten</code>), <code>email</code>, <code>role</code> (student/teacher/admin), <code>student_code</code>, <code>password</code>.
-        </p>
+        <div style={{ marginBottom: 16 }}>
+          <p>Hỗ trợ file định dạng <code>.xlsx</code>, <code>.xls</code>, <code>.csv</code>.</p>
+          <Button icon={<DownloadOutlined />} size="small" onClick={handleDownloadTemplate} style={{ marginBottom: 8 }}>
+            Tải file mẫu Excel chuẩn
+          </Button>
+          <p style={{ color: '#8c8c8c', fontSize: 13, margin: 0 }}>
+            Các cột tiêu đề: <code>ho_va_ten</code> (hoặc <code>full_name</code>), <code>email</code>, <code>role</code> (student/teacher/admin), <code>mssv</code> (hoặc <code>student_code</code>), <code>password</code>.
+          </p>
+        </div>
         <Upload
           beforeUpload={(file) => {
             setImportFile(file);
@@ -370,4 +488,3 @@ export default function UsersPage() {
     </div>
   );
 }
-

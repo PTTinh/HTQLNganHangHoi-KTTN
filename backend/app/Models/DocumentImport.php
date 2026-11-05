@@ -18,7 +18,19 @@ class DocumentImport extends Model
         'file_type',
         'parsed_count',
         'status',
+        'draft_data',
     ];
+
+    protected $hidden = [
+        'draft_data',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'draft_data' => 'array',
+        ];
+    }
 
     public function uploader(): BelongsTo
     {

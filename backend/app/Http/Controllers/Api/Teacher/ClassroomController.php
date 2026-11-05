@@ -3,16 +3,23 @@
 namespace App\Http\Controllers\Api\Teacher;
 
 use App\Enums\Role;
+use App\Exports\ClassroomGradebookExport;
 use App\Http\Controllers\Controller;
 use App\Models\Classroom;
 use App\Models\ClassroomMember;
 use App\Models\User;
+use App\Services\GradebookService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Maatwebsite\Excel\Facades\Excel;
 
 class ClassroomController extends Controller
 {
+    public function __construct(
+        protected GradebookService $gradebookService
+    ) {}
+
     private function generateClassCode(): string
     {
         do {
@@ -59,11 +66,13 @@ class ClassroomController extends Controller
             'subject_id' => 'required|exists:subjects,id',
             'name' => 'required|string|max:150',
             'academic_year' => 'nullable|string|max:20',
+            'require_approval' => 'nullable|boolean',
         ]);
 
         $validated['teacher_id'] = $request->user()->id;
         $validated['class_code'] = $this->generateClassCode();
         $validated['is_active'] = true;
+        $validated['require_approval'] = (bool) ($validated['require_approval'] ?? false);
 
         $classroom = Classroom::create($validated);
         $classroom->load('subject:id,code,name');
@@ -108,6 +117,7 @@ class ClassroomController extends Controller
             'name' => 'required|string|max:150',
             'academic_year' => 'nullable|string|max:20',
             'is_active' => 'boolean',
+            'require_approval' => 'boolean',
         ]);
 
         $classroom->update($validated);
@@ -149,6 +159,7 @@ class ClassroomController extends Controller
 
         if ($action === 'remove') {
             $member->delete();
+
             return response()->json(['message' => 'Đã xóa học sinh khỏi lớp học.']);
         }
 
@@ -193,8 +204,9 @@ class ClassroomController extends Controller
                 })
                 ->first();
 
-            if (!$student) {
+            if (! $student) {
                 $notFound[] = $identifier;
+
                 continue;
             }
 
@@ -212,5 +224,29 @@ class ClassroomController extends Controller
             'not_found' => $notFound,
         ]);
     }
-}
 
+    public function gradebook(Request $request, int $id): JsonResponse
+    {
+        $classroom = Classroom::findOrFail($id);
+
+        if ($request->user()->isTeacher() && $classroom->teacher_id !== $request->user()->id) {
+            return response()->json(['message' => 'Bạn không phụ trách lớp học này.'], 403);
+        }
+
+        return response()->json($this->gradebookService->build($classroom));
+    }
+
+    public function exportGradebook(Request $request, int $id)
+    {
+        $classroom = Classroom::findOrFail($id);
+
+        if ($request->user()->isTeacher() && $classroom->teacher_id !== $request->user()->id) {
+            return response()->json(['message' => 'Bạn không phụ trách lớp học này.'], 403);
+        }
+
+        $gradebook = $this->gradebookService->build($classroom);
+        $fileName = 'So_diem_'.$classroom->class_code.'_'.date('Ymd_His').'.xlsx';
+
+        return Excel::download(new ClassroomGradebookExport($gradebook), $fileName);
+    }
+}

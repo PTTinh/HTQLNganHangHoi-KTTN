@@ -21,8 +21,13 @@ import {
   SearchOutlined,
   CheckCircleOutlined,
   StopOutlined,
+  CopyOutlined,
+  LockOutlined,
+  EyeOutlined,
 } from '@ant-design/icons';
+import { Modal, Descriptions } from 'antd';
 import api from '../../api/client';
+import MathContent from '../../components/MathContent';
 
 const { Title, Text } = Typography;
 
@@ -31,11 +36,25 @@ export default function ExamsPage() {
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [previewExam, setPreviewExam] = useState(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
     fetchExams();
   }, [search, statusFilter]);
+
+  const handlePreview = async (id) => {
+    setPreviewLoading(true);
+    try {
+      const res = await api.get(`/teacher/exams/${id}/preview`);
+      setPreviewExam(res.data);
+    } catch (err) {
+      message.error(err.response?.data?.message || 'Không thể xem trước đề thi.');
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
 
   const fetchExams = async () => {
     setLoading(true);
@@ -84,6 +103,16 @@ export default function ExamsPage() {
     }
   };
 
+  const handleDuplicate = async (id) => {
+    try {
+      const res = await api.post(`/teacher/exams/${id}/duplicate`);
+      message.success(res.data.message);
+      fetchExams();
+    } catch (err) {
+      message.error(err.response?.data?.message || 'Không thể nhân bản đề thi.');
+    }
+  };
+
   const columns = [
     {
       title: 'Tên kỳ thi',
@@ -91,9 +120,17 @@ export default function ExamsPage() {
       key: 'title',
       render: (title, r) => (
         <div>
-          <div style={{ fontWeight: 600, fontSize: 15 }}>{title}</div>
+          <div style={{ fontWeight: 600, fontSize: 15 }}>
+            {title}{' '}
+            {r.has_password && (
+              <Tag color="gold" icon={<LockOutlined />} style={{ marginLeft: 4 }}>
+                Có mật khẩu
+              </Tag>
+            )}
+          </div>
           <div style={{ fontSize: 12, color: '#8c8c8c', marginTop: 2 }}>
             Môn: {r.subject?.name} | Mã phòng: <b>{r.exam_code}</b>
+            {r.teacher?.full_name ? ` | GV: ${r.teacher.full_name}` : ''}
           </div>
         </div>
       ),
@@ -152,6 +189,16 @@ export default function ExamsPage() {
         <Space wrap>
           <Button
             size="small"
+            title="Xem thử đề thi"
+            icon={<EyeOutlined />}
+            loading={previewLoading}
+            onClick={() => handlePreview(r.id)}
+          >
+            Xem thử
+          </Button>
+
+          <Button
+            size="small"
             type="primary"
             icon={<BarChartOutlined />}
             onClick={() => navigate(`/teacher/exams/${r.id}/report`)}
@@ -166,6 +213,13 @@ export default function ExamsPage() {
           >
             Sửa
           </Button>
+
+          <Button
+            size="small"
+            title="Nhân bản đề thi"
+            icon={<CopyOutlined />}
+            onClick={() => handleDuplicate(r.id)}
+          />
 
           {r.status === 'draft' ? (
             <Button
@@ -238,6 +292,90 @@ export default function ExamsPage() {
         loading={loading}
         pagination={{ pageSize: 10 }}
       />
+
+      {/* Modal Preview Exam */}
+      <Modal
+        title={`Xem thử đề thi: ${previewExam?.exam?.title || ''}`}
+        open={Boolean(previewExam)}
+        onCancel={() => setPreviewExam(null)}
+        width={850}
+        footer={[
+          <Button key="close" type="primary" onClick={() => setPreviewExam(null)}>
+            Đóng
+          </Button>,
+        ]}
+      >
+        {previewExam && (
+          <div>
+            <Descriptions bordered size="small" column={3} style={{ marginBottom: 16 }}>
+              <Descriptions.Item label="Mã đề">{previewExam.exam.exam_code}</Descriptions.Item>
+              <Descriptions.Item label="Thời lượng">{previewExam.exam.duration_minutes} phút</Descriptions.Item>
+              <Descriptions.Item label="Tổng số câu">{previewExam.total_questions} câu</Descriptions.Item>
+              <Descriptions.Item label="Thang điểm">{previewExam.exam.total_score_scale} điểm</Descriptions.Item>
+              <Descriptions.Item label="Hình thức">
+                {previewExam.exam.exam_type === 'fixed' ? 'Đề cố định (Azota)' : 'Đề ma trận (Moodle)'}
+              </Descriptions.Item>
+              <Descriptions.Item label="Môn">{previewExam.exam.subject?.name}</Descriptions.Item>
+            </Descriptions>
+
+            <div style={{ maxHeight: 520, overflowY: 'auto', paddingRight: 8 }}>
+              {previewExam.questions.map((q) => (
+                <div
+                  key={q.question_id || q.order}
+                  style={{
+                    padding: 12,
+                    marginBottom: 12,
+                    border: '1px solid #f0f0f0',
+                    borderRadius: 8,
+                    background: '#fafafa',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+                    <span style={{ fontWeight: 600 }}>Câu {q.order} ({q.score} điểm)</span>
+                    <Space>
+                      <Tag color="blue">{q.difficulty}</Tag>
+                      {q.category && <Tag>{q.category}</Tag>}
+                    </Space>
+                  </div>
+
+                  <div style={{ marginBottom: 10 }}>
+                    <MathContent content={q.content} />
+                  </div>
+
+                  <div>
+                    {q.options.map((opt) => (
+                      <div
+                        key={opt.id}
+                        style={{
+                          padding: '6px 10px',
+                          borderRadius: 4,
+                          marginBottom: 4,
+                          background: opt.is_correct ? '#f6ffed' : '#fff',
+                          border: opt.is_correct ? '1px solid #b7eb8f' : '1px solid #d9d9d9',
+                          display: 'flex',
+                          alignItems: 'center',
+                        }}
+                      >
+                        <b style={{ width: 24 }}>{opt.display_label}.</b>
+                        <div style={{ flex: 1 }}>
+                          <MathContent content={opt.content} />
+                        </div>
+                        {opt.is_correct && <Tag color="success">Đáp án đúng</Tag>}
+                      </div>
+                    ))}
+                  </div>
+
+                  {q.explanation && (
+                    <div style={{ marginTop: 8, fontSize: 12, color: '#1677ff' }}>
+                      <b>Giải thích:</b> <MathContent content={q.explanation} />
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

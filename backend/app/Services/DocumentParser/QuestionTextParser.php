@@ -2,211 +2,257 @@
 
 namespace App\Services\DocumentParser;
 
+use Illuminate\Container\Container;
+use RuntimeException;
+
 class QuestionTextParser
 {
-    /**
-     * Parse raw text content into an array of draft questions.
-     *
-     * @param string $rawText
-     * @return array
-     */
+    public const DEFAULT_QUESTION_PATTERNS = [
+        'vietnamese' => ['pattern' => '/^(?:Câu|Cau)\s*(?<number>\d+)\s*[.:)]\s*(?<content>.*)$/iu', 'requires_options' => false],
+        'english' => ['pattern' => '/^Question\s*(?<number>\d+)\s*[.:)]\s*(?<content>.*)$/iu', 'requires_options' => false],
+        'numbered' => ['pattern' => '/^(?<number>\d+)\s*[.)]\s*(?<content>[^\d].*|)$/u', 'requires_options' => true],
+    ];
+
+    private const OPTION_PATTERN = '/(?<!\S)(?<marker>(?:\[\[CORRECT\]\]|\*(?!\*))*)(?<label>[A-D])[.)][\t ]*/u';
+
+    public function __construct(private ?array $questionPatterns = null) {}
+
     public function parse(string $rawText): array
     {
-        // 1. Separate body and answer key table if present at the end
-        [$bodyText, $answerKeyMap] = $this->extractAnswerKeySection($rawText);
+        return $this->parseBlocks([['text' => $rawText, 'source_page' => null]]);
+    }
 
-        // 2. Split body into question blocks using regex for Question prefixes
-        // Matches "Câu 1:", "Câu 1.", "Question 1:", "Cau 1:" at line start
-        $lines = preg_split('/\r\n|\r|\n/', $bodyText);
-
-        $blocks = [];
-        $currentBlock = null;
-
-        foreach ($lines as $line) {
-            $trimmed = trim($line);
-            if (empty($trimmed)) {
-                if ($currentBlock !== null) {
-                    $currentBlock['lines'][] = '';
+    /** Blocks follow reading order; bold_ranges use byte offsets into text. */
+    public function parseBlocks(array $blocks): array
+    {
+        $text = '';
+        $boldMask = '';
+        $sourceBlocks = [];
+        $bold = false;
+        foreach ($blocks as $block) {
+            $annotated = $block['text'];
+            $ranges = $block['bold_ranges'] ?? [];
+            usort($ranges, fn ($a, $b) => $b['start'] <=> $a['start']);
+            foreach ($ranges as $range) {
+                $end = $range['start'] + $range['length'];
+                $annotated = substr_replace($annotated, '**', $end, 0);
+                $annotated = substr_replace($annotated, '**', $range['start'], 0);
+            }
+            $annotated = str_replace(["\r\n", "\r", "\xC2\xA0", "\xE2\x80\xAF"], ["\n", "\n", ' ', ' '], $annotated);
+            $start = strlen($text);
+            foreach (preg_split('/(\*\*)/', $annotated, -1, PREG_SPLIT_DELIM_CAPTURE) as $part) {
+                if ($part === '**') {
+                    $bold = ! $bold;
+                } else {
+                    $text .= $part;
+                    $boldMask .= str_repeat($bold ? '1' : '0', strlen($part));
                 }
+            }
+            $sourceBlocks[] = ['start' => $start, 'end' => strlen($text), 'page' => $block['source_page'] ?? null];
+            $text .= "\n";
+            $boldMask .= '0';
+        }
+
+        [$body, $answerKeys] = $this->extractAnswerKeySection($text);
+        $lines = preg_split('/\n/', $body, -1, PREG_SPLIT_OFFSET_CAPTURE);
+        $headings = [];
+        foreach ($lines as $index => [$line, $offset]) {
+            $heading = $this->heading(ltrim($line));
+            if ($heading === null || ($heading['requires_options'] && ! $this->hasFollowingOptions($lines, $index))) {
                 continue;
             }
+            if ($heading['requires_options'] && $headings !== []) {
+                $previousStart = $headings[array_key_last($headings)]['content_start'];
+                if (! preg_match(self::OPTION_PATTERN, substr($body, $previousStart, $offset - $previousStart))) {
+                    continue;
+                }
+            }
+            $leadingBytes = strlen($line) - strlen(ltrim($line));
+            $headings[] = [
+                'start' => $offset,
+                'content_start' => $offset + $leadingBytes + $heading['content_offset'],
+                'number' => $heading['number'],
+                'source_page' => $this->sourcePage($sourceBlocks, $offset + $leadingBytes),
+            ];
+        }
+        if ($headings === []) {
+            throw new RuntimeException(trim($text) === ''
+                ? 'Tài liệu không có nội dung văn bản để nhận diện câu hỏi.'
+                : 'Không nhận diện được câu hỏi. Hãy dùng tiêu đề Câu 1., Câu 1:, 1. hoặc Question 1: và các phương án A, B, C, D.');
+        }
 
-            if (preg_match('/^(?:Câu|Question|Cau)\s*(\d+)[\s.:)]\s*(.*)$/iu', $trimmed, $matches)) {
-                if ($currentBlock !== null) {
-                    $blocks[] = $currentBlock;
+        $questions = [];
+        foreach ($headings as $index => $heading) {
+            $start = $heading['content_start'];
+            $length = ($headings[$index + 1]['start'] ?? strlen($body)) - $start;
+            $question = $this->parseQuestionBlock(substr($body, $start, $length), substr($boldMask, $start, $length), $heading, $answerKeys);
+            $question['temp_id'] = 'q_'.($index + 1);
+            $questions[] = $question;
+        }
+
+        return $questions;
+    }
+
+    private function heading(string $line): ?array
+    {
+        $patterns = $this->questionPatterns;
+        if ($patterns === null) {
+            $patterns = Container::getInstance()->bound('config')
+                ? config('document_parser.question_patterns', self::DEFAULT_QUESTION_PATTERNS)
+                : self::DEFAULT_QUESTION_PATTERNS;
+        }
+        foreach ($patterns as $name => $definition) {
+            set_error_handler(static fn () => true);
+            try {
+                $matched = preg_match($definition['pattern'], $line, $matches, PREG_OFFSET_CAPTURE);
+            } finally {
+                restore_error_handler();
+            }
+            if ($matched === false) {
+                throw new RuntimeException('Cấu hình mẫu nhận diện câu hỏi không hợp lệ: '.$name.'.');
+            }
+            if ($matched === 1) {
+                if (! isset($matches['number'], $matches['content'])) {
+                    throw new RuntimeException('Mẫu '.$name.' phải khai báo nhóm number và content.');
                 }
-                $currentBlock = [
-                    'number' => (int) $matches[1],
-                    'lines' => [$matches[2]],
-                ];
-            } else {
-                if ($currentBlock !== null) {
-                    $currentBlock['lines'][] = $line;
-                }
+
+                return ['number' => (int) $matches['number'][0], 'content_offset' => $matches['content'][1], 'requires_options' => $definition['requires_options'] ?? false];
             }
         }
 
-        if ($currentBlock !== null) {
-            $blocks[] = $currentBlock;
-        }
-
-        // 3. Process each block to extract question content, options, explanation, correct answer
-        $draftQuestions = [];
-
-        foreach ($blocks as $idx => $block) {
-            $parsed = $this->parseQuestionBlock($block, $answerKeyMap);
-            $parsed['temp_id'] = 'q_' . ($idx + 1);
-            $draftQuestions[] = $parsed;
-        }
-
-        return $draftQuestions;
+        return null;
     }
 
-    /**
-     * Separate answer key section if exists at bottom.
-     */
+    private function hasFollowingOptions(array $lines, int $index): bool
+    {
+        $heading = $this->heading(ltrim($lines[$index][0]));
+        $following = substr(ltrim($lines[$index][0]), $heading['content_offset']);
+        for ($i = $index + 1; $i < count($lines); $i++) {
+            $line = trim($lines[$i][0]);
+            if ($this->heading($line) !== null || preg_match('/^(?:Lời\s*giải|Giải\s*thích|Hướng\s*dẫn\s*giải)/iu', $line)) {
+                break;
+            }
+            $following .= "\n".$line;
+        }
+        preg_match_all(self::OPTION_PATTERN, $following, $matches);
+
+        return in_array('A', $matches['label'], true) && in_array('B', $matches['label'], true);
+    }
+
+    private function sourcePage(array $blocks, int $offset): ?int
+    {
+        foreach ($blocks as $block) {
+            if ($offset >= $block['start'] && $offset < $block['end']) {
+                return $block['page'];
+            }
+        }
+
+        return null;
+    }
+
     private function extractAnswerKeySection(string $text): array
     {
-        $answerKeyMap = [];
-        $body = $text;
+        $keys = [];
+        if (preg_match('/(?:-{2,}\s*HẾT\s*-{2,}|BẢNG\s*ĐÁP\s*ÁN|ĐÁP\s*ÁN\s*CHI\s*TIẾT|ĐÁP\s*ÁN\s*TRẮC\s*NGHIỆM)(.*)$/isu', $text, $section, PREG_OFFSET_CAPTURE)) {
+            preg_match_all('/(\d+)\s*[.:\-]?\s*([A-F])\b/u', $section[1][0], $pairs, PREG_SET_ORDER);
+            foreach ($pairs as $pair) {
+                $keys[(int) $pair[1]][] = $pair[2];
+            }
 
-        // Check for delimiter like "--- HẾT ---", "BẢNG ĐÁP ÁN", "ĐÁP ÁN"
-        if (preg_match('/(?:-{2,}\s*HẾT\s*-{2,}|BẢNG\s*ĐÁP\s*ÁN|ĐÁP\s*ÁN\s*CHI\s*TIẾT|ĐÁP\s*ÁN\s*TRẮC\s*NGHIỆM)(.*)$/is', $text, $matches)) {
-            $keySection = $matches[1];
-            // Match "1.A", "1A", "1:A", "1-A", "1. A"
-            if (preg_match_all('/(\d+)\s*[\s.:\-]?\s*([A-F])\b/u', $keySection, $pairs, PREG_SET_ORDER)) {
-                foreach ($pairs as $pair) {
-                    $qNum = (int) $pair[1];
-                    $ans = strtoupper($pair[2]);
-                    $answerKeyMap[$qNum] = $ans;
-                }
-            }
-            // Cut body before delimiter
-            $pos = strpos($text, $matches[0]);
-            if ($pos !== false) {
-                $body = substr($text, 0, $pos);
-            }
+            return [substr($text, 0, $section[0][1]), $keys];
         }
 
-        return [$body, $answerKeyMap];
+        return [$text, $keys];
     }
 
-    /**
-     * Parse single question block.
-     */
-    private function parseQuestionBlock(array $block, array $answerKeyMap): array
+    private function parseQuestionBlock(string $raw, string $boldMask, array $heading, array $answerKeys): array
     {
-        $qNumber = $block['number'];
-        $rawContent = implode("\n", $block['lines']);
-
-        // Check for inline answer like "[Đáp án: A]" or "Đáp án: B"
-        $inlineCorrect = null;
-        if (preg_match('/\[?\s*(?:Đáp\s*án|ĐA)\s*[:\-]\s*([A-F])\s*\]?/iu', $rawContent, $ansMatch)) {
-            $inlineCorrect = strtoupper($ansMatch[1]);
-            // Remove inline answer line from content
-            $rawContent = preg_replace('/\[?\s*(?:Đáp\s*án|ĐA)\s*[:\-]\s*([A-F])\s*\]?/iu', '', $rawContent);
-        }
-
-        // Check for Explanation section like "Lời giải:", "Giải thích:", "Hướng dẫn giải:"
+        $number = $heading['number'];
+        $correctLabels = $answerKeys[$number] ?? [];
+        $inlinePattern = '/\[?\s*(?:Đáp\s*án|ĐA)\s*[:\-]\s*([A-F])\s*\]?/iu';
+        preg_match_all($inlinePattern, $raw, $inline);
+        $correctLabels = array_merge($correctLabels, $inline[1]);
+        // Preserve byte positions for bold ranges when hiding inline keys.
+        $raw = preg_replace_callback($inlinePattern, fn ($m) => str_repeat(' ', strlen($m[0])), $raw);
         $explanation = null;
-        if (preg_match('/(?:Lời\s*giải|Giải\s*thích|Hướng\s*dẫn\s*giải)\s*[:.]?\s*(.*)$/isu', $rawContent, $expMatch)) {
-            $explanation = trim($expMatch[1]);
-            $rawContent = preg_replace('/(?:Lời\s*giải|Giải\s*thích|Hướng\s*dẫn\s*giải)\s*[:.]?\s*.*$/isu', '', $rawContent);
+        if (preg_match('/(?:Lời\s*giải|Giải\s*thích|Hướng\s*dẫn\s*giải)\s*[:.]?\s*(.*)$/isu', $raw, $explanationMatch, PREG_OFFSET_CAPTURE)) {
+            $explanation = $this->clean($explanationMatch[1][0]);
+            $raw = substr($raw, 0, $explanationMatch[0][1]);
         }
 
-        // Now split options: A. B. C. D.
-        // We look for patterns like (*?)([A-D])[.)]
-        $optionPattern = '/(?:^|\s)(\*?\[?\[?CORRECT\]?\]?|\*)?([A-D])[.)]\s+/u';
-
-        // Find all matches of option labels and their offsets
-        preg_match_all($optionPattern, $rawContent, $matches, PREG_OFFSET_CAPTURE);
-
-        $questionText = '';
+        preg_match_all(self::OPTION_PATTERN, $raw, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+        $content = $this->clean(substr($raw, 0, $matches[0][0][1] ?? strlen($raw)));
         $options = [];
-        $detectedCorrect = $inlineCorrect;
-
-        if (!empty($matches[0])) {
-            $firstOptionOffset = $matches[0][0][1];
-            $questionText = trim(substr($rawContent, 0, $firstOptionOffset));
-
-            $count = count($matches[0]);
-            for ($i = 0; $i < $count; $i++) {
-                $marker = $matches[1][$i][0];
-                $label = strtoupper($matches[2][$i][0]);
-                $startPos = $matches[0][$i][1] + strlen($matches[0][$i][0]);
-
-                if ($i + 1 < $count) {
-                    $endPos = $matches[0][$i + 1][1];
-                    $optText = substr($rawContent, $startPos, $endPos - $startPos);
-                } else {
-                    $optText = substr($rawContent, $startPos);
-                }
-
-                $optText = trim($optText);
-
-                // Check if marker indicates correct answer
-                $isCorrect = false;
-                if (!empty($marker) && (str_contains($marker, '*') || str_contains($marker, 'CORRECT'))) {
-                    $isCorrect = true;
-                    $detectedCorrect = $label;
-                }
-
-                // Clean [[CORRECT]] if inside option text
-                if (str_contains($optText, '[[CORRECT]]')) {
-                    $isCorrect = true;
-                    $detectedCorrect = $label;
-                    $optText = str_replace('[[CORRECT]]', '', $optText);
-                }
-
-                $options[] = [
-                    'label' => $label,
-                    'content' => trim($optText),
-                    'is_correct' => $isCorrect,
-                ];
-            }
-        } else {
-            $questionText = trim($rawContent);
-        }
-
-        // If not detected via * or [[CORRECT]], check answer key map from bottom table
-        if (!$detectedCorrect && isset($answerKeyMap[$qNumber])) {
-            $detectedCorrect = $answerKeyMap[$qNumber];
-        }
-
-        // Mark correct option
-        if ($detectedCorrect) {
-            foreach ($options as &$opt) {
-                if ($opt['label'] === $detectedCorrect) {
-                    $opt['is_correct'] = true;
+        foreach ($matches as $index => $match) {
+            $start = $match[0][1] + strlen($match[0][0]);
+            $end = $matches[$index + 1][0][1] ?? strlen($raw);
+            $optionText = substr($raw, $start, $end - $start);
+            $label = $match['label'][0];
+            $labelStart = $match['label'][1];
+            $fullyBold = true;
+            $hasVisibleContent = false;
+            for ($i = $labelStart; $i < $end; $i++) {
+                if (! ctype_space($raw[$i])) {
+                    $hasVisibleContent = true;
+                    if (($boldMask[$i] ?? '0') !== '1') {
+                        $fullyBold = false;
+                        break;
+                    }
                 }
             }
-            unset($opt);
+            if ($match['marker'][0] !== '' || str_contains($optionText, '[[CORRECT]]') || ($fullyBold && $hasVisibleContent)) {
+                $correctLabels[] = $label;
+            }
+            $options[] = ['label' => $label, 'content' => $this->clean($optionText), 'is_correct' => false];
         }
+        $correctLabels = array_values(array_unique($correctLabels));
+        foreach ($options as &$option) {
+            $option['is_correct'] = in_array($option['label'], $correctLabels, true);
+        }
+        unset($option);
 
-        // Validate syntax and gather errors
         $errors = [];
-        if (empty($questionText)) {
+        if ($content === '') {
             $errors[] = 'Nội dung câu hỏi bị trống.';
         }
-        if (count($options) < 4) {
-            $errors[] = 'Chỉ nhận diện được ' . count($options) . '/4 phương án (cần đủ A, B, C, D).';
+        $labels = array_column($options, 'label');
+        $missing = array_diff(['A', 'B', 'C', 'D'], $labels);
+        if ($missing !== []) {
+            $errors[] = 'Thiếu phương án: '.implode(', ', $missing).'.';
         }
-        $correctCount = count(array_filter($options, fn ($o) => $o['is_correct']));
-        if ($correctCount === 0) {
+        foreach (array_count_values($labels) as $label => $count) {
+            if ($count > 1) {
+                $errors[] = 'Nhãn phương án '.$label.' bị trùng ('.$count.' lần).';
+            }
+        }
+        foreach ($options as $option) {
+            if ($option['content'] === '') {
+                $errors[] = 'Nội dung phương án '.$option['label'].' bị trống.';
+            }
+        }
+        if ($correctLabels === []) {
             $errors[] = 'Chưa xác định được đáp án đúng.';
-        } elseif ($correctCount > 1) {
-            $errors[] = 'Có nhiều hơn 1 đáp án được đánh dấu là đúng (' . $correctCount . ').';
+        } elseif (count($correctLabels) > 1) {
+            $errors[] = 'Đáp án đúng xung đột hoặc có nhiều phương án được đánh dấu: '.implode(', ', $correctLabels).'.';
         }
+        $answerKeyErrors = array_values(array_map(fn ($label) => 'Đáp án đúng '.$label.' không có trong danh sách phương án.', array_diff($correctLabels, $labels)));
+        $errors = array_merge($errors, $answerKeyErrors);
 
         return [
-            'question_number' => $qNumber,
-            'content' => $questionText,
-            'difficulty' => 'remember', // default difficulty for teacher to adjust
+            'question_number' => $number,
+            'source_page' => $heading['source_page'],
+            'content' => $content,
+            'difficulty' => 'remember',
             'explanation' => $explanation,
             'options' => $options,
-            'has_error' => !empty($errors),
+            'has_error' => $errors !== [],
             'errors' => $errors,
+            'answer_key_errors' => $answerKeyErrors,
         ];
     }
-}
 
+    private function clean(string $text): string
+    {
+        return trim(str_replace('[[CORRECT]]', '', $text));
+    }
+}
