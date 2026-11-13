@@ -1,19 +1,27 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { Card, Row, Col, Statistic, Tag, Button, Typography, Space, Spin, Alert, Divider } from 'antd';
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
-  TrophyOutlined,
+  Button,
+  Card,
+  Col,
+  Divider,
+  Input,
+  Modal,
+  Row,
+  Space,
+  Spin,
+  message,
+} from 'antd';
+import {
+  ArrowLeftOutlined,
   CheckCircleOutlined,
   CloseCircleOutlined,
-  ArrowLeftOutlined,
-  FileTextOutlined,
   CommentOutlined,
+  FileTextOutlined,
+  TrophyOutlined,
 } from '@ant-design/icons';
-import { Modal, Input, message } from 'antd';
 import api from '../../api/client';
 import MathContent from '../../components/MathContent';
-
-const { Title, Text } = Typography;
 
 export default function ExamResultPage() {
   const { attemptId } = useParams();
@@ -29,8 +37,8 @@ export default function ExamResultPage() {
     try {
       const res = await api.get(`/student/attempts/${attemptId}/result`);
       setResult(res.data);
-    } catch (err) {
-      console.error(err);
+    } catch {
+      message.error('Không thể tải kết quả bài thi.');
     } finally {
       setLoading(false);
     }
@@ -64,224 +72,322 @@ export default function ExamResultPage() {
   };
 
   if (loading) {
-    return <div style={{ textAlign: 'center', padding: 80 }}><Spin size="large" /></div>;
+    return (
+      <div style={{ textAlign: 'center', padding: 80 }}>
+        <Spin size="large" />
+      </div>
+    );
   }
 
   if (!result) {
     return (
-      <div style={{ textAlign: 'center', padding: 60 }}>
-        <Title level={4}>Không tìm thấy thông tin kết quả bài thi.</Title>
-        <Button onClick={() => navigate('/student/exams')}>Quay về danh sách bài thi</Button>
+      <div style={{ maxWidth: 680, margin: '40px auto', textAlign: 'center' }}>
+        <Card className="app-card">
+          <div style={{ fontSize: 16, fontWeight: 600, color: '#0f172a', marginBottom: 14 }}>
+            Không tìm thấy thông tin kết quả bài thi.
+          </div>
+          <Button onClick={() => navigate('/student/exams')}>Quay về danh sách bài thi</Button>
+        </Card>
       </div>
     );
   }
 
   const isViolated = result.status === 'violated';
+  const isAutoSubmitted = result.status === 'auto_submitted';
+  const wrongCount = Math.max(0, (result.total_questions || 0) - (result.correct_count || 0));
 
   return (
     <div style={{ maxWidth: 880, margin: '0 auto', paddingBottom: 40 }}>
-      <Button
-        icon={<ArrowLeftOutlined />}
-        onClick={() => navigate('/student/exams')}
-        style={{ marginBottom: 16 }}
-      >
-        Quay về danh sách bài thi
-      </Button>
+      <div style={{ marginBottom: 16 }}>
+        <Button
+          type="link"
+          icon={<ArrowLeftOutlined />}
+          onClick={() => navigate('/student/exams')}
+          style={{ padding: 0, fontWeight: 500, color: '#475569' }}
+        >
+          Quay về danh sách bài thi
+        </Button>
+      </div>
 
       {/* Main Score Hero Card */}
       <Card
+        className="app-card"
+        styles={{ body: { padding: '28px 28px 24px', textAlign: 'center' } }}
         style={{
-          textAlign: 'center',
-          borderRadius: 12,
-          boxShadow: '0 4px 16px rgba(0,0,0,0.08)',
-          background: isViolated
-            ? 'linear-gradient(135deg, #fff1f0 0%, #fff 100%)'
-            : 'linear-gradient(135deg, #f6ffed 0%, #fff 100%)',
           marginBottom: 24,
+          background: isViolated
+            ? 'linear-gradient(180deg, #fef2f2 0%, #ffffff 48%)'
+            : 'linear-gradient(180deg, #f0fdf4 0%, #ffffff 48%)',
         }}
       >
-        <TrophyOutlined style={{ fontSize: 52, color: isViolated ? '#ff4d4f' : '#faad14' }} />
-        <Title level={2} style={{ margin: '8px 0 4px' }}>
+        <div
+          style={{
+            width: 56,
+            height: 56,
+            borderRadius: 16,
+            background: isViolated ? '#fee2e2' : '#fef3c7',
+            color: isViolated ? '#dc2626' : '#d97706',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontSize: 28,
+            marginBottom: 12,
+          }}
+        >
+          <TrophyOutlined />
+        </div>
+
+        <h1 style={{ fontSize: 24, fontWeight: 700, color: '#0f172a', margin: '0 0 6px' }}>
           {result.exam_title}
-        </Title>
-        <Text type="secondary">Mã phòng: {result.exam_code} | Lượt thi #{result.attempt_number}</Text>
+        </h1>
+        <div style={{ fontSize: 13.5, color: '#64748b' }}>
+          Mã phòng: <strong style={{ color: '#0f172a' }}>{result.exam_code}</strong> · Lượt thi #{result.attempt_number}
+        </div>
 
-        <Divider />
+        {isViolated ? (
+          <div className="soft-banner soft-banner--red" style={{ marginTop: 18, textAlign: 'left' }}>
+            <div style={{ fontWeight: 700, marginBottom: 2 }}>
+              Bài thi đã bị đình chỉ do vi phạm quy chế nhiều lần!
+            </div>
+            <div style={{ fontSize: 13 }}>
+              Hệ thống ghi nhận thí sinh đã vi phạm chuyển tab / thoát chế độ toàn màn hình {result.violation_count} lần.
+            </div>
+          </div>
+        ) : null}
 
-        {isViolated && (
-          <Alert
-            type="error"
-            showIcon
-            message="Bài thi đã bị đình chỉ do vi phạm quy chế nhiều lần!"
-            description={`Hệ thống ghi nhận thí sinh đã vi phạm chuyển tab/thoát toàn màn hình ${result.violation_count} lần.`}
-            style={{ marginBottom: 20 }}
-          />
-        )}
+        {isAutoSubmitted ? (
+          <div className="soft-banner soft-banner--amber" style={{ marginTop: 18, textAlign: 'left' }}>
+            <div style={{ fontWeight: 700, marginBottom: 2 }}>
+              Hết thời gian làm bài · Hệ thống đã tự động nộp bài
+            </div>
+            <div style={{ fontSize: 13 }}>
+              Tất cả các đáp án đã lưu của bạn đều được ghi nhận đầy đủ khi hết giờ.
+            </div>
+          </div>
+        ) : null}
+
+        <Divider style={{ margin: '20px 0' }} />
 
         {result.can_view_score ? (
-          <Row gutter={16} justify="center">
-            <Col xs={12} sm={8}>
-              <Statistic
-                title="Điểm số đạt được"
-                value={result.total_score !== null ? Number(result.total_score).toFixed(2) : '---'}
-                suffix={`/ ${result.total_score_scale}`}
-                valueStyle={{ color: isViolated ? '#cf1322' : '#389e0d', fontSize: 36, fontWeight: 'bold' }}
-              />
+          <Row gutter={[16, 16]} justify="center">
+            <Col xs={24} sm={8}>
+              <div style={{ fontSize: 12.5, color: '#64748b', marginBottom: 6 }}>Điểm số đạt được</div>
+              <div
+                style={{
+                  fontSize: 34,
+                  fontWeight: 700,
+                  color: isViolated ? '#dc2626' : '#16a34a',
+                  lineHeight: 1.15,
+                }}
+              >
+                {result.total_score !== null ? Number(result.total_score).toFixed(2) : '—'}
+                <span style={{ fontSize: 16, fontWeight: 500, color: '#64748b', marginLeft: 4 }}>
+                  / {result.total_score_scale}
+                </span>
+              </div>
             </Col>
+
             <Col xs={12} sm={8}>
-              <Statistic
-                title="Số câu trả lời đúng"
-                value={result.correct_count}
-                suffix={`/ ${result.total_questions}`}
-                valueStyle={{ color: '#1677ff', fontSize: 32 }}
-              />
+              <div style={{ fontSize: 12.5, color: '#64748b', marginBottom: 6 }}>Số câu trả lời đúng</div>
+              <div style={{ fontSize: 30, fontWeight: 700, color: '#2563eb', lineHeight: 1.15 }}>
+                {result.correct_count}
+                <span style={{ fontSize: 16, fontWeight: 500, color: '#64748b', marginLeft: 4 }}>
+                  / {result.total_questions}
+                </span>
+              </div>
             </Col>
+
             <Col xs={12} sm={8}>
-              <Statistic
-                title="Trạng thái"
-                value={
-                  result.status === 'submitted'
+              <div style={{ fontSize: 12.5, color: '#64748b', marginBottom: 8 }}>Trạng thái</div>
+              <div>
+                <span
+                  className={`app-pill ${
+                    isViolated ? 'app-pill--red' : isAutoSubmitted ? 'app-pill--amber' : 'app-pill--green'
+                  }`}
+                  style={{ fontSize: 13.5, padding: '5px 14px' }}
+                >
+                  {result.status === 'submitted'
                     ? 'Đã nộp bài'
-                    : result.status === 'auto_submitted'
-                    ? 'Hết giờ tự nộp'
-                    : 'Đình chỉ vi phạm'
-                }
-                valueStyle={{ fontSize: 20 }}
-              />
+                    : isAutoSubmitted
+                      ? 'Hết giờ tự nộp'
+                      : 'Đình chỉ vi phạm'}
+                </span>
+              </div>
             </Col>
           </Row>
         ) : (
-          <Alert
-            type="info"
-            message="Chế độ bảo mật đề thi"
-            description="Giáo viên đã cấu hình không hiển thị điểm số và đáp án ngay sau khi nộp."
-          />
+          <div className="soft-banner soft-banner--blue" style={{ textAlign: 'left' }}>
+            <div style={{ fontWeight: 700, marginBottom: 2 }}>Chế độ bảo mật đề thi</div>
+            <div style={{ fontSize: 13.5 }}>
+              Giáo viên đã cấu hình không hiển thị điểm số và đáp án ngay sau khi nộp.
+            </div>
+          </div>
         )}
       </Card>
 
-      {/* Detailed Review if permitted */}
       {result.can_view_details ? (
         <div>
-          <Title level={4}>
-            <FileTextOutlined style={{ marginRight: 8 }} />
-            Đáp án & Lời giải chi tiết
-          </Title>
+          <div style={{ marginBottom: 14 }}>
+            <h2 style={{ fontSize: 18, fontWeight: 700, color: '#0f172a', margin: '0 0 4px', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <FileTextOutlined style={{ color: '#2563eb' }} />
+              Đáp án & Lời giải chi tiết
+            </h2>
+            <div style={{ fontSize: 13, color: '#64748b' }}>
+              {result.total_questions} câu hỏi · {result.correct_count} đúng · {wrongCount} sai
+            </div>
+          </div>
 
-          {(result.questions || []).map((q, idx) => (
-            <Card
-              key={q.question_id}
-              size="small"
-              style={{
-                marginBottom: 16,
-                borderRadius: 8,
-                border: q.is_correct ? '1px solid #b7eb8f' : '1px solid #ffa39e',
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <b>Câu {q.question_order || idx + 1}: ({q.score_earned} / {q.max_score} điểm)</b>
-                <Space>
-                  {q.is_correct ? (
-                    <Tag color="success" icon={<CheckCircleOutlined />}>Đúng</Tag>
-                  ) : (
-                    <Tag color="error" icon={<CloseCircleOutlined />}>Sai</Tag>
-                  )}
-                  <Button
-                    size="small"
-                    type="link"
-                    icon={<CommentOutlined />}
-                    onClick={() => setFeedbackModal({ visible: true, question: q, content: '' })}
-                  >
-                    Báo lỗi câu này
-                  </Button>
-                </Space>
-              </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {(result.questions || []).map((q, idx) => (
+              <Card
+                key={q.question_id}
+                className="app-card"
+                styles={{ body: { padding: 20 } }}
+                style={{
+                  borderColor: q.is_correct ? '#bbf7d0' : '#fecaca',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 8,
+                    marginBottom: 12,
+                  }}
+                >
+                  <div style={{ fontWeight: 700, fontSize: 14, color: '#0f172a' }}>
+                    Câu {q.question_order || idx + 1}:{' '}
+                    <span style={{ color: '#64748b', fontWeight: 500 }}>
+                      ({q.score_earned} / {q.max_score} điểm)
+                    </span>
+                  </div>
 
-              <div style={{ fontSize: 15, marginBottom: 12 }}>
-                <MathContent content={q.content} />
-              </div>
-
-              {/* Options */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {q.options.map((opt) => {
-                  const isSelected = opt.id === q.selected_option_id;
-                  const isAnswer = opt.is_correct;
-
-                  let bg = 'transparent';
-                  let border = '1px solid #f0f0f0';
-                  if (isSelected && isAnswer) {
-                    bg = '#d9f7be';
-                    border = '1px solid #73d13d';
-                  } else if (isSelected && !isAnswer) {
-                    bg = '#ffccc7';
-                    border = '1px solid #ff7875';
-                  } else if (isAnswer) {
-                    bg = '#f6ffed';
-                    border = '1px solid #b7eb8f';
-                  }
-
-                  return (
-                    <div
-                      key={opt.id}
-                      style={{
-                        padding: '8px 12px',
-                        borderRadius: 6,
-                        background: bg,
-                        border: border,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                      }}
+                  <Space size={12}>
+                    {q.is_correct ? (
+                      <span className="app-pill app-pill--green">
+                        <CheckCircleOutlined /> Đúng
+                      </span>
+                    ) : (
+                      <span className="app-pill app-pill--red">
+                        <CloseCircleOutlined /> Sai
+                      </span>
+                    )}
+                    <Button
+                      size="small"
+                      type="link"
+                      icon={<CommentOutlined />}
+                      style={{ padding: 0 }}
+                      onClick={() => setFeedbackModal({ visible: true, question: q, content: '' })}
                     >
-                      <Space>
-                        <b>{opt.display_label}.</b>
-                        <MathContent content={opt.content} />
-                      </Space>
-                      <Space>
-                        {isSelected && <Tag color="blue">Bạn đã chọn</Tag>}
-                        {isAnswer && <Tag color="green">Đáp án đúng</Tag>}
-                      </Space>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Explanation */}
-              {q.explanation && (
-                <div style={{ marginTop: 12, padding: 8, background: '#fafafa', borderRadius: 6, fontSize: 13 }}>
-                  <b style={{ color: '#0958d9' }}>Lời giải chi tiết: </b>
-                  <MathContent content={q.explanation} />
+                      Báo lỗi câu này
+                    </Button>
+                  </Space>
                 </div>
-              )}
-            </Card>
-          ))}
+
+                <div style={{ fontSize: 15, color: '#0f172a', marginBottom: 14, lineHeight: 1.65 }}>
+                  <MathContent content={q.content} />
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {q.options.map((opt) => {
+                    const isSelected = opt.id === q.selected_option_id;
+                    const isAnswer = opt.is_correct;
+
+                    let bg = '#ffffff';
+                    let border = '1px solid #e2e8f0';
+                    if (isSelected && isAnswer) {
+                      bg = '#dcfce7';
+                      border = '1.5px solid #16a34a';
+                    } else if (isSelected && !isAnswer) {
+                      bg = '#fee2e2';
+                      border = '1.5px solid #dc2626';
+                    } else if (isAnswer) {
+                      bg = '#f0fdf4';
+                      border = '1px solid #86efac';
+                    }
+
+                    return (
+                      <div
+                        key={opt.id}
+                        style={{
+                          padding: '9px 12px',
+                          borderRadius: 8,
+                          background: bg,
+                          border,
+                          display: 'flex',
+                          flexWrap: 'wrap',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                        }}
+                      >
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', fontSize: 14, color: '#0f172a' }}>
+                          <span style={{ fontWeight: 700 }}>{opt.display_label}.</span>
+                          <MathContent content={opt.content} />
+                        </div>
+
+                        <Space size={6}>
+                          {isSelected && isAnswer ? (
+                            <span className="app-pill app-pill--green">Bạn đã chọn · Đáp án đúng</span>
+                          ) : (
+                            <>
+                              {isSelected ? <span className="app-pill app-pill--red">Bạn đã chọn</span> : null}
+                              {isAnswer ? <span className="app-pill app-pill--green">Đáp án đúng</span> : null}
+                            </>
+                          )}
+                        </Space>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {q.explanation ? (
+                  <div className="soft-banner soft-banner--blue" style={{ marginTop: 12, padding: '10px 14px', fontSize: 13 }}>
+                    <div style={{ fontWeight: 700, marginBottom: 2 }}>Lời giải chi tiết:</div>
+                    <MathContent content={q.explanation} />
+                  </div>
+                ) : null}
+              </Card>
+            ))}
+          </div>
         </div>
       ) : (
-        <Card style={{ textAlign: 'center', color: '#8c8c8c' }}>
-          <Text type="secondary">
+        <Card className="app-card" styles={{ body: { padding: 24, textAlign: 'center' } }}>
+          <div style={{ color: '#64748b', fontSize: 14 }}>
             Đáp án chi tiết sẽ được mở sau khi ca thi chính thức kết thúc theo quy định của giáo viên.
-          </Text>
+          </div>
         </Card>
       )}
 
-      {/* Modal Report / Question Feedback */}
       <Modal
-        title={`Báo lỗi / Thắc mắc câu hỏi số ${feedbackModal.question?.question_order || ''}`}
+        title={
+          <div>
+            <div style={{ fontSize: 17, fontWeight: 700, color: '#0f172a' }}>Báo lỗi câu hỏi</div>
+            <div style={{ fontSize: 13, fontWeight: 400, color: '#64748b', marginTop: 2 }}>
+              {result.exam_title} · Câu {feedbackModal.question?.question_order || ''}
+            </div>
+          </div>
+        }
         open={feedbackModal.visible}
         onCancel={() => setFeedbackModal({ visible: false, question: null, content: '' })}
         onOk={handleSendFeedback}
         confirmLoading={sendingFeedback}
-        okText="Gửi cho Giáo viên"
+        okText="Gửi giáo viên"
         cancelText="Hủy"
+        width={560}
       >
-        <p>Nếu bạn phát hiện câu hỏi có sai sót về đáp án, công thức hiển thị hoặc cách chấm điểm, hãy nhập phản hồi bên dưới:</p>
+        <div style={{ fontSize: 13, fontWeight: 600, color: '#0f172a', marginBottom: 6 }}>
+          Nội dung báo lỗi / Thắc mắc
+        </div>
         <Input.TextArea
-          rows={4}
-          placeholder="Mô tả chi tiết thắc mắc hoặc báo lỗi..."
+          rows={5}
+          placeholder="Mô tả vấn đề bạn gặp hoặc câu hỏi cần giáo viên giải đáp..."
           value={feedbackModal.content}
-          onChange={(e) => setFeedbackModal({ ...feedbackModal, content: e.target.value })}
+          onChange={(e) => setFeedbackModal((prev) => ({ ...prev, content: e.target.value }))}
         />
       </Modal>
     </div>
   );
 }
-

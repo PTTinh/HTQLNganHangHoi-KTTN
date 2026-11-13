@@ -3,26 +3,20 @@ import { useNavigate } from 'react-router-dom';
 import {
   Row,
   Col,
-  Card,
   Button,
   Modal,
   Input,
-  Tag,
-  Space,
   Spin,
   Drawer,
   Table,
   message,
-  Typography,
+  Empty,
 } from 'antd';
-import {
-  TeamOutlined,
-  PlusOutlined,
-  FormOutlined,
-} from '@ant-design/icons';
+import { PlusOutlined } from '@ant-design/icons';
 import api from '../../api/client';
+import PageHeader from '../../components/PageHeader';
 
-const { Title, Text, Paragraph } = Typography;
+const CARD_ACCENTS = ['#2563eb', '#7c3aed', '#16a34a', '#d97706'];
 
 export default function StudentClassroomsPage() {
   const [memberships, setMemberships] = useState([]);
@@ -31,7 +25,6 @@ export default function StudentClassroomsPage() {
   const [classCode, setClassCode] = useState('');
   const [joining, setJoining] = useState(false);
 
-  // Classroom exams drawer
   const [selectedClass, setSelectedClass] = useState(null);
   const [exams, setExams] = useState([]);
   const [examsLoading, setExamsLoading] = useState(false);
@@ -96,9 +89,9 @@ export default function StudentClassroomsPage() {
       key: 'title',
       render: (t, r) => (
         <div>
-          <b>{t}</b>
-          <div style={{ fontSize: 12, color: '#8c8c8c' }}>
-            Thời gian: {r.duration_minutes} phút | Thang điểm: {r.total_score_scale}
+          <div style={{ fontWeight: 600, color: '#0f172a' }}>{t}</div>
+          <div style={{ fontSize: 12, color: '#64748b', marginTop: 1 }}>
+            Thời gian: {r.duration_minutes} phút · Thang điểm: {r.total_score_scale}
           </div>
         </div>
       ),
@@ -107,31 +100,36 @@ export default function StudentClassroomsPage() {
       title: 'Hạn chót',
       dataIndex: 'end_time',
       key: 'end_time',
-      render: (t) => new Date(t).toLocaleString('vi-VN'),
+      render: (t) => (
+        <span style={{ color: '#475569' }}>
+          {t ? new Date(t).toLocaleString('vi-VN') : '—'}
+        </span>
+      ),
     },
     {
-      title: 'Kết quả của bạn',
+      title: 'Kết quả',
       key: 'result',
       render: (_, r) => {
         if (!r.latest_attempt) {
-          return <Tag color="default">Chưa làm bài</Tag>;
+          return <span className="app-pill app-pill--slate">Chưa làm bài</span>;
         }
         if (r.latest_attempt.status === 'in_progress') {
-          return <Tag color="processing">Đang làm dở</Tag>;
+          return <span className="app-pill app-pill--blue">Đang làm dở</span>;
         }
         if (r.review_mode === 'no_review' || r.latest_attempt.total_score == null) {
-          return <Tag>Đã nộp (Ẩn điểm)</Tag>;
+          return <span className="app-pill app-pill--slate">Đã nộp (Ẩn điểm)</span>;
         }
         return (
-          <Tag color="success">
-            Đạt: <b>{r.latest_attempt.total_score}</b> điểm
-          </Tag>
+          <span className="app-pill app-pill--green">
+            Đạt: {Number(r.latest_attempt.total_score).toFixed(2)} đ
+          </span>
         );
       },
     },
     {
       title: 'Hành động',
       key: 'actions',
+      align: 'right',
       render: (_, r) => {
         if (r.latest_attempt && r.latest_attempt.status === 'in_progress') {
           return (
@@ -149,7 +147,6 @@ export default function StudentClassroomsPage() {
             <Button
               type="primary"
               size="small"
-              icon={<FormOutlined />}
               onClick={() => navigate(`/student/exam-room/${r.id}`)}
             >
               Vào thi ngay
@@ -166,61 +163,134 @@ export default function StudentClassroomsPage() {
             </Button>
           );
         }
-        return <Text type="secondary">Chưa mở</Text>;
+        return <span style={{ color: '#94a3b8', fontSize: 12 }}>Chưa mở</span>;
       },
     },
   ];
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-        <div>
-          <Title level={3} style={{ margin: 0 }}>Lớp học của tôi</Title>
-          <Text type="secondary">Danh sách các lớp học phần bạn đã tham gia</Text>
-        </div>
-        <Button type="primary" icon={<PlusOutlined />} onClick={() => setIsJoinOpen(true)}>
-          Tham gia lớp bằng Mã lớp
-        </Button>
-      </div>
+      <PageHeader
+        title="Lớp học của tôi"
+        subtitle="Theo dõi lớp học và các bài thi được giảng viên giao."
+        extra={
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setIsJoinOpen(true)}>
+            Tham gia bằng Mã lớp
+          </Button>
+        }
+      />
 
       <Spin spinning={loading}>
-        <Row gutter={[16, 16]}>
-          {memberships.map((m) => {
-            const c = m.classroom;
-            return (
-              <Col xs={24} sm={12} md={8} key={m.id}>
-                <Card
-                  title={
-                    <Space>
-                      <TeamOutlined style={{ color: '#1677ff' }} />
-                      <span>{c.name}</span>
-                    </Space>
-                  }
-                  extra={
-                    <Tag color={m.status === 'approved' ? 'success' : 'warning'}>
-                      {m.status === 'approved' ? 'Đã duyệt' : 'Chờ duyệt'}
-                    </Tag>
-                  }
-                  actions={[
-                    <Button key="view-exams" type="link" onClick={() => handleOpenExams(c)}>
-                      Xem đề thi của lớp
-                    </Button>,
-                  ]}
-                >
-                  <Paragraph style={{ margin: 0 }}>
-                    Môn học: <b>{c.subject?.name}</b> ({c.subject?.code})
-                  </Paragraph>
-                  <Paragraph style={{ margin: 0, marginTop: 4 }}>
-                    Giảng viên: <b>{c.teacher?.full_name}</b>
-                  </Paragraph>
-                  <Paragraph style={{ margin: 0, marginTop: 4 }}>
-                    Mã lớp: <Tag color="cyan">{c.class_code}</Tag>
-                  </Paragraph>
-                </Card>
-              </Col>
-            );
-          })}
-        </Row>
+        {memberships.length === 0 && !loading ? (
+          <div className="app-card" style={{ padding: 48, textAlign: 'center' }}>
+            <Empty description="Bạn chưa tham gia lớp học nào. Hãy bấm 'Tham gia bằng Mã lớp' để bắt đầu." />
+          </div>
+        ) : (
+          <Row gutter={[18, 18]}>
+            {memberships.map((m, idx) => {
+              const c = m.classroom || {};
+              const isApproved = m.status === 'approved';
+              const accentColor = isApproved
+                ? CARD_ACCENTS[idx % CARD_ACCENTS.length]
+                : '#d97706';
+
+              return (
+                <Col xs={24} md={12} lg={8} key={m.id}>
+                  <div
+                    className="app-card"
+                    style={{
+                      overflow: 'hidden',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      height: '100%',
+                    }}
+                  >
+                    <div style={{ height: 4, background: accentColor }} />
+
+                    <div style={{ padding: '20px 22px 18px', flex: 1 }}>
+                      <div
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 700,
+                          letterSpacing: '0.04em',
+                          color: '#2563eb',
+                          textTransform: 'uppercase',
+                          marginBottom: 6,
+                        }}
+                      >
+                        NHÓM LỚP · {c.class_code}
+                      </div>
+
+                      <h3
+                        style={{
+                          margin: '0 0 12px',
+                          fontSize: 17,
+                          fontWeight: 700,
+                          color: '#0f172a',
+                          lineHeight: 1.35,
+                        }}
+                      >
+                        {c.name}
+                      </h3>
+
+                      <div style={{ marginBottom: 14 }}>
+                        <span
+                          className={`app-pill ${
+                            isApproved ? 'app-pill--green' : 'app-pill--amber'
+                          }`}
+                        >
+                          {isApproved ? 'Đã duyệt' : 'Chờ duyệt'}
+                        </span>
+                      </div>
+
+                      <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.7 }}>
+                        <div>
+                          Môn học: <strong style={{ color: '#0f172a' }}>{c.subject?.name}</strong>{' '}
+                          {c.subject?.code ? `(${c.subject.code})` : ''}
+                        </div>
+                        <div>
+                          Giảng viên:{' '}
+                          <strong style={{ color: '#0f172a' }}>{c.teacher?.full_name}</strong>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        borderTop: '1px solid #f1f5f9',
+                        padding: '13px 22px',
+                        background: '#ffffff',
+                      }}
+                    >
+                      {isApproved ? (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenExams(c)}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            padding: 0,
+                            color: '#2563eb',
+                            fontWeight: 600,
+                            fontSize: 13,
+                            cursor: 'pointer',
+                            fontFamily: 'inherit',
+                          }}
+                        >
+                          Xem đề thi của lớp →
+                        </button>
+                      ) : (
+                        <span style={{ fontSize: 13, color: '#64748b' }}>
+                          Đang chờ giảng viên phê duyệt
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </Col>
+              );
+            })}
+          </Row>
+        )}
       </Spin>
 
       {/* Modal Join Classroom */}
@@ -233,33 +303,41 @@ export default function StudentClassroomsPage() {
         okText="Tham gia ngay"
         cancelText="Đóng"
       >
-        <p>Nhập mã lớp học (6 ký tự) do giáo viên cung cấp:</p>
+        <p style={{ color: '#475569', marginBottom: 12 }}>
+          Nhập mã lớp học (6 ký tự) do giáo viên cung cấp:
+        </p>
         <Input
           placeholder="Ví dụ: MMT001"
           size="large"
           value={classCode}
           onChange={(e) => setClassCode(e.target.value.toUpperCase())}
           maxLength={10}
-          style={{ textTransform: 'uppercase', letterSpacing: 2, fontWeight: 'bold', textAlign: 'center' }}
+          style={{
+            textTransform: 'uppercase',
+            letterSpacing: 3,
+            fontWeight: 700,
+            textAlign: 'center',
+          }}
         />
       </Modal>
 
       {/* Drawer Classroom Exams */}
       <Drawer
-        title={selectedClass ? `Đề thi: ${selectedClass.name}` : 'Đề thi'}
-        width={720}
+        title={selectedClass ? `Đề thi lớp: ${selectedClass.name}` : 'Đề thi'}
+        width={740}
         open={Boolean(selectedClass)}
         onClose={() => setSelectedClass(null)}
       >
         <Table
+          className="app-table"
           dataSource={exams}
           columns={examColumns}
           rowKey="id"
           loading={examsLoading}
           pagination={false}
+          locale={{ emptyText: 'Lớp học này chưa có bài thi nào được giao' }}
         />
       </Drawer>
     </div>
   );
 }
-

@@ -1,34 +1,27 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  Card,
   Table,
   Button,
-  Tag,
   Space,
   Input,
   Select,
-  Typography,
   message,
   Popconfirm,
-  Badge,
+  Modal,
+  Descriptions,
 } from 'antd';
-import {
-  PlusOutlined,
-  BarChartOutlined,
-  EditOutlined,
-  DeleteOutlined,
-  SearchOutlined,
-  CheckCircleOutlined,
-  StopOutlined,
-  CopyOutlined,
-  LockOutlined,
-  EyeOutlined,
-} from '@ant-design/icons';
-import { Modal, Descriptions } from 'antd';
+import { PlusOutlined, SearchOutlined, LockOutlined } from '@ant-design/icons';
 import api from '../../api/client';
 import MathContent from '../../components/MathContent';
+import PageHeader from '../../components/PageHeader';
 
-const { Title } = Typography;
+const STATUS_META = {
+  published: { label: 'Đang mở', cls: 'app-pill--green' },
+  draft: { label: 'Bản nháp', cls: 'app-pill--slate' },
+  closed: { label: 'Đã đóng', cls: 'app-pill--red' },
+};
 
 export default function ExamsPage() {
   const [exams, setExams] = useState([]);
@@ -60,7 +53,7 @@ export default function ExamsPage() {
           status: statusFilter || undefined,
         },
       });
-      setExams(res.data.data);
+      setExams(res.data.data || []);
     } catch {
       message.error('Không thể tải danh sách đề thi.');
     } finally {
@@ -122,17 +115,18 @@ export default function ExamsPage() {
       key: 'title',
       render: (title, r) => (
         <div>
-          <div style={{ fontWeight: 600, fontSize: 15 }}>
-            {title}{' '}
-            {r.has_password && (
-              <Tag color="gold" icon={<LockOutlined />} style={{ marginLeft: 4 }}>
-                Có mật khẩu
-              </Tag>
+          <div style={{ fontWeight: 600, color: '#0f172a', fontSize: 14 }}>{title}</div>
+          <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+            {r.has_password ? (
+              <span style={{ color: '#d97706', fontWeight: 500 }}>
+                <LockOutlined style={{ marginRight: 3 }} />
+                Có mật khẩu ·{' '}
+              </span>
+            ) : (
+              `${r.subject?.name || 'Môn học'} · `
             )}
-          </div>
-          <div style={{ fontSize: 12, color: '#8c8c8c', marginTop: 2 }}>
-            Môn: {r.subject?.name} | Mã phòng: <b>{r.exam_code}</b>
-            {r.teacher?.full_name ? ` | GV: ${r.teacher.full_name}` : ''}
+            {r.exam_code}
+            {r.teacher?.full_name ? ` · ${r.teacher.full_name}` : ''}
           </div>
         </div>
       ),
@@ -141,22 +135,23 @@ export default function ExamsPage() {
       title: 'Hình thức',
       dataIndex: 'exam_type',
       key: 'exam_type',
-      width: 140,
+      width: 120,
       render: (type) => (
-        <Tag color={type === 'fixed' ? 'blue' : 'purple'}>
+        <span className={`app-pill ${type === 'fixed' ? 'app-pill--blue' : 'app-pill--purple'}`}>
           {type === 'fixed' ? 'Cố định' : 'Ma trận'}
-        </Tag>
+        </span>
       ),
     },
     {
       title: 'Thời gian',
       key: 'time',
-      width: 180,
+      width: 165,
       render: (_, r) => (
-        <div style={{ fontSize: 13 }}>
-          <div>{r.duration_minutes} phút</div>
-          <div style={{ fontSize: 11, color: '#8c8c8c' }}>
-            {new Date(r.start_time).toLocaleDateString('vi-VN')} - {new Date(r.end_time).toLocaleDateString('vi-VN')}
+        <div>
+          <div style={{ fontWeight: 500, color: '#0f172a' }}>{r.duration_minutes} phút</div>
+          <div style={{ fontSize: 12, color: '#64748b', marginTop: 1 }}>
+            {new Date(r.start_time).toLocaleDateString('vi-VN')} –{' '}
+            {new Date(r.end_time).toLocaleDateString('vi-VN')}
           </div>
         </div>
       ),
@@ -165,8 +160,8 @@ export default function ExamsPage() {
       title: 'Lượt thi',
       dataIndex: 'attempts_count',
       key: 'attempts',
-      width: 90,
-      render: (c) => <Badge count={c || 0} overflowCount={999} style={{ backgroundColor: '#52c41a' }} />,
+      width: 95,
+      render: (c) => <span style={{ fontWeight: 600, color: '#0f172a' }}>{c || 0}</span>,
     },
     {
       title: 'Trạng thái',
@@ -174,109 +169,150 @@ export default function ExamsPage() {
       key: 'status',
       width: 120,
       render: (st) => {
-        const map = {
-          published: { label: 'Đang mở', color: 'success' },
-          draft: { label: 'Bản nháp', color: 'default' },
-          closed: { label: 'Đã đóng', color: 'error' },
-        };
-        const s = map[st] || { label: st, color: 'default' };
-        return <Tag color={s.color}>{s.label}</Tag>;
+        const s = STATUS_META[st] || { label: st, cls: 'app-pill--slate' };
+        return <span className={`app-pill ${s.cls}`}>{s.label}</span>;
       },
     },
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 260,
+      width: 220,
       render: (_, r) => (
-        <Space wrap>
-          <Button
-            size="small"
-            title="Xem thử đề thi"
-            icon={<EyeOutlined />}
-            loading={previewLoading}
-            onClick={() => handlePreview(r.id)}
-          >
-            Xem thử
-          </Button>
-
-          <Button
-            size="small"
-            type="primary"
-            icon={<BarChartOutlined />}
-            onClick={() => navigate(`/teacher/exams/${r.id}/report`)}
-          >
-            Thống kê
-          </Button>
-
-          <Button
-            size="small"
-            icon={<EditOutlined />}
-            onClick={() => navigate(`/teacher/exams/${r.id}/edit`)}
-          >
-            Sửa
-          </Button>
-
-          <Button
-            size="small"
-            title="Nhân bản đề thi"
-            icon={<CopyOutlined />}
-            onClick={() => handleDuplicate(r.id)}
-          />
-
-          {r.status === 'draft' ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <Button
+              type="link"
               size="small"
-              type="primary"
-              ghost
-              icon={<CheckCircleOutlined />}
-              onClick={() => handlePublish(r.id)}
+              loading={previewLoading}
+              style={{ padding: 0, height: 'auto', fontSize: 12 }}
+              onClick={() => handlePreview(r.id)}
             >
-              Phát hành
+              Xem thử
             </Button>
-          ) : r.status === 'published' ? (
+            <span style={{ color: '#cbd5e1' }}>·</span>
             <Button
+              type="link"
               size="small"
-              danger
-              icon={<StopOutlined />}
-              onClick={() => handleClose(r.id)}
+              style={{ padding: 0, height: 'auto', fontSize: 12 }}
+              onClick={() => navigate(`/teacher/exams/${r.id}/report`)}
             >
-              Đóng đề
+              Thống kê
             </Button>
-          ) : null}
+            <span style={{ color: '#cbd5e1' }}>·</span>
+            <Button
+              type="link"
+              size="small"
+              style={{ padding: 0, height: 'auto', fontSize: 12 }}
+              onClick={() => navigate(`/teacher/exams/${r.id}/edit`)}
+            >
+              Sửa
+            </Button>
+          </div>
 
-          {r.attempts_count === 0 && (
-            <Popconfirm title="Xóa đề thi này?" onConfirm={() => handleDelete(r.id)}>
-              <Button size="small" type="text" danger icon={<DeleteOutlined />} />
-            </Popconfirm>
-          )}
-        </Space>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <Button
+              type="link"
+              size="small"
+              style={{ padding: 0, height: 'auto', fontSize: 12 }}
+              onClick={() => handleDuplicate(r.id)}
+            >
+              Nhân bản
+            </Button>
+            {r.status === 'draft' && (
+              <>
+                <span style={{ color: '#cbd5e1' }}>·</span>
+                <Button
+                  type="link"
+                  size="small"
+                  style={{ padding: 0, height: 'auto', fontSize: 12 }}
+                  onClick={() => handlePublish(r.id)}
+                >
+                  Phát hành
+                </Button>
+              </>
+            )}
+            {r.status === 'published' && (
+              <>
+                <span style={{ color: '#cbd5e1' }}>·</span>
+                <Button
+                  type="link"
+                  size="small"
+                  style={{ padding: 0, height: 'auto', fontSize: 12 }}
+                  onClick={() => handleClose(r.id)}
+                >
+                  Đóng đề
+                </Button>
+              </>
+            )}
+            {r.status === 'closed' && (
+              <>
+                <span style={{ color: '#cbd5e1' }}>·</span>
+                <Button
+                  type="link"
+                  size="small"
+                  style={{ padding: 0, height: 'auto', fontSize: 12 }}
+                  onClick={() => handlePublish(r.id)}
+                >
+                  Phát hành
+                </Button>
+              </>
+            )}
+            {r.attempts_count === 0 && (
+              <>
+                <span style={{ color: '#cbd5e1' }}>·</span>
+                <Popconfirm
+                  title="Xóa đề thi này?"
+                  onConfirm={() => handleDelete(r.id)}
+                  okText="Xóa"
+                  cancelText="Hủy"
+                >
+                  <Button
+                    type="link"
+                    size="small"
+                    danger
+                    style={{ padding: 0, height: 'auto', fontSize: 12 }}
+                  >
+                    Xóa
+                  </Button>
+                </Popconfirm>
+              </>
+            )}
+          </div>
+        </div>
       ),
     },
   ];
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <Title level={3} style={{ margin: 0 }}>Quản lý Đề thi & Kỳ thi</Title>
-        <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/teacher/exams/create')}>
-          Tạo kỳ thi mới
-        </Button>
-      </div>
+      <PageHeader
+        title="Quản lý Đề thi & Kỳ thi"
+        subtitle="Tạo, phát hành và theo dõi các kỳ thi của bạn."
+        extra={
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => navigate('/teacher/exams/create')}
+          >
+            Tạo kỳ thi mới
+          </Button>
+        }
+      />
 
-      <Space style={{ marginBottom: 16 }} wrap>
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
         <Input
-          placeholder="Tìm theo tên đề thi, mã phòng..."
-          prefix={<SearchOutlined />}
+          placeholder="Tìm tên kỳ thi hoặc mã phòng..."
+          prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           style={{ width: 280 }}
           allowClear
         />
         <Select
-          placeholder="Lọc trạng thái"
+          placeholder="Tất cả trạng thái"
           value={statusFilter || undefined}
-          onChange={setStatusFilter}
-          style={{ width: 140 }}
+          onChange={(v) => setStatusFilter(v || '')}
+          style={{ width: 175 }}
           allowClear
           options={[
             { label: 'Tất cả trạng thái', value: '' },
@@ -285,15 +321,26 @@ export default function ExamsPage() {
             { label: 'Đã đóng (Closed)', value: 'closed' },
           ]}
         />
-      </Space>
+      </div>
 
-      <Table
-        dataSource={exams}
-        columns={columns}
-        rowKey="id"
-        loading={loading}
-        pagination={{ pageSize: 10 }}
-      />
+      <Card
+        className="app-card"
+        variant="borderless"
+        title={`Danh sách đề thi · ${exams.length} kỳ thi`}
+        styles={{ body: { padding: 0 } }}
+      >
+        <Table
+          className="app-table"
+          dataSource={exams}
+          columns={columns}
+          rowKey="id"
+          loading={loading}
+          pagination={{
+            pageSize: 10,
+            style: { padding: '12px 20px', margin: 0 },
+          }}
+        />
+      </Card>
 
       {/* Modal Preview Exam */}
       <Modal
@@ -311,9 +358,15 @@ export default function ExamsPage() {
           <div>
             <Descriptions bordered size="small" column={3} style={{ marginBottom: 16 }}>
               <Descriptions.Item label="Mã đề">{previewExam.exam.exam_code}</Descriptions.Item>
-              <Descriptions.Item label="Thời lượng">{previewExam.exam.duration_minutes} phút</Descriptions.Item>
-              <Descriptions.Item label="Tổng số câu">{previewExam.total_questions} câu</Descriptions.Item>
-              <Descriptions.Item label="Thang điểm">{previewExam.exam.total_score_scale} điểm</Descriptions.Item>
+              <Descriptions.Item label="Thời lượng">
+                {previewExam.exam.duration_minutes} phút
+              </Descriptions.Item>
+              <Descriptions.Item label="Tổng số câu">
+                {previewExam.total_questions} câu
+              </Descriptions.Item>
+              <Descriptions.Item label="Thang điểm">
+                {previewExam.exam.total_score_scale} điểm
+              </Descriptions.Item>
               <Descriptions.Item label="Hình thức">
                 {previewExam.exam.exam_type === 'fixed' ? 'Đề cố định' : 'Đề ma trận'}
               </Descriptions.Item>
@@ -325,22 +378,30 @@ export default function ExamsPage() {
                 <div
                   key={q.question_id || q.order}
                   style={{
-                    padding: 12,
+                    padding: 14,
                     marginBottom: 12,
-                    border: '1px solid #f0f0f0',
-                    borderRadius: 8,
-                    background: '#fafafa',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: 10,
+                    background: '#f8fafc',
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                    <span style={{ fontWeight: 600 }}>Câu {q.order} ({q.score} điểm)</span>
-                    <Space>
-                      <Tag color="blue">{q.difficulty}</Tag>
-                      {q.category && <Tag>{q.category}</Tag>}
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      marginBottom: 8,
+                    }}
+                  >
+                    <strong style={{ color: '#0f172a' }}>
+                      Câu {q.order} ({q.score} điểm)
+                    </strong>
+                    <Space size={6}>
+                      <span className="app-pill app-pill--blue">{q.difficulty}</span>
+                      {q.category && <span className="app-pill app-pill--slate">{q.category}</span>}
                     </Space>
                   </div>
 
-                  <div style={{ marginBottom: 10 }}>
+                  <div style={{ marginBottom: 10, color: '#0f172a' }}>
                     <MathContent content={q.content} />
                   </div>
 
@@ -349,27 +410,39 @@ export default function ExamsPage() {
                       <div
                         key={opt.id}
                         style={{
-                          padding: '6px 10px',
-                          borderRadius: 4,
-                          marginBottom: 4,
-                          background: opt.is_correct ? '#f6ffed' : '#fff',
-                          border: opt.is_correct ? '1px solid #b7eb8f' : '1px solid #d9d9d9',
+                          padding: '8px 12px',
+                          borderRadius: 8,
+                          marginBottom: 6,
+                          background: opt.is_correct ? '#f0fdf4' : '#ffffff',
+                          border: opt.is_correct ? '1px solid #bbf7d0' : '1px solid #e2e8f0',
                           display: 'flex',
                           alignItems: 'center',
+                          gap: 8,
                         }}
                       >
-                        <b style={{ width: 24 }}>{opt.display_label}.</b>
+                        <strong style={{ width: 22 }}>{opt.display_label}.</strong>
                         <div style={{ flex: 1 }}>
                           <MathContent content={opt.content} />
                         </div>
-                        {opt.is_correct && <Tag color="success">Đáp án đúng</Tag>}
+                        {opt.is_correct && (
+                          <span className="app-pill app-pill--green">Đáp án đúng</span>
+                        )}
                       </div>
                     ))}
                   </div>
 
                   {q.explanation && (
-                    <div style={{ marginTop: 8, fontSize: 12, color: '#1677ff' }}>
-                      <b>Giải thích:</b> <MathContent content={q.explanation} />
+                    <div
+                      style={{
+                        marginTop: 8,
+                        padding: '8px 10px',
+                        borderRadius: 8,
+                        background: '#eff6ff',
+                        fontSize: 12,
+                        color: '#1d4ed8',
+                      }}
+                    >
+                      <strong>Giải thích:</strong> <MathContent content={q.explanation} />
                     </div>
                   )}
                 </div>
@@ -381,4 +454,3 @@ export default function ExamsPage() {
     </div>
   );
 }
-

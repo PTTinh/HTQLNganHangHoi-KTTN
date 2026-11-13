@@ -1,27 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-  Row,
-  Col,
-  Card,
-  Statistic,
-  Table,
-  Tag,
-  Typography,
-  Spin,
-  Space,
-  Button,
-  List,
-} from 'antd';
-import {
-  CheckCircleOutlined,
-  TeamOutlined,
-  FileWordOutlined,
-  CommentOutlined,
-  RocketOutlined,
-  TrophyOutlined,
-  ClockCircleOutlined,
-  ReloadOutlined,
-} from '@ant-design/icons';
+import { Row, Col, Card, Table, Spin, Button } from 'antd';
+import { PlusOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import {
   ResponsiveContainer,
@@ -31,11 +10,17 @@ import {
   YAxis,
   Tooltip,
   CartesianGrid,
+  LabelList,
 } from 'recharts';
 import api from '../../api/client';
 import { useAuthStore } from '../../stores/authStore';
+import PageHeader from '../../components/PageHeader';
 
-const { Title, Text, Paragraph } = Typography;
+const FB_STATUS_META = {
+  resolved: { label: 'Đã giải đáp', cls: 'app-pill--green' },
+  dismissed: { label: 'Bác bỏ', cls: 'app-pill--slate' },
+  pending: { label: 'Đang chờ GV', cls: 'app-pill--amber' },
+};
 
 export default function StudentDashboardPage() {
   const [data, setData] = useState(null);
@@ -79,8 +64,10 @@ export default function StudentDashboardPage() {
       key: 'title',
       render: (t, r) => (
         <div>
-          <div style={{ fontWeight: 600 }}>{t}</div>
-          <Text type="secondary" style={{ fontSize: 12 }}>{r.subject?.name} • Mã: <b>{r.exam_code}</b></Text>
+          <div style={{ fontWeight: 600, color: '#0f172a' }}>{t}</div>
+          <div style={{ fontSize: 12, color: '#64748b', marginTop: 1 }}>
+            {r.subject?.name} · {r.exam_code}
+          </div>
         </div>
       ),
     },
@@ -88,36 +75,44 @@ export default function StudentDashboardPage() {
       title: 'Thời lượng',
       dataIndex: 'duration_minutes',
       key: 'duration_minutes',
-      render: (m) => `${m} phút`,
+      width: 110,
+      render: (m) => <span style={{ color: '#475569' }}>{m} phút</span>,
     },
     {
       title: 'Hạn chót',
       dataIndex: 'end_time',
       key: 'end_time',
-      render: (t) => new Date(t).toLocaleString('vi-VN'),
-    },
-    {
-      title: 'Lượt đã thi',
-      key: 'attempts',
-      render: (_, r) => (
-        <Tag color={r.my_attempts_count > 0 ? 'blue' : 'default'}>
-          {r.my_attempts_count} / {r.max_attempts === 0 ? '∞' : r.max_attempts}
-        </Tag>
+      width: 120,
+      render: (t) => (
+        <span style={{ color: '#475569' }}>
+          {t ? new Date(t).toLocaleDateString('vi-VN') : '—'}
+        </span>
       ),
     },
     {
-      title: 'Thao tác',
+      title: 'Lượt',
+      key: 'attempts',
+      width: 80,
+      render: (_, r) => (
+        <span style={{ fontWeight: 500, color: '#334155' }}>
+          {r.my_attempts_count} / {r.max_attempts === 0 ? '∞' : r.max_attempts}
+        </span>
+      ),
+    },
+    {
+      title: '',
       key: 'actions',
+      width: 90,
       align: 'right',
       render: (_, r) => (
         <Button
+          type="link"
           size="small"
-          type="primary"
-          icon={<RocketOutlined />}
           disabled={!r.can_take}
+          style={{ padding: 0, fontWeight: 600 }}
           onClick={() => navigate(`/student/exam-room/${r.id}`)}
         >
-          {r.can_take ? 'Vào thi' : 'Đã hết lượt'}
+          {r.can_take ? 'Vào thi →' : 'Hết lượt'}
         </Button>
       ),
     },
@@ -125,119 +120,142 @@ export default function StudentDashboardPage() {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-        <div>
-          <Title level={3} style={{ margin: 0 }}>Góc Học Tập & Ôn Luyện</Title>
-          <Text type="secondary">Xin chào, <b>{user?.full_name}</b> ({user?.student_code || user?.email})! Chúc bạn có những bài kiểm tra đạt kết quả cao.</Text>
-        </div>
-        <Space>
-          <Button icon={<ReloadOutlined />} onClick={fetchDashboard}>Làm mới</Button>
-          <Button type="primary" icon={<FileWordOutlined />} onClick={() => navigate('/student/practice')}>
+      <PageHeader
+        title="Góc Học Tập & Ôn Luyện"
+        subtitle={`Chào ${user?.full_name || 'bạn'}, tiếp tục hành trình chinh phục tri thức của bạn.`}
+        extra={
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => navigate('/student/practice')}
+          >
             Tự tạo đề từ file
           </Button>
-        </Space>
-      </div>
+        }
+      />
 
-      {/* Top 4 stats cards */}
+      {/* KPI Row */}
       <Row gutter={[16, 16]}>
-        <Col xs={24} sm={12} md={6}>
-          <Card bordered={false} style={{ background: '#e6f4ff' }}>
-            <Statistic
-              title="Lớp học tham gia"
-              value={stats?.enrolled_classrooms || 0}
-              prefix={<TeamOutlined />}
-              valueStyle={{ color: '#1677ff' }}
-              suffix="lớp"
-            />
-            <div style={{ marginTop: 8, fontSize: 12, color: '#595959' }}>
-              Được phân bổ đề thi trực tuyến
+        <Col xs={12} xl={6}>
+          <div className="kpi-card">
+            <div className="kpi-label">Lớp học tham gia</div>
+            <div className="kpi-value" style={{ color: '#2563eb' }}>
+              {stats?.enrolled_classrooms || 0} lớp
             </div>
-          </Card>
+          </div>
         </Col>
 
-        <Col xs={24} sm={12} md={6}>
-          <Card bordered={false} style={{ background: '#f6ffed' }}>
-            <Statistic
-              title="Bài thi đã hoàn thành"
-              value={stats?.completed_exams || 0}
-              prefix={<CheckCircleOutlined />}
-              valueStyle={{ color: '#52c41a' }}
-              suffix="bài"
-            />
-            <div style={{ marginTop: 8, fontSize: 12, color: '#595959' }}>
-              Đã nộp và được chấm điểm
+        <Col xs={12} xl={6}>
+          <div className="kpi-card">
+            <div className="kpi-label">Bài thi đã hoàn thành</div>
+            <div className="kpi-value" style={{ color: '#16a34a' }}>
+              {stats?.completed_exams || 0} bài
             </div>
-          </Card>
+          </div>
         </Col>
 
-        <Col xs={24} sm={12} md={6}>
-          <Card bordered={false} style={{ background: '#fff7e6' }}>
-            <Statistic
-              title="Điểm trung bình tích lũy"
-              value={stats?.average_score !== null ? stats?.average_score : '---'}
-              precision={2}
-              prefix={<TrophyOutlined />}
-              valueStyle={{ color: '#fa8c16' }}
-              suffix="/ 10"
-            />
-            <div style={{ marginTop: 8, fontSize: 12, color: '#595959' }}>
-              Quy đổi trên thang điểm 10
+        <Col xs={12} xl={6}>
+          <div className="kpi-card">
+            <div className="kpi-label">Điểm trung bình tích lũy</div>
+            <div className="kpi-value" style={{ color: '#ea580c' }}>
+              {stats?.average_score !== null && stats?.average_score !== undefined
+                ? `${Number(stats.average_score).toFixed(2)} / 10`
+                : '—'}
             </div>
-          </Card>
+          </div>
         </Col>
 
-        <Col xs={24} sm={12} md={6}>
-          <Card bordered={false} style={{ background: '#f9f0ff' }}>
-            <Statistic
-              title="Bộ đề tự ôn tập"
-              value={stats?.practice_decks || 0}
-              prefix={<FileWordOutlined />}
-              valueStyle={{ color: '#722ed1' }}
-              suffix="bộ đề"
-            />
-            <div style={{ marginTop: 8, fontSize: 12, color: '#595959' }}>
-              Tự tải file Word/PDF ôn luyện
+        <Col xs={12} xl={6}>
+          <div className="kpi-card">
+            <div className="kpi-label">Bộ đề tự ôn tập</div>
+            <div className="kpi-value" style={{ color: '#7c3aed' }}>
+              {stats?.practice_decks || 0} bộ đề
             </div>
-          </Card>
+          </div>
         </Col>
       </Row>
 
       {/* Score Progression Line Chart */}
-      <Card title="Biểu đồ tiến độ điểm số qua các kỳ thi" bordered={false} style={{ marginTop: 16 }}>
+      <Card
+        className="app-card"
+        variant="borderless"
+        title="Biểu đồ tiến độ điểm số qua các kỳ thi"
+        style={{ marginTop: 18 }}
+      >
         {score_progression && score_progression.length > 0 ? (
-          <ResponsiveContainer width="100%" height={260}>
-            <LineChart data={score_progression} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="exam_title" />
-              <YAxis domain={[0, 10]} />
+          <ResponsiveContainer width="100%" height={235}>
+            <LineChart
+              data={score_progression}
+              margin={{ top: 24, right: 28, left: -16, bottom: 0 }}
+            >
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+              <XAxis
+                dataKey="exam_title"
+                axisLine={false}
+                tickLine={false}
+                tick={{ fill: '#64748b', fontSize: 11 }}
+              />
+              <YAxis
+                domain={[0, 10]}
+                ticks={[0, 5, 10]}
+                axisLine={false}
+                tickLine={false}
+                tick={{ fill: '#64748b', fontSize: 11 }}
+              />
               <Tooltip
+                contentStyle={{
+                  borderRadius: 10,
+                  border: '1px solid #e2e8f0',
+                  boxShadow: '0 8px 20px rgba(15,23,42,0.08)',
+                }}
                 formatter={(value) => [`${value} / 10 điểm`, 'Điểm số']}
                 labelFormatter={(label) => `Đề thi: ${label}`}
               />
-              <Line type="monotone" dataKey="score" stroke="#1677ff" strokeWidth={3} activeDot={{ r: 8 }} />
+              <Line
+                type="monotone"
+                dataKey="score"
+                stroke="#2563eb"
+                strokeWidth={2.5}
+                dot={{ r: 4, fill: '#2563eb', strokeWidth: 0 }}
+                activeDot={{ r: 6 }}
+              >
+                <LabelList
+                  dataKey="score"
+                  position="top"
+                  offset={10}
+                  style={{ fill: '#2563eb', fontSize: 11, fontWeight: 700 }}
+                />
+              </Line>
             </LineChart>
           </ResponsiveContainer>
         ) : (
-          <div style={{ textAlign: 'center', padding: 40, color: '#999' }}>
+          <div style={{ textAlign: 'center', padding: 48, color: '#64748b', fontSize: 13 }}>
             Bạn chưa hoàn thành bài thi nào để hiển thị biểu đồ tiến độ.
           </div>
         )}
       </Card>
 
-      {/* Lower Row: Open Exams & Question Feedbacks */}
-      <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
+      {/* Lower Row */}
+      <Row gutter={[16, 16]} style={{ marginTop: 18 }}>
         <Col xs={24} lg={15}>
           <Card
-            title={
-              <Space>
-                <ClockCircleOutlined style={{ color: '#1677ff' }} />
-                <span>Các bài thi đang mở / sắp tới</span>
-              </Space>
+            className="app-card"
+            variant="borderless"
+            title="Các bài thi đang mở / sắp tới"
+            extra={
+              <Button
+                type="link"
+                style={{ padding: 0, fontWeight: 600 }}
+                onClick={() => navigate('/student/exams')}
+              >
+                Xem tất cả
+              </Button>
             }
-            bordered={false}
-            extra={<Button type="link" onClick={() => navigate('/student/exams')}>Xem tất cả</Button>}
+            style={{ height: '100%' }}
+            styles={{ body: { padding: 0 } }}
           >
             <Table
+              className="app-table"
               dataSource={open_exams || []}
               columns={openExamColumns}
               rowKey="id"
@@ -249,46 +267,81 @@ export default function StudentDashboardPage() {
 
         <Col xs={24} lg={9}>
           <Card
-            title={
-              <Space>
-                <CommentOutlined style={{ color: '#ff4d4f' }} />
-                <span>Thắc mắc câu hỏi của bạn</span>
-              </Space>
-            }
-            bordered={false}
+            className="app-card"
+            variant="borderless"
+            title="Thắc mắc câu hỏi của bạn"
+            style={{ height: '100%' }}
           >
             {recent_feedbacks && recent_feedbacks.length > 0 ? (
-              <List
-                dataSource={recent_feedbacks}
-                renderItem={(item) => (
-                  <List.Item>
-                    <List.Item.Meta
-                      title={
-                        <Space>
-                          <span>{item.exam?.title || 'Câu hỏi'}</span>
-                          <Tag color={item.status === 'resolved' ? 'green' : item.status === 'dismissed' ? 'default' : 'orange'}>
-                            {item.status === 'resolved' ? 'Đã giải đáp' : item.status === 'dismissed' ? 'Bác bỏ' : 'Đang chờ GV'}
-                          </Tag>
-                        </Space>
-                      }
-                      description={
-                        <div>
-                          <Paragraph ellipsis={{ rows: 2 }} style={{ margin: 0, fontSize: 13 }}>
-                            {item.content}
-                          </Paragraph>
-                          {item.teacher_reply && (
-                            <div style={{ marginTop: 6, padding: '4px 8px', background: '#e6f4ff', borderRadius: 4, fontSize: 12 }}>
-                              <b>Thầy/Cô phản hồi:</b> {item.teacher_reply}
-                            </div>
-                          )}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                {recent_feedbacks.map((item) => {
+                  const st = FB_STATUS_META[item.status] || FB_STATUS_META.pending;
+                  return (
+                    <div
+                      key={item.id}
+                      style={{
+                        borderBottom: '1px solid #f1f5f9',
+                        paddingBottom: 12,
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 8,
+                          marginBottom: 8,
+                        }}
+                      >
+                        <span className={`app-pill ${st.cls}`}>{st.label}</span>
+                        <span
+                          style={{
+                            fontSize: 12,
+                            color: '#64748b',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {item.exam?.title || 'Câu hỏi'}
+                        </span>
+                      </div>
+
+                      <div
+                        style={{
+                          fontSize: 13,
+                          fontWeight: 500,
+                          color: '#0f172a',
+                          marginBottom: item.teacher_reply ? 10 : 0,
+                        }}
+                      >
+                        {item.content}
+                      </div>
+
+                      {item.teacher_reply && (
+                        <div
+                          style={{
+                            padding: '10px 12px',
+                            background: '#eff6ff',
+                            border: '1px solid #bfdbfe',
+                            borderRadius: 8,
+                            fontSize: 12,
+                          }}
+                        >
+                          <div style={{ fontWeight: 700, color: '#2563eb', marginBottom: 2 }}>
+                            Giáo viên phản hồi
+                          </div>
+                          <div style={{ color: '#334155', lineHeight: 1.5 }}>
+                            {item.teacher_reply}
+                          </div>
                         </div>
-                      }
-                    />
-                  </List.Item>
-                )}
-              />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             ) : (
-              <div style={{ textAlign: 'center', padding: 40, color: '#999' }}>
+              <div style={{ textAlign: 'center', padding: 48, color: '#64748b', fontSize: 13 }}>
                 Bạn chưa gửi báo lỗi hay thắc mắc câu hỏi nào
               </div>
             )}

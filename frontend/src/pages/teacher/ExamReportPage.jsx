@@ -5,28 +5,21 @@ import {
   Card,
   Row,
   Col,
-  Statistic,
   Table,
   Button,
-  Tag,
   Space,
   Progress,
   Modal,
-  Badge,
   Select,
   Popconfirm,
   message,
-  Typography,
   Alert,
   Spin,
 } from 'antd';
 import {
-  FileExcelOutlined,
-  EyeOutlined,
-  ClockCircleOutlined,
-  ArrowLeftOutlined,
-  CheckCircleOutlined,
   ReloadOutlined,
+  CheckCircleOutlined,
+  ClockCircleOutlined,
 } from '@ant-design/icons';
 import {
   BarChart,
@@ -36,11 +29,18 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
+  LabelList,
 } from 'recharts';
 import api from '../../api/client';
 import MathContent from '../../components/MathContent';
+import PageHeader from '../../components/PageHeader';
 
-const { Title, Text } = Typography;
+const ATTEMPT_STATUS_META = {
+  submitted: { label: 'Đã nộp bài', cls: 'app-pill--green' },
+  auto_submitted: { label: 'Hết giờ tự nộp', cls: 'app-pill--amber' },
+  violated: { label: 'Đình chỉ vi phạm', cls: 'app-pill--red' },
+  in_progress: { label: 'Đang làm bài', cls: 'app-pill--blue' },
+};
 
 export default function ExamReportPage() {
   const { id } = useParams();
@@ -53,7 +53,6 @@ export default function ExamReportPage() {
   const [attempts, setAttempts] = useState([]);
   const [liveMonitor, setLiveMonitor] = useState([]);
 
-  // Attempt detail modal
   const [selectedAttempt, setSelectedAttempt] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
 
@@ -85,6 +84,9 @@ export default function ExamReportPage() {
     }, 0);
     return () => clearTimeout(load);
   }, [fetchData]);
+
+  const exam = overview?.exam;
+  const stats = overview?.overview;
 
   const handleExportExcel = async () => {
     try {
@@ -123,7 +125,9 @@ export default function ExamReportPage() {
 
   const handleAddTime = async (attemptId, minutes) => {
     try {
-      const res = await api.post(`/teacher/exams/${id}/attempts/${attemptId}/add-time`, { minutes });
+      const res = await api.post(`/teacher/exams/${id}/attempts/${attemptId}/add-time`, {
+        minutes,
+      });
       message.success(res.data.message);
       fetchData();
     } catch (err) {
@@ -176,11 +180,12 @@ export default function ExamReportPage() {
   };
 
   if (loading) {
-    return <div style={{ textAlign: 'center', padding: 60 }}><Spin size="large" /></div>;
+    return (
+      <div style={{ textAlign: 'center', padding: 80 }}>
+        <Spin size="large" />
+      </div>
+    );
   }
-
-  const exam = overview?.exam;
-  const stats = overview?.overview;
 
   const attemptColumns = [
     {
@@ -188,17 +193,24 @@ export default function ExamReportPage() {
       dataIndex: ['student', 'full_name'],
       key: 'name',
       render: (name, r) => (
-        <Space direction="vertical" size={0}>
-          <span style={{ fontWeight: 600 }}>{name}</span>
-          <span style={{ fontSize: 12, color: '#8c8c8c' }}>{r.student?.student_code || r.student?.email}</span>
-        </Space>
+        <div>
+          <div style={{ fontWeight: 600, color: '#0f172a' }}>{name}</div>
+          <div style={{ fontSize: 12, color: '#64748b' }}>
+            {r.student?.student_code || r.student?.email}
+          </div>
+        </div>
       ),
     },
     {
       title: 'Điểm số',
       dataIndex: 'total_score',
       key: 'score',
-      render: (s) => (s !== null ? <b style={{ fontSize: 16, color: '#1677ff' }}>{Number(s).toFixed(2)}</b> : '---'),
+      render: (s) =>
+        s !== null && s !== undefined ? (
+          <strong style={{ fontSize: 15, color: '#2563eb' }}>{Number(s).toFixed(2)}</strong>
+        ) : (
+          '—'
+        ),
     },
     {
       title: 'Số câu đúng',
@@ -210,9 +222,9 @@ export default function ExamReportPage() {
       dataIndex: 'violation_count',
       key: 'violations',
       render: (count) => (
-        <Tag color={count > 0 ? 'red' : 'green'}>
-          {count} lần
-        </Tag>
+        <span className={`app-pill ${count > 0 ? 'app-pill--red' : 'app-pill--green'}`}>
+          {count || 0} lần
+        </span>
       ),
     },
     {
@@ -220,36 +232,37 @@ export default function ExamReportPage() {
       dataIndex: 'status',
       key: 'status',
       render: (st) => {
-        const map = {
-          submitted: { label: 'Đã nộp bài', color: 'success' },
-          auto_submitted: { label: 'Hết giờ tự nộp', color: 'warning' },
-          violated: { label: 'Đình chỉ vi phạm', color: 'error' },
-          in_progress: { label: 'Đang làm bài', color: 'processing' },
-        };
-        const s = map[st] || { label: st, color: 'default' };
-        return <Tag color={s.color}>{s.label}</Tag>;
+        const s = ATTEMPT_STATUS_META[st] || { label: st, cls: 'app-pill--slate' };
+        return <span className={`app-pill ${s.cls}`}>{s.label}</span>;
       },
     },
     {
       title: 'Thời gian nộp',
       dataIndex: 'submitted_at',
       key: 'submitted_at',
-      render: (t) => (t ? new Date(t).toLocaleString('vi-VN') : '---'),
+      render: (t) => (t ? new Date(t).toLocaleString('vi-VN') : '—'),
     },
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 220,
+      width: 210,
+      align: 'right',
       render: (_, r) => (
-        <Space>
-          <Button size="small" icon={<EyeOutlined />} onClick={() => handleViewAttemptDetail(r.id)}>
+        <Space size={10}>
+          <Button
+            size="small"
+            type="link"
+            style={{ padding: 0, fontWeight: 600 }}
+            onClick={() => handleViewAttemptDetail(r.id)}
+          >
             Xem bài làm
           </Button>
+          <span style={{ color: '#cbd5e1' }}>·</span>
           <Popconfirm
             title="Hủy lượt thi này để thí sinh được vào làm lại từ đầu?"
             onConfirm={() => handleResetAttempt(r.id)}
           >
-            <Button size="small" danger>
+            <Button size="small" type="link" danger style={{ padding: 0 }}>
               Cho thi lại
             </Button>
           </Popconfirm>
@@ -263,21 +276,21 @@ export default function ExamReportPage() {
       title: 'Nội dung câu hỏi',
       dataIndex: 'content',
       key: 'content',
-      width: '35%',
+      width: '34%',
       render: (content) => <MathContent content={content} />,
     },
     {
       title: 'Chỉ số Độ khó (p)',
       dataIndex: 'difficulty_p',
       key: 'p',
-      width: 140,
+      width: 150,
       render: (p) => (
         <div>
-          <b>p = {p}</b>
+          <strong style={{ color: '#0f172a' }}>p = {p}</strong>
           <Progress
             percent={Math.round(p * 100)}
             size="small"
-            status={p > 0.85 ? 'success' : p < 0.25 ? 'exception' : 'normal'}
+            strokeColor={p > 0.85 ? '#16a34a' : p < 0.25 ? '#dc2626' : '#2563eb'}
           />
         </div>
       ),
@@ -288,45 +301,52 @@ export default function ExamReportPage() {
       key: 'd',
       width: 130,
       render: (d) => (
-        <Tag color={d >= 0.3 ? 'green' : d >= 0.2 ? 'blue' : 'orange'}>
+        <span
+          className={`app-pill ${
+            d >= 0.3 ? 'app-pill--green' : d >= 0.2 ? 'app-pill--blue' : 'app-pill--amber'
+          }`}
+        >
           D = {d}
-        </Tag>
+        </span>
       ),
     },
     {
-      title: 'Tỉ lệ chọn từng phương án A, B, C, D',
+      title: 'Tỉ lệ chọn phương án A, B, C, D',
       key: 'options_dist',
       render: (_, r) => (
-        <Space direction="vertical" style={{ width: '100%' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {(r.options_distribution || []).map((opt) => (
-            <div key={opt.option_id} style={{ fontSize: 12 }}>
-              <Space>
-                <Tag color={opt.is_correct ? 'green' : 'default'} style={{ minWidth: 24, textAlign: 'center' }}>
-                  {opt.label}
-                </Tag>
-                <span>{opt.percentage}% ({opt.chosen_count} HS)</span>
-                {opt.is_correct && <CheckCircleOutlined style={{ color: '#52c41a' }} />}
-              </Space>
+            <div key={opt.option_id} style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span
+                className={`app-pill ${opt.is_correct ? 'app-pill--green' : 'app-pill--slate'}`}
+                style={{ minWidth: 24, justifyContent: 'center' }}
+              >
+                {opt.label}
+              </span>
+              <span style={{ color: '#334155' }}>
+                {opt.percentage}% ({opt.chosen_count} HS)
+              </span>
+              {opt.is_correct && <CheckCircleOutlined style={{ color: '#16a34a' }} />}
             </div>
           ))}
-        </Space>
+        </div>
       ),
     },
     {
-      title: 'Khuyến nghị sư phạm & Điều chỉnh',
+      title: 'Khuyến nghị & Điều chỉnh',
       key: 'recs',
       width: '28%',
       render: (_, r) => (
         <div>
           <ul style={{ paddingLeft: 16, margin: '0 0 8px 0', fontSize: 12 }}>
             {(r.recommendations || []).map((rec, idx) => (
-              <li key={idx} style={{ color: rec.includes('tốt') ? '#389e0d' : '#d4380d' }}>
+              <li key={idx} style={{ color: rec.includes('tốt') ? '#16a34a' : '#dc2626' }}>
                 {rec}
               </li>
             ))}
           </ul>
-          <Space size="small">
-            <span style={{ fontSize: 12, color: '#8c8c8c' }}>Độ khó Ngân hàng:</span>
+          <Space size={6}>
+            <span style={{ fontSize: 12, color: '#64748b' }}>Độ khó:</span>
             <Select
               size="small"
               value={r.difficulty_level}
@@ -347,23 +367,20 @@ export default function ExamReportPage() {
 
   return (
     <div>
-      <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/teacher/exams')} style={{ marginBottom: 16 }}>
-        Quay lại danh sách đề thi
-      </Button>
-
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-        <div>
-          <Title level={3} style={{ margin: 0 }}>Báo cáo Thống kê: {exam?.title}</Title>
-          <Text type="secondary">
-            Môn: {exam?.subject?.name} | Mã phòng: <b>{exam?.exam_code}</b> | Thang điểm: {exam?.total_score_scale}
-          </Text>
-        </div>
-        <Button type="primary" icon={<FileExcelOutlined />} onClick={handleExportExcel} style={{ background: '#389e0d' }}>
-          Xuất bảng điểm Excel
-        </Button>
-      </div>
+      <PageHeader
+        title={`Báo cáo: ${exam?.title || ''}`}
+        subtitle={`Môn: ${exam?.subject?.name || '—'} · Mã phòng: ${exam?.exam_code || '—'} · Thang điểm: ${exam?.total_score_scale || 10}`}
+        backText="Quay lại danh sách kỳ thi"
+        onBack={() => navigate('/teacher/exams')}
+        extra={
+          <Button type="primary" onClick={handleExportExcel}>
+            Xuất bảng điểm Excel
+          </Button>
+        }
+      />
 
       <Tabs
+        className="app-tabs"
         defaultActiveKey="1"
         items={[
           {
@@ -371,48 +388,105 @@ export default function ExamReportPage() {
             label: 'Tổng quan & Phổ điểm',
             children: (
               <div>
-                <Row gutter={[16, 16]}>
-                  <Col xs={12} sm={8} md={4}>
-                    <Card size="small" style={{ textAlign: 'center' }}>
-                      <Statistic title="Đã nộp bài" value={stats?.completed_count || 0} suffix={`/ ${stats?.total_assigned_students || 0}`} />
-                    </Card>
+                <Row gutter={[14, 14]}>
+                  <Col xs={12} sm={8} lg={4}>
+                    <div className="kpi-card" style={{ textAlign: 'center' }}>
+                      <div className="kpi-label">Đã nộp bài</div>
+                      <div className="kpi-value" style={{ color: '#0f172a', fontSize: 24 }}>
+                        {stats?.completed_count || 0} / {stats?.total_assigned_students || 0}
+                      </div>
+                    </div>
                   </Col>
-                  <Col xs={12} sm={8} md={4}>
-                    <Card size="small" style={{ textAlign: 'center' }}>
-                      <Statistic title="Điểm trung bình" value={stats?.avg_score || 0} precision={2} valueStyle={{ color: '#1677ff' }} />
-                    </Card>
+                  <Col xs={12} sm={8} lg={4}>
+                    <div className="kpi-card" style={{ textAlign: 'center' }}>
+                      <div className="kpi-label">Điểm trung bình</div>
+                      <div className="kpi-value" style={{ color: '#2563eb', fontSize: 24 }}>
+                        {Number(stats?.avg_score || 0).toFixed(2)}
+                      </div>
+                    </div>
                   </Col>
-                  <Col xs={12} sm={8} md={4}>
-                    <Card size="small" style={{ textAlign: 'center' }}>
-                      <Statistic title="Điểm cao nhất" value={stats?.max_score || 0} precision={2} valueStyle={{ color: '#52c41a' }} />
-                    </Card>
+                  <Col xs={12} sm={8} lg={4}>
+                    <div className="kpi-card" style={{ textAlign: 'center' }}>
+                      <div className="kpi-label">Điểm cao nhất</div>
+                      <div className="kpi-value" style={{ color: '#16a34a', fontSize: 24 }}>
+                        {Number(stats?.max_score || 0).toFixed(2)}
+                      </div>
+                    </div>
                   </Col>
-                  <Col xs={12} sm={8} md={4}>
-                    <Card size="small" style={{ textAlign: 'center' }}>
-                      <Statistic title="Điểm thấp nhất" value={stats?.min_score || 0} precision={2} valueStyle={{ color: '#ff4d4f' }} />
-                    </Card>
+                  <Col xs={12} sm={8} lg={4}>
+                    <div className="kpi-card" style={{ textAlign: 'center' }}>
+                      <div className="kpi-label">Điểm thấp nhất</div>
+                      <div className="kpi-value" style={{ color: '#dc2626', fontSize: 24 }}>
+                        {Number(stats?.min_score || 0).toFixed(2)}
+                      </div>
+                    </div>
                   </Col>
-                  <Col xs={12} sm={8} md={4}>
-                    <Card size="small" style={{ textAlign: 'center' }}>
-                      <Statistic title="Điểm trung vị" value={stats?.median_score || 0} precision={2} />
-                    </Card>
+                  <Col xs={12} sm={8} lg={4}>
+                    <div className="kpi-card" style={{ textAlign: 'center' }}>
+                      <div className="kpi-label">Điểm trung vị</div>
+                      <div className="kpi-value" style={{ color: '#0f172a', fontSize: 24 }}>
+                        {Number(stats?.median_score || 0).toFixed(2)}
+                      </div>
+                    </div>
                   </Col>
-                  <Col xs={12} sm={8} md={4}>
-                    <Card size="small" style={{ textAlign: 'center' }}>
-                      <Statistic title="Độ lệch chuẩn (SD)" value={stats?.std_deviation || 0} precision={2} />
-                    </Card>
+                  <Col xs={12} sm={8} lg={4}>
+                    <div className="kpi-card" style={{ textAlign: 'center' }}>
+                      <div className="kpi-label">Độ lệch chuẩn (SD)</div>
+                      <div className="kpi-value" style={{ color: '#7c3aed', fontSize: 24 }}>
+                        {Number(stats?.std_deviation || 0).toFixed(2)}
+                      </div>
+                    </div>
                   </Col>
                 </Row>
 
-                <Card title="Biểu đồ Phổ điểm (Histogram Score Distribution)" style={{ marginTop: 24 }}>
-                  <div style={{ height: 320, width: '100%' }}>
+                <Card className="app-card" variant="borderless" style={{ marginTop: 18 }}>
+                  <div style={{ marginBottom: 16 }}>
+                    <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0f172a' }}>
+                      Biểu đồ Phổ điểm
+                    </h3>
+                    <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                      Phân phối điểm số của {stats?.completed_count || 0} thí sinh đã nộp bài
+                    </div>
+                  </div>
+                  <div style={{ height: 310, width: '100%' }}>
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={distribution} margin={{ top: 20, right: 30, left: 0, bottom: 5 }}>
-                        <CartesianGrid strokeDasharray="3 3" />
-                        <XAxis dataKey="range" label={{ value: 'Khoảng điểm', position: 'insideBottom', offset: -5 }} />
-                        <YAxis allowDecimals={false} label={{ value: 'Số lượng thí sinh', angle: -90, position: 'insideLeft' }} />
-                        <Tooltip />
-                        <Bar dataKey="count" fill="#1677ff" name="Số thí sinh" radius={[4, 4, 0, 0]} />
+                      <BarChart
+                        data={distribution}
+                        margin={{ top: 22, right: 20, left: -14, bottom: 5 }}
+                        barSize={42}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                        <XAxis
+                          dataKey="range"
+                          axisLine={false}
+                          tickLine={false}
+                          tick={{ fill: '#64748b', fontSize: 11 }}
+                        />
+                        <YAxis
+                          allowDecimals={false}
+                          axisLine={false}
+                          tickLine={false}
+                          tick={{ fill: '#64748b', fontSize: 11 }}
+                        />
+                        <Tooltip
+                          contentStyle={{
+                            borderRadius: 10,
+                            border: '1px solid #e2e8f0',
+                            boxShadow: '0 8px 20px rgba(15,23,42,0.08)',
+                          }}
+                        />
+                        <Bar
+                          dataKey="count"
+                          fill="#2563eb"
+                          name="Số thí sinh"
+                          radius={[6, 6, 0, 0]}
+                        >
+                          <LabelList
+                            dataKey="count"
+                            position="top"
+                            style={{ fill: '#2563eb', fontSize: 11, fontWeight: 700 }}
+                          />
+                        </Bar>
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -422,104 +496,135 @@ export default function ExamReportPage() {
           },
           {
             key: '2',
-            label: 'Phân tích chất lượng câu hỏi (Item Analysis)',
+            label: 'Phân tích chất lượng câu hỏi',
             children: (
               <div>
-                <Alert
-                  type="info"
-                  showIcon
-                  message="Phương pháp phân tích độ khó (p) và độ phân biệt (D)"
-                  description="p: Tỉ lệ học sinh làm đúng (0.0 - 1.0). D: Chênh lệch tỉ lệ đúng giữa top 27% điểm cao và 27% điểm thấp. Các phương án nhiễu có dưới 5% lượt chọn cần được xem xét lại."
-                  style={{ marginBottom: 16 }}
-                />
-                <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
+                <div className="soft-banner soft-banner--blue" style={{ marginBottom: 16 }}>
+                  <span>
+                    <strong>Phân tích độ khó (p) &amp; độ phân biệt (D):</strong> p là tỉ lệ học sinh làm đúng (0.0 – 1.0). D là chênh lệch giữa top 27% điểm cao và 27% điểm thấp.
+                  </span>
                   <Button
                     type="primary"
+                    size="small"
                     icon={<ReloadOutlined />}
                     onClick={handleSyncAllDifficulty}
                   >
-                    Đồng bộ độ khó thực tế (p) vào Ngân hàng câu hỏi
+                    Đồng bộ độ khó (p)
                   </Button>
                 </div>
-                <Table
-                  dataSource={itemAnalysis}
-                  columns={itemColumns}
-                  rowKey="question_id"
-                  pagination={{ pageSize: 8 }}
-                />
+
+                <Card
+                  className="app-card"
+                  variant="borderless"
+                  title="Bảng phân tích từng câu hỏi"
+                  styles={{ body: { padding: 0 } }}
+                >
+                  <Table
+                    className="app-table"
+                    dataSource={itemAnalysis}
+                    columns={itemColumns}
+                    rowKey="question_id"
+                    pagination={{ pageSize: 8, style: { padding: '12px 20px', margin: 0 } }}
+                  />
+                </Card>
               </div>
             ),
           },
           {
             key: '3',
-            label: 'Bảng điểm chi tiết & Nhật ký vi phạm',
+            label: 'Bảng điểm & Vi phạm',
             children: (
-              <Table
-                dataSource={attempts}
-                columns={attemptColumns}
-                rowKey="id"
-                pagination={{ pageSize: 15 }}
-              />
+              <Card
+                className="app-card"
+                variant="borderless"
+                title="Bảng điểm chi tiết & Nhật ký vi phạm"
+                styles={{ body: { padding: 0 } }}
+              >
+                <Table
+                  className="app-table"
+                  dataSource={attempts}
+                  columns={attemptColumns}
+                  rowKey="id"
+                  pagination={{ pageSize: 15, style: { padding: '12px 20px', margin: 0 } }}
+                />
+              </Card>
             ),
           },
           {
             key: '4',
-            label: (
-              <Space>
-                <span>Giám sát trực tiếp</span>
-                <Badge count={liveMonitor.length} style={{ backgroundColor: '#1677ff' }} />
-              </Space>
-            ),
+            label: `Giám sát trực tiếp (${liveMonitor.length})`,
             children: (
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
-                  <Text>Hiện có <b>{liveMonitor.length} thí sinh</b> đang làm bài thi.</Text>
-                  <Button icon={<ReloadOutlined />} onClick={fetchData}>Làm mới</Button>
-                </div>
+              <Card
+                className="app-card"
+                variant="borderless"
+                title={`Thí sinh đang làm bài (${liveMonitor.length})`}
+                extra={
+                  <Button icon={<ReloadOutlined />} onClick={fetchData}>
+                    Làm mới
+                  </Button>
+                }
+                styles={{ body: { padding: 0 } }}
+              >
                 <Table
+                  className="app-table"
                   dataSource={liveMonitor}
                   rowKey="attempt_id"
+                  pagination={false}
+                  locale={{ emptyText: 'Hiện không có thí sinh nào đang trong phòng thi' }}
                   columns={[
                     {
                       title: 'Học sinh',
                       dataIndex: 'full_name',
                       render: (name, r) => (
-                        <Space direction="vertical" size={0}>
-                          <b>{name}</b>
-                          <span style={{ fontSize: 12, color: '#8c8c8c' }}>{r.student_code}</span>
-                        </Space>
+                        <div>
+                          <div style={{ fontWeight: 600, color: '#0f172a' }}>{name}</div>
+                          <div style={{ fontSize: 12, color: '#64748b' }}>{r.student_code}</div>
+                        </div>
                       ),
                     },
                     {
                       title: 'Tiến độ làm bài',
                       render: (_, r) => (
-                        <Space direction="vertical" style={{ width: 140 }}>
-                          <span>{r.answered_count} / {r.total_questions} câu</span>
-                          <Progress percent={Math.round((r.answered_count / r.total_questions) * 100)} size="small" />
-                        </Space>
+                        <div style={{ width: 150 }}>
+                          <div style={{ fontSize: 12, marginBottom: 2 }}>
+                            {r.answered_count} / {r.total_questions} câu
+                          </div>
+                          <Progress
+                            percent={
+                              r.total_questions
+                                ? Math.round((r.answered_count / r.total_questions) * 100)
+                                : 0
+                            }
+                            size="small"
+                            strokeColor="#2563eb"
+                          />
+                        </div>
                       ),
                     },
                     {
                       title: 'Thời gian còn lại',
                       dataIndex: 'remaining_seconds',
                       render: (sec) => (
-                        <Tag icon={<ClockCircleOutlined />} color={sec < 300 ? 'red' : 'blue'}>
-                          {Math.floor(sec / 60)} phút {sec % 60}s
-                        </Tag>
+                        <span className={`app-pill ${sec < 300 ? 'app-pill--red' : 'app-pill--blue'}`}>
+                          <ClockCircleOutlined /> {Math.floor(sec / 60)}p {sec % 60}s
+                        </span>
                       ),
                     },
                     {
-                      title: 'Số lần vi phạm (chuyển tab)',
+                      title: 'Số lần vi phạm',
                       dataIndex: 'violation_count',
                       render: (c) => (
-                        <Tag color={c > 0 ? 'red' : 'green'}>{c} lần</Tag>
+                        <span className={`app-pill ${c > 0 ? 'app-pill--red' : 'app-pill--green'}`}>
+                          {c || 0} lần
+                        </span>
                       ),
                     },
                     {
                       title: 'Can thiệp phòng thi',
                       key: 'proctor_actions',
+                      align: 'right',
                       render: (_, r) => (
-                        <Space wrap>
+                        <Space wrap size={6}>
                           <Button size="small" onClick={() => handleAddTime(r.attempt_id, 5)}>
                             +5 phút
                           </Button>
@@ -546,41 +651,77 @@ export default function ExamReportPage() {
                       ),
                     },
                   ]}
-                  pagination={false}
                 />
-              </div>
+              </Card>
             ),
           },
         ]}
       />
 
-      {/* Modal Detailed Attempt Review with Cheat Logs */}
+      {/* Modal Detailed Attempt Review */}
       <Modal
-        title={selectedAttempt ? `Bài thi: ${selectedAttempt.student?.full_name}` : 'Chi tiết bài thi'}
+        title={
+          selectedAttempt
+            ? `Bài thi: ${selectedAttempt.student?.full_name}`
+            : 'Chi tiết bài thi'
+        }
         open={Boolean(selectedAttempt)}
         onCancel={() => setSelectedAttempt(null)}
-        width={800}
+        width={820}
         footer={null}
         loading={detailLoading}
       >
         {selectedAttempt && (
           <div>
-            <Card size="small" style={{ marginBottom: 16, background: '#fafafa' }}>
-              <Row gutter={16}>
-                <Col span={6}>
-                  <Statistic title="Điểm số" value={selectedAttempt.total_score} precision={2} valueStyle={{ color: '#1677ff' }} />
-                </Col>
-                <Col span={6}>
-                  <Statistic title="Số câu đúng" value={selectedAttempt.correct_count} suffix={`/ ${selectedAttempt.total_questions}`} />
-                </Col>
-                <Col span={6}>
-                  <Statistic title="Vi phạm quy chế" value={selectedAttempt.violation_count} valueStyle={{ color: selectedAttempt.violation_count > 0 ? '#ff4d4f' : '#52c41a' }} />
-                </Col>
-                <Col span={6}>
-                  <Statistic title="Trạng thái" value={selectedAttempt.status} />
-                </Col>
-              </Row>
-            </Card>
+            <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
+              <Col xs={12} sm={6}>
+                <div className="kpi-card">
+                  <div className="kpi-label">Điểm số</div>
+                  <div className="kpi-value" style={{ color: '#2563eb', fontSize: 22 }}>
+                    {selectedAttempt.total_score !== null
+                      ? Number(selectedAttempt.total_score).toFixed(2)
+                      : '—'}
+                  </div>
+                </div>
+              </Col>
+              <Col xs={12} sm={6}>
+                <div className="kpi-card">
+                  <div className="kpi-label">Số câu đúng</div>
+                  <div className="kpi-value" style={{ color: '#0f172a', fontSize: 22 }}>
+                    {selectedAttempt.correct_count} / {selectedAttempt.total_questions}
+                  </div>
+                </div>
+              </Col>
+              <Col xs={12} sm={6}>
+                <div className="kpi-card">
+                  <div className="kpi-label">Vi phạm quy chế</div>
+                  <div
+                    className="kpi-value"
+                    style={{
+                      color: selectedAttempt.violation_count > 0 ? '#dc2626' : '#16a34a',
+                      fontSize: 22,
+                    }}
+                  >
+                    {selectedAttempt.violation_count}
+                  </div>
+                </div>
+              </Col>
+              <Col xs={12} sm={6}>
+                <div className="kpi-card">
+                  <div className="kpi-label">Trạng thái</div>
+                  <div style={{ marginTop: 4 }}>
+                    <span
+                      className={`app-pill ${
+                        (ATTEMPT_STATUS_META[selectedAttempt.status] || {}).cls || 'app-pill--slate'
+                      }`}
+                    >
+                      {(ATTEMPT_STATUS_META[selectedAttempt.status] || {}).label ||
+                        selectedAttempt.status}
+                    </span>
+                  </div>
+                </div>
+              </Col>
+            </Row>
 
             {selectedAttempt.cheat_logs && selectedAttempt.cheat_logs.length > 0 && (
               <Alert
@@ -591,7 +732,8 @@ export default function ExamReportPage() {
                   <ul style={{ margin: 0, paddingLeft: 16 }}>
                     {selectedAttempt.cheat_logs.map((log) => (
                       <li key={log.id}>
-                        {new Date(log.detected_at).toLocaleTimeString('vi-VN')}: Hành vi [<b>{log.violation_type}</b>] - {log.details || 'Rời màn hình thi'}
+                        {new Date(log.detected_at).toLocaleTimeString('vi-VN')}: Hành vi [
+                        <strong>{log.violation_type}</strong>] – {log.details || 'Rời màn hình thi'}
                       </li>
                     ))}
                   </ul>
@@ -600,28 +742,37 @@ export default function ExamReportPage() {
               />
             )}
 
-            <Title level={5}>Chi tiết bài làm từng câu</Title>
+            <h4 style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', marginBottom: 12 }}>
+              Chi tiết bài làm từng câu
+            </h4>
             {(selectedAttempt.questions || []).map((q, idx) => (
               <Card
                 key={q.question_id}
                 size="small"
+                className="app-card"
                 style={{
                   marginBottom: 12,
-                  borderColor: q.is_correct ? '#b7eb8f' : '#ffa39e',
+                  borderColor: q.is_correct ? '#bbf7d0' : '#fecaca',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                  <b>Câu {idx + 1}: ({q.score_earned} / {q.max_score} điểm)</b>
-                  {q.is_correct ? (
-                    <Tag color="success">Đúng</Tag>
-                  ) : (
-                    <Tag color="error">Sai</Tag>
-                  )}
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    marginBottom: 8,
+                  }}
+                >
+                  <strong style={{ color: '#0f172a' }}>
+                    Câu {idx + 1} ({q.score_earned} / {q.max_score} điểm)
+                  </strong>
+                  <span className={`app-pill ${q.is_correct ? 'app-pill--green' : 'app-pill--red'}`}>
+                    {q.is_correct ? 'Đúng' : 'Sai'}
+                  </span>
                 </div>
 
                 <MathContent content={q.content} />
 
-                <div style={{ marginTop: 8 }}>
+                <div style={{ marginTop: 10 }}>
                   {q.options.map((opt) => {
                     const isSelected = opt.id === q.selected_option_id;
                     const isAnswer = opt.is_correct;
@@ -629,17 +780,31 @@ export default function ExamReportPage() {
                       <div
                         key={opt.id}
                         style={{
-                          padding: '4px 8px',
-                          borderRadius: 4,
+                          padding: '6px 10px',
+                          borderRadius: 6,
                           marginBottom: 4,
-                          background: isSelected && isAnswer ? '#d9f7be' : isSelected ? '#ffccc7' : isAnswer ? '#f6ffed' : 'transparent',
-                          fontWeight: isSelected ? 'bold' : 'normal',
+                          background:
+                            isSelected && isAnswer
+                              ? '#dcfce7'
+                              : isSelected
+                              ? '#fee2e2'
+                              : isAnswer
+                              ? '#f0fdf4'
+                              : '#ffffff',
+                          border: '1px solid #f1f5f9',
+                          fontWeight: isSelected ? 600 : 400,
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 8,
                         }}
                       >
-                        <Space>
-                          <div>{opt.display_label}. <MathContent content={opt.content} /></div>
-                          {isSelected && <Tag color="blue">Thí sinh chọn</Tag>}
-                          {isAnswer && <Tag color="green">Đáp án đúng</Tag>}
+                        <div>
+                          {opt.display_label}. <MathContent content={opt.content} />
+                        </div>
+                        <Space size={6}>
+                          {isSelected && <span className="app-pill app-pill--blue">Thí sinh chọn</span>}
+                          {isAnswer && <span className="app-pill app-pill--green">Đáp án đúng</span>}
                         </Space>
                       </div>
                     );
@@ -647,8 +812,18 @@ export default function ExamReportPage() {
                 </div>
 
                 {q.explanation && (
-                  <div style={{ marginTop: 8, fontSize: 13, color: '#595959', fontStyle: 'italic' }}>
-                    <b>Lời giải: </b> <MathContent content={q.explanation} />
+                  <div
+                    style={{
+                      marginTop: 8,
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      background: '#eff6ff',
+                      fontSize: 12,
+                      color: '#1e3a8a',
+                    }}
+                  >
+                    <strong>Lời giải: </strong>
+                    <MathContent content={q.explanation} />
                   </div>
                 )}
               </Card>
@@ -659,4 +834,3 @@ export default function ExamReportPage() {
     </div>
   );
 }
-

@@ -1,33 +1,32 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
-  Card,
-  Row,
-  Col,
   Button,
-  Radio,
-  Space,
-  Tag,
-  Modal,
-  Input,
-  Spin,
-  Typography,
-  message,
-  Alert,
+  Card,
+  Col,
   Divider,
+  Input,
+  Modal,
+  Radio,
+  Row,
+  Space,
+  Spin,
+  message,
 } from 'antd';
 import {
+  ArrowLeftOutlined,
+  ArrowRightOutlined,
+  CheckCircleOutlined,
   ClockCircleOutlined,
-  FlagOutlined,
-  SendOutlined,
   CloudSyncOutlined,
-  WarningOutlined,
+  ExclamationCircleOutlined,
+  FlagOutlined,
   LockOutlined,
+  SendOutlined,
+  WarningOutlined,
 } from '@ant-design/icons';
 import api from '../../api/client';
 import MathContent from '../../components/MathContent';
-
-const { Title, Text } = Typography;
 
 export default function ExamRoomPage() {
   const { examId } = useParams();
@@ -36,26 +35,32 @@ export default function ExamRoomPage() {
 
   const [loading, setLoading] = useState(true);
   const [paper, setPaper] = useState(null);
-  const [answers, setAnswers] = useState({}); // { [question_id]: selected_option_id }
-  const [flags, setFlags] = useState({}); // { [question_id]: boolean }
+  const [answers, setAnswers] = useState({});
+  const [flags, setFlags] = useState({});
   const answersRef = useRef({});
   const flagsRef = useRef({});
   const [currentQIndex, setCurrentQIndex] = useState(0);
 
-  // Password modal state
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [accessPassword, setAccessPassword] = useState('');
   const [passwordError, setPasswordError] = useState('');
 
-  // Timer
   const [remainingSeconds, setRemainingSeconds] = useState(0);
 
-  // Auto-save sync status
-  const [syncStatus, setSyncStatus] = useState('synced'); // 'synced', 'saving', 'error'
+  const [syncStatus, setSyncStatus] = useState('synced');
   const dirtyAnswersRef = useRef(new Set());
   const debounceTimerRef = useRef(null);
   const blurTimerRef = useRef(null);
   const timeoutSubmittingRef = useRef(false);
+
+  const [violationCount, setViolationCount] = useState(0);
+  const [maxWarnings, setMaxWarnings] = useState(3);
+  const [warningModalOpen, setWarningModalOpen] = useState(false);
+  const [warningModalText, setWarningModalText] = useState('');
+  const lastViolationTimeRef = useRef(0);
+
+  const [submitModalOpen, setSubmitModalOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (!paper) return;
@@ -70,7 +75,9 @@ export default function ExamRoomPage() {
         } else {
           setRemainingSeconds(data.remaining_seconds);
         }
-      } catch { /* Keep the local draft during a connection failure. */ }
+      } catch {
+        // Keep the local draft during a temporary connection issue.
+      }
     };
     const timer = setInterval(refresh, 15000);
     window.addEventListener('focus', refresh);
@@ -81,24 +88,11 @@ export default function ExamRoomPage() {
     };
   }, [paper, localDraftKey, navigate]);
 
-  // Anti-cheat
-  const [violationCount, setViolationCount] = useState(0);
-  const [maxWarnings, setMaxWarnings] = useState(3);
-  const [warningModalOpen, setWarningModalOpen] = useState(false);
-  const [warningModalText, setWarningModalText] = useState('');
-  const lastViolationTimeRef = useRef(0);
-
-  // Submit modal
-  const [submitModalOpen, setSubmitModalOpen] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-
-  // Anti-cheat listeners
   useEffect(() => {
     if (!paper) return;
 
     const recordViolation = async (type, details) => {
       const now = Date.now();
-      // Debounce violation logs within 2 seconds to prevent multi-fire on single tab switch
       if (now - lastViolationTimeRef.current < 2000) return;
       lastViolationTimeRef.current = now;
 
@@ -144,7 +138,6 @@ export default function ExamRoomPage() {
     };
 
     const handleWindowBlur = () => {
-      // Only penalize window blur if focus stays outside the window for > 3 seconds (avoids OS popups/IME false positives)
       if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
       blurTimerRef.current = setTimeout(() => {
         if (!document.hidden && !document.hasFocus()) {
@@ -179,8 +172,6 @@ export default function ExamRoomPage() {
     };
   }, [paper, localDraftKey, navigate]);
 
-  // Timer countdown
-
   const initExam = useCallback(async (passwordAttempt = null) => {
     setLoading(true);
     setPasswordError('');
@@ -194,7 +185,6 @@ export default function ExamRoomPage() {
       setViolationCount(data.violation_count);
       setMaxWarnings(data.max_cheat_warnings);
 
-      // Restore previously answered from server + merge any unsynced local draft for same attempt
       const initialAnswers = {};
       const initialFlags = {};
       (data.questions || []).forEach((q) => {
@@ -211,7 +201,9 @@ export default function ExamRoomPage() {
             Object.assign(initialFlags, parsedDraft.flags || {});
           }
         }
-      } catch {}
+      } catch {
+        // Ignore malformed localStorage drafts.
+      }
 
       answersRef.current = initialAnswers;
       flagsRef.current = initialFlags;
@@ -220,8 +212,10 @@ export default function ExamRoomPage() {
 
       dirtyAnswersRef.current.clear();
       for (const q of data.questions || []) {
-        if ((initialAnswers[q.question_id] ?? null) !== (q.selected_option_id ?? null)
-          || Boolean(initialFlags[q.question_id]) !== Boolean(q.is_flagged)) {
+        if (
+          (initialAnswers[q.question_id] ?? null) !== (q.selected_option_id ?? null)
+          || Boolean(initialFlags[q.question_id]) !== Boolean(q.is_flagged)
+        ) {
           dirtyAnswersRef.current.add(q.question_id);
         }
       }
@@ -243,12 +237,13 @@ export default function ExamRoomPage() {
         }
       }
 
-      // Request fullscreen
       try {
         if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
           document.documentElement.requestFullscreen().catch(() => {});
         }
-      } catch {}
+      } catch {
+        // Browser may reject fullscreen outside user gesture on reload.
+      }
     } catch (err) {
       const errors = err.response?.data?.errors;
       if (err.response?.status === 422 && errors?.access_password) {
@@ -275,27 +270,11 @@ export default function ExamRoomPage() {
           answers: nextAnswers,
           flags: nextFlags,
           updated_at: Date.now(),
-        })
+        }),
       );
-    } catch {}
-  };
-
-  const handleSelectOption = (questionId, optionId) => {
-    const nextAnswers = { ...answersRef.current, [questionId]: optionId };
-    answersRef.current = nextAnswers;
-    setAnswers(nextAnswers);
-    persistLocalDraft(nextAnswers, flagsRef.current);
-    dirtyAnswersRef.current.add(questionId);
-    triggerAutoSave();
-  };
-
-  const handleToggleFlag = (questionId) => {
-    const nextFlags = { ...flagsRef.current, [questionId]: !flagsRef.current[questionId] };
-    flagsRef.current = nextFlags;
-    setFlags(nextFlags);
-    persistLocalDraft(answersRef.current, nextFlags);
-    dirtyAnswersRef.current.add(questionId);
-    triggerAutoSave();
+    } catch {
+      // Ignore quota errors.
+    }
   };
 
   const triggerAutoSave = useCallback(() => {
@@ -317,8 +296,10 @@ export default function ExamRoomPage() {
         const res = await api.put(`/student/attempts/${paper.attempt_id}/sync-answers`, { answers: payload });
         payload.forEach((item) => {
           const id = item.question_id;
-          if ((answersRef.current[id] ?? null) === item.selected_option_id
-            && Boolean(flagsRef.current[id]) === item.is_flagged) {
+          if (
+            (answersRef.current[id] ?? null) === item.selected_option_id
+            && Boolean(flagsRef.current[id]) === item.is_flagged
+          ) {
             dirtyAnswersRef.current.delete(id);
           }
         });
@@ -329,8 +310,26 @@ export default function ExamRoomPage() {
       } catch {
         setSyncStatus('error');
       }
-    }, 2000); // 2s debounce using up-to-date refs
+    }, 2000);
   }, [paper]);
+
+  const handleSelectOption = (questionId, optionId) => {
+    const nextAnswers = { ...answersRef.current, [questionId]: optionId };
+    answersRef.current = nextAnswers;
+    setAnswers(nextAnswers);
+    persistLocalDraft(nextAnswers, flagsRef.current);
+    dirtyAnswersRef.current.add(questionId);
+    triggerAutoSave();
+  };
+
+  const handleToggleFlag = (questionId) => {
+    const nextFlags = { ...flagsRef.current, [questionId]: !flagsRef.current[questionId] };
+    flagsRef.current = nextFlags;
+    setFlags(nextFlags);
+    persistLocalDraft(answersRef.current, nextFlags);
+    dirtyAnswersRef.current.add(questionId);
+    triggerAutoSave();
+  };
 
   useEffect(() => {
     if (!paper) return;
@@ -377,7 +376,6 @@ export default function ExamRoomPage() {
   useEffect(() => {
     const initialLoad = setTimeout(() => { void initExam(); }, 0);
 
-    // Prevent text selection / right click
     const handleContextMenu = (e) => e.preventDefault();
     const handleCopyPaste = (e) => e.preventDefault();
 
@@ -396,6 +394,7 @@ export default function ExamRoomPage() {
       if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
     };
   }, [initExam]);
+
   useEffect(() => {
     if (!paper || loading) return;
     if (remainingSeconds <= 0) {
@@ -432,45 +431,60 @@ export default function ExamRoomPage() {
   };
 
   if (loading) {
-    return <div style={{ textAlign: 'center', padding: 80 }}><Spin size="large" /></div>;
+    return (
+      <div style={{ minHeight: '100vh', background: '#f8fafc', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <Spin size="large" />
+      </div>
+    );
   }
 
   if (passwordModalOpen && !paper) {
     return (
-      <Modal
-        title={
-          <Space>
-            <LockOutlined style={{ color: '#faad14' }} />
-            <span>Nhập Mật khẩu Phòng thi</span>
-          </Space>
-        }
-        open={true}
-        onOk={() => initExam(accessPassword)}
-        onCancel={() => navigate('/student/exams')}
-        okText="Vào phòng thi"
-        cancelText="Quay lại"
-      >
-        <p>Kỳ thi này được bảo vệ bằng mật khẩu. Vui lòng nhập mật khẩu do giáo viên cung cấp:</p>
-        {passwordError && (
-          <Alert type="error" showIcon message={passwordError} style={{ marginBottom: 12 }} />
-        )}
-        <Input.Password
-          size="large"
-          placeholder="Nhập mật khẩu phòng thi..."
-          value={accessPassword}
-          onChange={(e) => setAccessPassword(e.target.value)}
-          onPressEnter={() => initExam(accessPassword)}
-        />
-      </Modal>
+      <div style={{ minHeight: '100vh', background: '#f8fafc' }}>
+        <Modal
+          title={
+            <Space>
+              <LockOutlined style={{ color: '#d97706' }} />
+              <span>Nhập mật khẩu phòng thi</span>
+            </Space>
+          }
+          open={true}
+          onOk={() => initExam(accessPassword)}
+          onCancel={() => navigate('/student/exams')}
+          okText="Vào phòng thi"
+          cancelText="Quay lại"
+          width={480}
+        >
+          <div style={{ fontSize: 13.5, color: '#475569', marginBottom: 14 }}>
+            Kỳ thi này được bảo vệ bằng mật khẩu. Vui lòng nhập mật khẩu do giáo viên cung cấp.
+          </div>
+          {passwordError ? (
+            <div className="soft-banner soft-banner--red" style={{ marginBottom: 12, padding: '8px 12px', fontSize: 13 }}>
+              {passwordError}
+            </div>
+          ) : null}
+          <div style={{ fontSize: 13, fontWeight: 600, color: '#0f172a', marginBottom: 6 }}>
+            Mật khẩu phòng thi
+          </div>
+          <Input.Password
+            size="large"
+            placeholder="Nhập mật khẩu do giáo viên cung cấp..."
+            value={accessPassword}
+            onChange={(e) => setAccessPassword(e.target.value)}
+            onPressEnter={() => initExam(accessPassword)}
+          />
+        </Modal>
+      </div>
     );
   }
 
   const currentQ = paper?.questions?.[currentQIndex];
   const totalQ = paper?.questions?.length || 0;
-  const answeredCount = Object.keys(answers).length;
+  const answeredCount = Object.keys(answers).filter((k) => Boolean(answers[k])).length;
+  const flaggedCount = Object.values(flags).filter(Boolean).length;
   const unansweredCount = totalQ - answeredCount;
+  const isCriticalTime = remainingSeconds < 300;
 
-  // Format timer HH:MM:SS
   const formatTime = (sec) => {
     const h = Math.floor(sec / 3600);
     const m = Math.floor((sec % 3600) / 60);
@@ -479,114 +493,132 @@ export default function ExamRoomPage() {
   };
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f0f2f5', padding: '16px 24px' }}>
-      {/* Top Header Bar */}
+    <div style={{ minHeight: '100vh', background: '#f8fafc', padding: '16px 24px 32px' }}>
+      {/* Top Sticky Exam Bar */}
       <Card
-        size="small"
+        className="app-card"
+        styles={{ body: { padding: '14px 20px' } }}
         style={{
-          marginBottom: 16,
-          boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
-          borderRadius: 8,
+          marginBottom: 20,
           position: 'sticky',
-          top: 8,
+          top: 12,
           zIndex: 100,
+          boxShadow: '0 4px 16px rgba(15, 23, 42, 0.06)',
         }}
       >
-        <Row align="middle" justify="space-between">
-          <Col xs={24} md={10}>
-            <Title level={4} style={{ margin: 0 }}>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+          }}
+        >
+          <div>
+            <div style={{ fontSize: 18, fontWeight: 700, color: '#0f172a', lineHeight: 1.3 }}>
               {paper?.exam_title}
-            </Title>
-            <Text type="secondary" style={{ fontSize: 12 }}>
-              Lượt thi #{paper?.attempt_number} | Mã phòng: <b>{paper?.exam_code}</b>
-            </Text>
-          </Col>
+            </div>
+            <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 2 }}>
+              Lượt thi #{paper?.attempt_number} · Mã phòng: <strong style={{ color: '#0f172a' }}>{paper?.exam_code}</strong>
+            </div>
+          </div>
 
-          <Col xs={24} md={14} style={{ textAlign: 'right', marginTop: 8 }}>
-            <Space size="large" wrap>
-              {/* Sync status */}
-              <span style={{ fontSize: 13 }}>
-                {syncStatus === 'synced' && (
-                  <span style={{ color: '#52c41a' }}><CloudSyncOutlined /> Đã lưu</span>
-                )}
-                {syncStatus === 'saving' && (
-                  <span style={{ color: '#fa8c16' }}><Spin size="small" /> Đang lưu...</span>
-                )}
-                {syncStatus === 'error' && (
-                  <span style={{ color: '#ff4d4f' }}>Lỗi kết nối</span>
-                )}
-              </span>
+          <Space size={12} wrap>
+            <span style={{ fontSize: 13, fontWeight: 500 }}>
+              {syncStatus === 'synced' ? (
+                <span style={{ color: '#16a34a' }}>
+                  <CheckCircleOutlined style={{ marginRight: 5 }} />
+                  Đã lưu
+                </span>
+              ) : syncStatus === 'saving' ? (
+                <span style={{ color: '#d97706' }}>
+                  <CloudSyncOutlined spin style={{ marginRight: 5 }} />
+                  Đang lưu...
+                </span>
+              ) : (
+                <span style={{ color: '#dc2626' }}>
+                  <ExclamationCircleOutlined style={{ marginRight: 5 }} />
+                  Lỗi kết nối
+                </span>
+              )}
+            </span>
 
-              {/* Anti-cheat badge */}
-              <Tag color={violationCount > 0 ? 'red' : 'blue'}>
-                Vi phạm: {violationCount}/{maxWarnings}
-              </Tag>
+            <span className={`app-pill ${violationCount > 0 ? 'app-pill--red' : 'app-pill--slate'}`}>
+              Vi phạm: {violationCount}/{maxWarnings}
+            </span>
 
-              {/* Countdown timer */}
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  background: remainingSeconds < 300 ? '#fff1f0' : '#e6f4ff',
-                  color: remainingSeconds < 300 ? '#cf1322' : '#0958d9',
-                  padding: '6px 14px',
-                  borderRadius: 6,
-                  fontWeight: 'bold',
-                  fontSize: 18,
-                  border: `1px solid ${remainingSeconds < 300 ? '#ffa39e' : '#91caff'}`,
-                }}
-              >
-                <ClockCircleOutlined style={{ marginRight: 8 }} />
-                {formatTime(remainingSeconds)}
-              </div>
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 8,
+                background: isCriticalTime ? '#fef2f2' : '#eff6ff',
+                color: isCriticalTime ? '#dc2626' : '#1d4ed8',
+                padding: '6px 14px',
+                borderRadius: 8,
+                fontWeight: 700,
+                fontSize: 18,
+                fontVariantNumeric: 'tabular-nums',
+                border: `1px solid ${isCriticalTime ? '#fecaca' : '#bfdbfe'}`,
+              }}
+            >
+              <ClockCircleOutlined />
+              {formatTime(remainingSeconds)}
+            </div>
 
-              {/* Submit button */}
-              <Button
-                type="primary"
-                size="large"
-                icon={<SendOutlined />}
-                onClick={() => setSubmitModalOpen(true)}
-                style={{ background: '#52c41a' }}
-              >
-                Nộp bài ({answeredCount}/{totalQ})
-              </Button>
-            </Space>
-          </Col>
-        </Row>
+            <Button
+              type="primary"
+              size="large"
+              icon={<SendOutlined />}
+              onClick={() => setSubmitModalOpen(true)}
+              style={{ background: '#16a34a', borderColor: '#16a34a', fontWeight: 600 }}
+            >
+              Nộp bài ({answeredCount}/{totalQ})
+            </Button>
+          </Space>
+        </div>
       </Card>
 
-      {/* Main Exam Area */}
-      <Row gutter={16}>
-        {/* Left: Active Question Display */}
-        <Col xs={24} md={18}>
-          {currentQ && (
-            <Card
-              style={{ minHeight: 460, borderRadius: 8 }}
-              title={
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Space>
-                    <span style={{ fontSize: 18, fontWeight: 'bold', color: '#1677ff' }}>
-                      Câu {currentQ.question_order}
-                    </span>
-                    <Text type="secondary">/ {totalQ}</Text>
-                  </Space>
-                  <Button
-                    icon={<FlagOutlined />}
-                    type={flags[currentQ.question_id] ? 'primary' : 'default'}
-                    danger={flags[currentQ.question_id]}
-                    onClick={() => handleToggleFlag(currentQ.question_id)}
-                  >
-                    {flags[currentQ.question_id] ? 'Bỏ cờ xem lại' : 'Đánh dấu xem lại'}
-                  </Button>
+      <Row gutter={[20, 20]}>
+        <Col xs={24} lg={17}>
+          {currentQ ? (
+            <Card className="app-card" styles={{ body: { padding: 24 } }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  paddingBottom: 16,
+                  borderBottom: '1px solid #e2e8f0',
+                  marginBottom: 20,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+                  <span style={{ fontSize: 20, fontWeight: 700, color: '#2563eb' }}>
+                    Câu {currentQ.question_order}
+                  </span>
+                  <span style={{ fontSize: 14, color: '#64748b' }}>/ {totalQ}</span>
                 </div>
-              }
-            >
-              {/* Question Content */}
-              <div style={{ fontSize: 16, marginBottom: 24, lineHeight: 1.8 }}>
+
+                <Button
+                  icon={<FlagOutlined />}
+                  type={flags[currentQ.question_id] ? 'primary' : 'default'}
+                  style={
+                    flags[currentQ.question_id]
+                      ? { background: '#d97706', borderColor: '#d97706', color: '#ffffff' }
+                      : undefined
+                  }
+                  onClick={() => handleToggleFlag(currentQ.question_id)}
+                >
+                  {flags[currentQ.question_id] ? 'Đang cắm cờ xem lại' : 'Đánh dấu xem lại'}
+                </Button>
+              </div>
+
+              <div style={{ fontSize: 16, color: '#0f172a', lineHeight: 1.75, marginBottom: 24 }}>
                 <MathContent content={currentQ.content} />
               </div>
 
-              {/* Options Radio List */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {currentQ.options.map((opt) => {
                   const isSelected = answers[currentQ.question_id] === opt.id;
@@ -595,96 +627,128 @@ export default function ExamRoomPage() {
                       key={opt.id}
                       onClick={() => handleSelectOption(currentQ.question_id, opt.id)}
                       style={{
-                        padding: '12px 16px',
-                        borderRadius: 8,
-                        border: isSelected ? '2px solid #1677ff' : '1px solid #d9d9d9',
-                        background: isSelected ? '#e6f4ff' : '#fff',
+                        padding: '14px 16px',
+                        borderRadius: 10,
+                        border: isSelected ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
+                        background: isSelected ? '#eff6ff' : '#ffffff',
                         cursor: 'pointer',
                         display: 'flex',
                         alignItems: 'center',
-                        transition: 'all 0.2s',
+                        gap: 12,
+                        transition: 'all 0.15s ease',
                       }}
                     >
-                      <Radio
-                        checked={isSelected}
-                        style={{ marginRight: 12 }}
-                      />
-                      <b style={{ fontSize: 15, marginRight: 8 }}>{opt.display_label}.</b>
-                      <div style={{ fontSize: 15, flex: 1 }}>
+                      <Radio checked={isSelected} />
+                      <span style={{ fontWeight: 700, fontSize: 15, color: '#0f172a', minWidth: 22 }}>
+                        {opt.display_label}.
+                      </span>
+                      <div style={{ fontSize: 15, color: '#1e293b', flex: 1 }}>
                         <MathContent content={opt.content} />
                       </div>
+                      {isSelected ? (
+                        <span className="app-pill app-pill--blue">Đã chọn</span>
+                      ) : null}
                     </div>
                   );
                 })}
               </div>
 
-              {/* Bottom Prev / Next buttons */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 32 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginTop: 28,
+                  paddingTop: 18,
+                  borderTop: '1px solid #f1f5f9',
+                }}
+              >
                 <Button
+                  icon={<ArrowLeftOutlined />}
                   disabled={currentQIndex === 0}
-                  onClick={() => setCurrentQIndex(currentQIndex - 1)}
+                  onClick={() => setCurrentQIndex((i) => i - 1)}
                 >
                   Câu trước
                 </Button>
                 <Button
                   type="primary"
+                  icon={<ArrowRightOutlined />}
+                  iconPosition="end"
                   disabled={currentQIndex === totalQ - 1}
-                  onClick={() => setCurrentQIndex(currentQIndex + 1)}
+                  onClick={() => setCurrentQIndex((i) => i + 1)}
                 >
                   Câu tiếp theo
                 </Button>
               </div>
             </Card>
-          )}
+          ) : null}
+
+          <div style={{ marginTop: 12, fontSize: 12.5, color: '#64748b' }}>
+            Bài làm được tự động lưu. Vui lòng không chuyển tab hoặc thoát chế độ toàn màn hình.
+          </div>
         </Col>
 
-        {/* Right: Question Palette Grid */}
-        <Col xs={24} md={6}>
+        <Col xs={24} lg={7}>
           <Card
+            className="app-card"
             title="Danh sách câu hỏi"
-            size="small"
-            style={{ borderRadius: 8, position: 'sticky', top: 96 }}
+            style={{ position: 'sticky', top: 96 }}
           >
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 8, maxHeight: 360, overflowY: 'auto', padding: 4 }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(5, 1fr)',
+                gap: 8,
+                maxHeight: 360,
+                overflowY: 'auto',
+                padding: 2,
+              }}
+            >
               {paper?.questions?.map((q, idx) => {
                 const isAnswered = Boolean(answers[q.question_id]);
                 const isFlagged = Boolean(flags[q.question_id]);
                 const isCurrent = idx === currentQIndex;
 
-                let bg = '#fafafa';
-                let color = '#595959';
-                let border = '1px solid #d9d9d9';
+                let bg = '#ffffff';
+                let color = '#334155';
+                let border = '1px solid #cbd5e1';
 
                 if (isAnswered) {
-                  bg = '#52c41a';
-                  color = '#fff';
-                  border = '1px solid #52c41a';
+                  bg = '#16a34a';
+                  color = '#ffffff';
+                  border = '1px solid #16a34a';
                 }
                 if (isFlagged) {
-                  bg = '#faad14';
-                  color = '#fff';
-                  border = '1px solid #faad14';
+                  bg = '#f59e0b';
+                  color = '#ffffff';
+                  border = '1px solid #f59e0b';
                 }
                 if (isCurrent) {
-                  border = '2px solid #1677ff';
+                  border = '2px solid #2563eb';
+                  if (!isAnswered && !isFlagged) {
+                    bg = '#eff6ff';
+                    color = '#1d4ed8';
+                  }
                 }
 
                 return (
                   <button
                     key={q.question_id}
+                    type="button"
                     onClick={() => setCurrentQIndex(idx)}
                     style={{
                       height: 38,
-                      borderRadius: 6,
+                      borderRadius: 8,
                       background: bg,
-                      color: color,
-                      border: border,
-                      fontWeight: 'bold',
-                      fontSize: 14,
+                      color,
+                      border,
+                      fontWeight: 700,
+                      fontSize: 13.5,
                       cursor: 'pointer',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
+                      boxShadow: isCurrent ? '0 0 0 2px rgba(37,99,235,0.2)' : 'none',
                     }}
                   >
                     {idx + 1}
@@ -693,19 +757,19 @@ export default function ExamRoomPage() {
               })}
             </div>
 
-            <Divider style={{ margin: '12px 0' }} />
+            <Divider style={{ margin: '16px 0' }} />
 
-            <div style={{ fontSize: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                <span style={{ width: 14, height: 14, background: '#52c41a', borderRadius: 3, display: 'inline-block' }} />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13, color: '#334155' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ width: 12, height: 12, background: '#16a34a', borderRadius: 3, display: 'inline-block' }} />
                 <span>Đã trả lời ({answeredCount})</span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                <span style={{ width: 14, height: 14, background: '#faad14', borderRadius: 3, display: 'inline-block' }} />
-                <span>Đánh dấu xem lại ({Object.values(flags).filter(Boolean).length})</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ width: 12, height: 12, background: '#f59e0b', borderRadius: 3, display: 'inline-block' }} />
+                <span>Đánh dấu xem lại ({flaggedCount})</span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ width: 14, height: 14, background: '#fafafa', border: '1px solid #d9d9d9', borderRadius: 3, display: 'inline-block' }} />
+                <span style={{ width: 12, height: 12, background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 3, display: 'inline-block' }} />
                 <span>Chưa trả lời ({unansweredCount})</span>
               </div>
             </div>
@@ -713,18 +777,16 @@ export default function ExamRoomPage() {
         </Col>
       </Row>
 
-      {/* Modal Anti-Cheat Warning */}
       <Modal
         title={
           <Space>
-            <WarningOutlined style={{ color: '#ff4d4f', fontSize: 22 }} />
-            <span style={{ color: '#cf1322', fontWeight: 'bold' }}>CẢNH BÁO VI PHẠM QUY CHẾ THI</span>
+            <WarningOutlined style={{ color: '#dc2626', fontSize: 20 }} />
+            <span style={{ color: '#dc2626', fontWeight: 700 }}>CẢNH BÁO VI PHẠM QUY CHẾ THI</span>
           </Space>
         }
         open={warningModalOpen}
         onOk={() => {
           setWarningModalOpen(false);
-          // Try re-requesting fullscreen
           if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
             document.documentElement.requestFullscreen().catch(() => {});
           }
@@ -732,15 +794,16 @@ export default function ExamRoomPage() {
         okText="Tôi cam kết quay lại bài thi ngay"
         cancelButtonProps={{ style: { display: 'none' } }}
         closable={false}
+        width={620}
       >
-        <p style={{ fontSize: 15, lineHeight: 1.6 }}>{warningModalText}</p>
-        <Alert
-          type="error"
-          message={`Nếu bạn vi phạm quá ${maxWarnings} lần, bài thi sẽ bị hệ thống tự động thu hồi và đình chỉ ngay lập tức!`}
-        />
+        <div style={{ fontSize: 15, color: '#0f172a', lineHeight: 1.6, marginBottom: 14 }}>
+          {warningModalText}
+        </div>
+        <div className="soft-banner soft-banner--red" style={{ fontSize: 13.5 }}>
+          Nếu bạn vi phạm quá <strong>{maxWarnings}</strong> lần, bài thi sẽ bị hệ thống tự động thu hồi và đình chỉ ngay lập tức!
+        </div>
       </Modal>
 
-      {/* Modal Confirm Submit */}
       <Modal
         title="Xác nhận nộp bài thi"
         open={submitModalOpen}
@@ -749,17 +812,24 @@ export default function ExamRoomPage() {
         confirmLoading={submitting}
         okText="Xác nhận nộp bài"
         cancelText="Tiếp tục làm bài"
+        width={560}
       >
-        <p>Bạn đã hoàn thành <b>{answeredCount} / {totalQ} câu hỏi</b>.</p>
+        <div style={{ fontSize: 15, color: '#0f172a', marginBottom: 14 }}>
+          Bạn đã hoàn thành <strong>{answeredCount} / {totalQ} câu hỏi</strong>.
+        </div>
         {unansweredCount > 0 ? (
-          <Alert
-            type="warning"
-            showIcon
-            message={`Chú ý: Bạn vẫn còn ${unansweredCount} câu hỏi chưa trả lời!`}
-            description="Bạn có chắc chắn muốn nộp bài thi ngay bây giờ không?"
-          />
+          <div className="soft-banner soft-banner--amber">
+            <div style={{ fontWeight: 700, marginBottom: 4 }}>
+              Chú ý: Bạn vẫn còn {unansweredCount} câu hỏi chưa trả lời!
+            </div>
+            <div style={{ fontSize: 13.5 }}>
+              Bạn có chắc chắn muốn nộp bài thi ngay bây giờ không? Sau khi nộp sẽ không thể chỉnh sửa lại.
+            </div>
+          </div>
         ) : (
-          <p>Bạn đã trả lời đầy đủ tất cả câu hỏi. Chúc mừng bạn đã hoàn thành bài thi!</p>
+          <div className="soft-banner soft-banner--green">
+            Bạn đã trả lời đầy đủ tất cả câu hỏi. Bạn có chắc chắn muốn nộp bài thi ngay bây giờ?
+          </div>
         )}
       </Modal>
     </div>
