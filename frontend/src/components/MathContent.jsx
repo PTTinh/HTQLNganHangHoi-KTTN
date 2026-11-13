@@ -19,19 +19,19 @@ export default function MathContent({ content, className = '' }) {
           displayMode: true,
           throwOnError: false,
         });
-      } catch (e) {
+      } catch {
         return `<span class="katex-error">${match}</span>`;
       }
     });
 
     // 2. Replace inline math: $...$ (avoiding monetary $ like $100 by requiring non-digit or closing dollar)
-    text = text.replace(/\$([^\$\n]+?)\$/g, (match, formula) => {
+    text = text.replace(/\$([^$\n]+?)\$/g, (match, formula) => {
       try {
         return katex.renderToString(formula.trim(), {
           displayMode: false,
           throwOnError: false,
         });
-      } catch (e) {
+      } catch {
         return `<span class="katex-error">${match}</span>`;
       }
     });

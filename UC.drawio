@@ -1,0 +1,241 @@
+<mxfile host="Electron">
+  <diagram name="Page-1" id="SYiUUuCqKacPkde7v-jd">
+    <mxGraphModel dx="1664" dy="989" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1650" pageHeight="1520" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="frame_uc" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=210;height=30;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=none;strokeColor=#000000;" value="&lt;b&gt;uc&lt;/b&gt; Hệ thống Thi Trắc nghiệm" vertex="1">
+          <mxGeometry height="1450" width="1580" x="60" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="sys_boundary" parent="1" style="rounded=0;whiteSpace=wrap;html=1;verticalAlign=top;fontStyle=1;fontSize=14;fillColor=none;strokeColor=#000000;strokeWidth=1.5;spacingTop=8;" value="Hệ thống Ngân hàng Câu hỏi và Thi Trắc nghiệm Trực tuyến" vertex="1">
+          <mxGeometry height="1370" width="1230" x="340" y="60" as="geometry" />
+        </mxCell>
+        <mxCell id="act_user" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fillColor=#ffffff;strokeColor=#000000;" value="{abstract}&lt;br&gt;&lt;i&gt;User&lt;/i&gt;" vertex="1">
+          <mxGeometry height="80" width="40" x="70" y="100" as="geometry" />
+        </mxCell>
+        <mxCell id="act_student" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fillColor=#ffffff;strokeColor=#000000;" value="Student" vertex="1">
+          <mxGeometry height="80" width="40" x="190" y="360" as="geometry" />
+        </mxCell>
+        <mxCell id="act_teacher" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fillColor=#ffffff;strokeColor=#000000;" value="Teacher" vertex="1">
+          <mxGeometry height="80" width="40" x="190" y="860" as="geometry" />
+        </mxCell>
+        <mxCell id="act_admin" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fillColor=#ffffff;strokeColor=#000000;" value="Admin" vertex="1">
+          <mxGeometry height="80" width="40" x="190" y="1270" as="geometry" />
+        </mxCell>
+        <mxCell id="gen_student_user" edge="1" parent="1" source="act_student" style="endArrow=block;endFill=0;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;" target="act_user" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="210" y="260" />
+              <mxPoint x="110" y="260" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="gen_teacher_user" edge="1" parent="1" source="act_teacher" style="endArrow=block;endFill=0;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;" target="act_user" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="90" y="900" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="gen_admin_teacher" edge="1" parent="1" source="act_admin" style="endArrow=block;endFill=0;html=1;strokeColor=#000000;" target="act_teacher" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_profile" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" value="Quản lý hồ sơ cá nhân" vertex="1">
+          <mxGeometry height="60" width="190" x="420" y="80" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_join_class" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" value="Tham gia lớp học" vertex="1">
+          <mxGeometry height="55" width="190" x="390" y="195" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_take_exam" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" value="&lt;b&gt;Làm bài thi trực tuyến&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;b&gt;extension points:&lt;/b&gt;&lt;br&gt;Chạm ngưỡng vi phạm&lt;br&gt;Phát hiện lỗi câu hỏi" vertex="1">
+          <mxGeometry height="95" width="240" x="600" y="195" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_violated" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" value="Tự động thu bài do vi phạm" vertex="1">
+          <mxGeometry height="60" width="200" x="1010" y="230" as="geometry" />
+        </mxCell>
+        <mxCell id="note_violated" parent="1" style="shape=note;whiteSpace=wrap;html=1;size=14;verticalAlign=top;align=left;spacingLeft=5;fontSize=11;fillColor=#ffffff;strokeColor=#000000;" value="Condition:&lt;br&gt;{violation_count &amp;gt;= max_cheat_warnings}&lt;br&gt;Extension point:&lt;br&gt;Chạm ngưỡng vi phạm" vertex="1">
+          <mxGeometry height="75" width="250" x="840" y="120" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_feedback" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" value="Gửi phản hồi báo lỗi câu hỏi" vertex="1">
+          <mxGeometry height="60" width="200" x="1140" y="449.5" as="geometry" />
+        </mxCell>
+        <mxCell id="note_feedback" parent="1" style="shape=note;whiteSpace=wrap;html=1;size=14;verticalAlign=top;align=left;spacingLeft=5;fontSize=11;fillColor=#ffffff;strokeColor=#000000;" value="Condition:&lt;br&gt;{Thí sinh phát hiện lỗi đề}&lt;br&gt;Extension point:&lt;br&gt;Phát hiện lỗi câu hỏi" vertex="1">
+          <mxGeometry height="70" width="220" x="1110" y="320" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_view_result" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" value="Xem kết quả và lời giải" vertex="1">
+          <mxGeometry height="55" width="190" x="590" y="355" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_mistakes" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" value="Ôn tập sổ tay câu sai" vertex="1">
+          <mxGeometry height="55" width="190" x="550" y="452" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_practice" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" value="Tự luyện tập đề cá nhân" vertex="1">
+          <mxGeometry height="55" width="190" x="430" y="550" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_import_doc" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" value="Bóc tách câu hỏi từ Word/PDF" vertex="1">
+          <mxGeometry height="65" width="210" x="805" y="587" as="geometry" />
+        </mxCell>
+        <mxCell id="note_import_doc" parent="1" style="shape=note;whiteSpace=wrap;html=1;size=14;verticalAlign=top;align=left;spacingLeft=5;fontSize=11;fillColor=#ffffff;strokeColor=#000000;" value="Condition:&lt;br&gt;{Tải lên file .docx/.pdf}&lt;br&gt;Extension point:&lt;br&gt;Nhập câu hỏi từ file" vertex="1">
+          <mxGeometry height="70" width="210" x="1090" y="660" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_manage_class" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" value="Quản lý lớp học" vertex="1">
+          <mxGeometry height="55" width="190" x="380" y="630" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_gradebook" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" value="Quản lý sổ điểm lớp học" vertex="1">
+          <mxGeometry height="50" width="180" x="440" y="698" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_qbank" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" value="&lt;b&gt;Quản lý ngân hàng câu hỏi&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;b&gt;extension points:&lt;/b&gt;&lt;br&gt;Nhập câu hỏi từ file&lt;br&gt;Chia sẻ kho chung" vertex="1">
+          <mxGeometry height="102" width="250" x="640" y="718" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_req_public" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" value="Đề xuất câu hỏi lên kho chung" vertex="1">
+          <mxGeometry height="60" width="210" x="615" y="860" as="geometry" />
+        </mxCell>
+        <mxCell id="note_req_public" parent="1" style="shape=note;whiteSpace=wrap;html=1;size=14;verticalAlign=top;align=left;spacingLeft=5;fontSize=11;fillColor=#ffffff;strokeColor=#000000;" value="Condition:&lt;br&gt;{Giáo viên chọn công khai}&lt;br&gt;Extension point:&lt;br&gt;Chia sẻ kho chung" vertex="1">
+          <mxGeometry height="70" width="210" x="1110" y="810" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_abstract_exam" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" value="{abstract}&lt;br&gt;&lt;i&gt;Thiết lập kỳ thi&lt;/i&gt;" vertex="1">
+          <mxGeometry height="65" width="195" x="545" y="925" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_fixed_exam" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" value="Tạo đề thi cố định" vertex="1">
+          <mxGeometry height="55" width="190" x="860" y="910" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_matrix_exam" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" value="Tạo đề thi theo ma trận" vertex="1">
+          <mxGeometry height="55" width="190" x="840" y="990" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_monitor" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" value="Giám sát phòng thi trực tiếp" vertex="1">
+          <mxGeometry height="55" width="200" x="440" y="1018" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_stats" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" value="&lt;b&gt;Thống kê &amp;amp; Phân tích câu hỏi&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;b&gt;extension points:&lt;/b&gt;&lt;br&gt;Đồng bộ độ khó Bloom" vertex="1">
+          <mxGeometry height="80" width="250" x="380" y="1100" as="geometry" />
+        </mxCell>
+        <mxCell id="note_sync_diff" parent="1" style="shape=note;whiteSpace=wrap;html=1;size=14;verticalAlign=top;align=left;spacingLeft=5;fontSize=11;fillColor=#ffffff;strokeColor=#000000;" value="Condition:&lt;br&gt;{Đủ mẫu khảo thí p, D}&lt;br&gt;Extension point:&lt;br&gt;Đồng bộ độ khó Bloom" vertex="1">
+          <mxGeometry height="70" width="210" x="1110" y="1085" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_manage_users" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" value="Quản lý người dùng" vertex="1">
+          <mxGeometry height="55" width="190" x="430" y="1200" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_manage_subjects" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" value="Quản lý môn học" vertex="1">
+          <mxGeometry height="55" width="190" x="420" y="1350" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_approve_public" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" value="Kiểm duyệt kho câu hỏi chung" vertex="1">
+          <mxGeometry height="55" width="210" x="630" y="1240" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_sys_config" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" value="Vận hành &amp;amp; Cấu hình hệ thống" vertex="1">
+          <mxGeometry height="55" width="210" x="615" y="1310" as="geometry" />
+        </mxCell>
+        <mxCell id="ext_violated" edge="1" parent="1" source="uc_violated" style="dashed=1;endArrow=open;endFill=0;html=1;strokeColor=#000000;" target="uc_take_exam" value="&amp;laquo;extend&amp;raquo;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="link_note_violated" edge="1" parent="1" source="note_violated" style="dashed=1;endArrow=none;html=1;strokeColor=#000000;" target="ext_violated" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ext_feedback" edge="1" parent="1" source="uc_feedback" style="dashed=1;endArrow=open;endFill=0;html=1;strokeColor=#000000;" target="uc_take_exam" value="&amp;laquo;extend&amp;raquo;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="link_note_feedback" edge="1" parent="1" source="note_feedback" style="dashed=1;endArrow=none;html=1;strokeColor=#000000;" target="ext_feedback" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="inc_practice_import" edge="1" parent="1" source="uc_practice" style="dashed=1;endArrow=open;endFill=0;html=1;strokeColor=#000000;" target="uc_import_doc" value="&amp;laquo;include&amp;raquo;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ext_import_qbank" edge="1" parent="1" source="uc_import_doc" style="dashed=1;endArrow=open;endFill=0;html=1;strokeColor=#000000;" target="uc_qbank" value="&amp;laquo;extend&amp;raquo;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="link_note_import" edge="1" parent="1" source="note_import_doc" style="dashed=1;endArrow=none;html=1;strokeColor=#000000;" target="ext_import_qbank" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ext_req_public" edge="1" parent="1" source="uc_req_public" style="dashed=1;endArrow=open;endFill=0;html=1;strokeColor=#000000;" target="uc_qbank" value="&amp;laquo;extend&amp;raquo;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="link_note_req_public" edge="1" parent="1" source="note_req_public" style="dashed=1;endArrow=none;html=1;strokeColor=#000000;" target="ext_req_public" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="gen_fixed_exam" edge="1" parent="1" source="uc_fixed_exam" style="endArrow=block;endFill=0;html=1;strokeColor=#000000;" target="uc_abstract_exam" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="gen_matrix_exam" edge="1" parent="1" source="uc_matrix_exam" style="endArrow=block;endFill=0;html=1;strokeColor=#000000;" target="uc_abstract_exam" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ext_sync_diff" edge="1" parent="1" source="uc_sync_diff" style="dashed=1;endArrow=open;endFill=0;html=1;strokeColor=#000000;" target="uc_stats" value="&amp;laquo;extend&amp;raquo;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="link_note_sync_diff" edge="1" parent="1" source="uc_sync_diff" style="dashed=1;endArrow=none;html=1;strokeColor=#000000;" target="ext_sync_diff" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="assoc_user_profile" edge="1" parent="1" source="act_user" style="endArrow=none;html=1;strokeColor=#000000;" target="uc_profile" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="assoc_st_join" edge="1" parent="1" source="act_student" style="endArrow=none;html=1;strokeColor=#000000;" target="uc_join_class" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="assoc_st_exam" edge="1" parent="1" source="act_student" style="endArrow=none;html=1;strokeColor=#000000;" target="uc_take_exam" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="assoc_st_violated" edge="1" parent="1" source="act_student" style="endArrow=none;html=1;strokeColor=#000000;" target="uc_violated" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="assoc_st_feedback" edge="1" parent="1" source="act_student" style="endArrow=none;html=1;strokeColor=#000000;" target="uc_feedback" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="assoc_st_result" edge="1" parent="1" source="act_student" style="endArrow=none;html=1;strokeColor=#000000;" target="uc_view_result" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="assoc_st_mistakes" edge="1" parent="1" source="act_student" style="endArrow=none;html=1;strokeColor=#000000;" target="uc_mistakes" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="assoc_st_practice" edge="1" parent="1" source="act_student" style="endArrow=none;html=1;strokeColor=#000000;" target="uc_practice" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="assoc_st_import" edge="1" parent="1" source="act_student" style="endArrow=none;html=1;strokeColor=#000000;" target="uc_import_doc" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="assoc_tc_class" edge="1" parent="1" source="act_teacher" style="endArrow=none;html=1;strokeColor=#000000;" target="uc_manage_class" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="assoc_tc_gradebook" edge="1" parent="1" source="act_teacher" style="endArrow=none;html=1;strokeColor=#000000;" target="uc_gradebook" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="assoc_tc_qbank" edge="1" parent="1" source="act_teacher" style="endArrow=none;html=1;strokeColor=#000000;" target="uc_qbank" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="assoc_tc_import" edge="1" parent="1" source="act_teacher" style="endArrow=none;html=1;strokeColor=#000000;" target="uc_import_doc" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="assoc_tc_req_public" edge="1" parent="1" source="act_teacher" style="endArrow=none;html=1;strokeColor=#000000;" target="uc_req_public" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="assoc_tc_exam" edge="1" parent="1" source="act_teacher" style="endArrow=none;html=1;strokeColor=#000000;" target="uc_abstract_exam" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="assoc_tc_monitor" edge="1" parent="1" source="act_teacher" style="endArrow=none;html=1;strokeColor=#000000;" target="uc_monitor" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="assoc_tc_stats" edge="1" parent="1" source="act_teacher" style="endArrow=none;html=1;strokeColor=#000000;" target="uc_stats" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="assoc_tc_sync" edge="1" parent="1" source="act_teacher" style="endArrow=none;html=1;strokeColor=#000000;" target="uc_sync_diff" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="assoc_ad_users" edge="1" parent="1" source="act_admin" style="endArrow=none;html=1;strokeColor=#000000;" target="uc_manage_users" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="assoc_ad_subjects" edge="1" parent="1" source="act_admin" style="endArrow=none;html=1;strokeColor=#000000;" target="uc_manage_subjects" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="assoc_ad_approve" edge="1" parent="1" source="act_admin" style="endArrow=none;html=1;strokeColor=#000000;" target="uc_approve_public" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="assoc_ad_sys" edge="1" parent="1" source="act_admin" style="endArrow=none;html=1;strokeColor=#000000;" target="uc_sys_config" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="6fXwatfFIg7R2YCef5Tb-2" edge="1" parent="1" source="note_sync_diff" style="dashed=1;endArrow=none;html=1;strokeColor=#000000;" target="uc_sync_diff" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1110" y="1120" as="sourcePoint" />
+            <mxPoint x="765" y="1121" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="uc_sync_diff" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" value="Đồng bộ độ khó thực tế" vertex="1">
+          <mxGeometry height="60" width="200" x="855" y="1070" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -96,4 +96,77 @@ class ImportParsingTest extends TestCase
         $this->getJson('/api/teacher/imports/'.$response->json('import_id'))->assertOk()
             ->assertJsonPath('draft_questions.0.errors', $response->json('draft_questions.0.errors'));
     }
+
+    private function mathTableDocx(): string
+    {
+        return DocumentFixtures::docx('<w:p><w:r><w:t>Câu 1 — Tính </w:t></w:r>'
+            .'<m:oMath><m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup></m:oMath></w:p>'
+            .DocumentFixtures::paragraph('A. Một B. Hai C. Ba D. Bốn')
+            .DocumentFixtures::table([['Câu', '1'], ['Đáp án', 'B']]));
+    }
+
+    public function test_teacher_and_student_receive_same_math_and_table_answers(): void
+    {
+        $this->login();
+        $teacherResponse = $this->postJson('/api/teacher/imports/parse', [
+            'file' => UploadedFile::fake()->createWithContent('math.docx', $this->mathTableDocx()),
+        ])->assertOk()->assertJsonPath('total_parsed', 1)->assertJsonPath('error_count', 0)
+            ->assertJsonPath('draft_questions.0.content', 'Tính ${x}^{2}$')
+            ->assertJsonPath('draft_questions.0.options.1.is_correct', true)
+            ->assertJsonPath('draft_questions.0.options.3.content', 'Bốn');
+        $id = $teacherResponse->json('import_id');
+        $questions = $teacherResponse->json('draft_questions');
+        $this->putJson("/api/teacher/imports/{$id}/draft", ['questions' => $questions])->assertOk();
+        $this->getJson("/api/teacher/imports/{$id}")->assertOk()->assertJsonPath('draft_questions', $questions);
+
+        $this->login('student');
+        $this->postJson('/api/student/practice/parse-file', [
+            'file' => UploadedFile::fake()->createWithContent('math.docx', $this->mathTableDocx()),
+        ])->assertOk()->assertJsonPath('error_count', 0)->assertJsonPath('draft_questions', $questions);
+    }
+
+    public function test_table_key_conflicts_survive_draft_save_and_allow_manual_correction(): void
+    {
+        $this->login();
+        $bytes = DocumentFixtures::docx(DocumentFixtures::paragraph('Câu 1')
+            .DocumentFixtures::paragraph('Test')
+            .DocumentFixtures::paragraph('*A. Một B. Hai C. Ba D. Bốn')
+            .DocumentFixtures::table([['Câu', 'Đáp án'], ['1', 'B']]));
+        $response = $this->postJson('/api/teacher/imports/parse', [
+            'file' => UploadedFile::fake()->createWithContent('conflict.docx', $bytes),
+        ])->assertOk()->assertJsonPath('error_count', 1);
+        $questions = $response->json('draft_questions');
+        $this->assertNotEmpty($questions[0]['answer_key_errors']);
+        $this->assertSame([false, false, false, false], array_column($questions[0]['options'], 'is_correct'));
+        $id = $response->json('import_id');
+        $this->putJson("/api/teacher/imports/{$id}/draft", ['questions' => $questions])->assertOk();
+        $this->getJson("/api/teacher/imports/{$id}")->assertOk()->assertJsonPath('draft_questions', $questions);
+
+        $questions[0]['options'][1]['is_correct'] = true;
+        $questions[0]['answer_key_errors'] = $questions[0]['errors'] = [];
+        $questions[0]['has_error'] = false;
+        $this->putJson("/api/teacher/imports/{$id}/draft", ['questions' => $questions])->assertOk();
+        $this->getJson("/api/teacher/imports/{$id}")->assertOk()->assertJsonPath('error_count', 0)
+            ->assertJsonPath('draft_questions.0.options.1.is_correct', true);
+    }
+
+    public function test_bold_answer_formats_are_shared_by_teacher_student_and_saved_draft(): void
+    {
+        $this->login();
+        $response = $this->postJson('/api/teacher/imports/parse', [
+            'file' => UploadedFile::fake()->createWithContent('bold.docx', DocumentFixtures::boldAnswersDocx()),
+        ])->assertOk()->assertJsonPath('total_parsed', 3)->assertJsonPath('error_count', 0);
+        $questions = $response->json('draft_questions');
+        foreach ($questions as $question) {
+            $this->assertSame([false, true, false, false], array_column($question['options'], 'is_correct'));
+        }
+        $id = $response->json('import_id');
+        $this->putJson("/api/teacher/imports/{$id}/draft", ['questions' => $questions])->assertOk();
+        $this->getJson("/api/teacher/imports/{$id}")->assertOk()->assertJsonPath('draft_questions', $questions);
+
+        $this->login('student');
+        $this->postJson('/api/student/practice/parse-file', [
+            'file' => UploadedFile::fake()->createWithContent('bold.docx', DocumentFixtures::boldAnswersDocx()),
+        ])->assertOk()->assertJsonPath('error_count', 0)->assertJsonPath('draft_questions', $questions);
+    }
 }

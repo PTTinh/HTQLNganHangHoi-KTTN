@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   Steps,
@@ -14,7 +14,6 @@ import {
   Table,
   Space,
   Tag,
-  Divider,
   Alert,
   message,
   Typography,
@@ -28,7 +27,7 @@ import {
 import api from '../../api/client';
 import MathContent from '../../components/MathContent';
 
-const { Title, Text, Paragraph } = Typography;
+const { Title, Paragraph } = Typography;
 
 export default function ExamCreateEditPage() {
   const { id } = useParams();
@@ -41,6 +40,13 @@ export default function ExamCreateEditPage() {
   const [classrooms, setClassrooms] = useState([]);
   const [loading, setLoading] = useState(false);
   const [hasExistingPassword, setHasExistingPassword] = useState(false);
+  const [attemptsCount, setAttemptsCount] = useState(0);
+  const [savedExamId, setSavedExamId] = useState(null);
+  const [initialDates] = useState(() => ({
+    start_time: new Date().toISOString().slice(0, 16),
+    end_time: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 16),
+  }));
+  const structureLocked = isEdit && attemptsCount > 0;
 
   // Exam info form
   const [form] = Form.useForm();
@@ -56,14 +62,7 @@ export default function ExamCreateEditPage() {
   ]);
   const [matrixCheckResult, setMatrixCheckResult] = useState(null);
 
-  useEffect(() => {
-    fetchMeta();
-    if (isEdit) {
-      loadExam();
-    }
-  }, [id]);
-
-  const fetchMeta = async () => {
+  const fetchMeta = useCallback(async () => {
     try {
       const [subRes, catRes, classRes] = await Promise.all([
         api.get('/subjects', { params: { all: true } }),
@@ -76,7 +75,7 @@ export default function ExamCreateEditPage() {
     } catch (err) {
       console.error(err);
     }
-  };
+  }, []);
 
   const flattenCategories = (items, prefix = '') =>
     items.flatMap((c) => [
@@ -84,11 +83,12 @@ export default function ExamCreateEditPage() {
       ...flattenCategories(c.children_recursive || c.children || [], `${prefix}-- `),
     ]);
 
-  const loadExam = async () => {
+  const loadExam = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.get(`/teacher/exams/${id}`);
       const ex = res.data;
+      setAttemptsCount(ex.attempts_count || 0);
       form.setFieldsValue({
         title: ex.title,
         description: ex.description,
@@ -121,16 +121,26 @@ export default function ExamCreateEditPage() {
           }))
         );
       }
-    } catch (err) {
+    } catch {
       message.error('Không thể tải thông tin kỳ thi.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [id, form]);
+
+  useEffect(() => {
+    const load = setTimeout(() => {
+      fetchMeta();
+      if (isEdit) {
+        loadExam();
+      }
+    }, 0);
+    return () => clearTimeout(load);
+  }, [isEdit, fetchMeta, loadExam]);
 
   const loadAvailableQuestions = async (subjectId) => {
     try {
-      const res = await api.get('/teacher/questions', { params: { per_page: 100 } });
+      const res = await api.get('/teacher/questions', { params: { per_page: 100, subject_id: subjectId } });
       setAvailableQuestions(res.data.data);
     } catch (err) {
       console.error(err);
@@ -140,10 +150,14 @@ export default function ExamCreateEditPage() {
   const handleNextFromStep0 = async () => {
     try {
       await form.validateFields();
+      if (structureLocked) {
+        setCurrentStep(2);
+        return;
+      }
       const currentSubjectId = form.getFieldValue('subject_id');
       loadAvailableQuestions(currentSubjectId);
       setCurrentStep(1);
-    } catch (e) {
+    } catch {
       // Form validation error
     }
   };
@@ -185,16 +199,29 @@ export default function ExamCreateEditPage() {
     setLoading(true);
 
     try {
-      let examId = id;
+      let examId = id || savedExamId;
 
-      if (!isEdit) {
+      if (!examId) {
         const createRes = await api.post('/teacher/exams', values);
         examId = createRes.data.exam.id;
+        setSavedExamId(examId);
       } else {
-        await api.put(`/teacher/exams/${id}`, values);
+        const payload = structureLocked ? {
+          title: values.title,
+          description: values.description,
+          end_time: values.end_time,
+          review_mode: values.review_mode,
+          grading_method: values.grading_method,
+        } : values;
+        await api.put(`/teacher/exams/${examId}`, payload);
       }
 
       // Save questions or matrix
+      if (structureLocked) {
+        message.success('Đã cập nhật thông tin kỳ thi.');
+        navigate('/teacher/exams');
+        return;
+      }
       if (values.exam_type === 'fixed') {
         const scorePerQ = values.total_score_scale / (selectedQuestionIds.length || 1);
         const questionsPayload = selectedQuestionIds.map((qId, idx) => ({
@@ -223,6 +250,7 @@ export default function ExamCreateEditPage() {
       </Button>
 
       <Title level={3}>{isEdit ? 'Chỉnh sửa Kỳ thi' : 'Tạo mới Kỳ thi'}</Title>
+      {structureLocked && <Alert type="info" showIcon style={{ marginBottom: 16 }} message="Kỳ thi đã có thí sinh dự thi. Chỉ có thể sửa tiêu đề, mô tả, hạn kết thúc, cách tính điểm và chế độ xem kết quả." />}
 
       <Steps
         current={currentStep}
@@ -249,8 +277,7 @@ export default function ExamCreateEditPage() {
             shuffle_options: true,
             review_mode: 'after_closed',
             max_cheat_warnings: 3,
-            start_time: new Date().toISOString().slice(0, 16),
-            end_time: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 16),
+            ...initialDates,
           }}
         >
           <Row gutter={24}>
@@ -262,6 +289,7 @@ export default function ExamCreateEditPage() {
 
                 <Form.Item name="subject_id" label="Môn học" rules={[{ required: true }]}>
                   <Select
+                    disabled={isEdit || Boolean(savedExamId)}
                     placeholder="Chọn môn học"
                     options={subjects.map((s) => ({ label: `${s.code} - ${s.name}`, value: s.id }))}
                   />
@@ -269,10 +297,10 @@ export default function ExamCreateEditPage() {
 
                 <Form.Item name="exam_type" label="Hình thức sinh đề" rules={[{ required: true }]}>
                   <Select
-                    disabled={isEdit}
+                    disabled={isEdit || Boolean(savedExamId)}
                     options={[
-                      { label: 'Đề sinh tự động theo Ma trận nhận thức Bloom (Mô hình Moodle)', value: 'matrix' },
-                      { label: 'Đề thi cố định - Toàn bộ học sinh chung bộ câu hỏi (Mô hình Azota)', value: 'fixed' },
+                      { label: 'Đề sinh tự động theo Ma trận nhận thức Bloom', value: 'matrix' },
+                      { label: 'Đề thi cố định - Toàn bộ học sinh chung bộ câu hỏi', value: 'fixed' },
                     ]}
                   />
                 </Form.Item>
@@ -288,12 +316,12 @@ export default function ExamCreateEditPage() {
                 <Row gutter={12}>
                   <Col span={12}>
                     <Form.Item name="duration_minutes" label="Thời gian làm bài (phút)" rules={[{ required: true }]}>
-                      <InputNumber min={5} max={300} style={{ width: '100%' }} />
+                      <InputNumber disabled={structureLocked} min={5} max={300} style={{ width: '100%' }} />
                     </Form.Item>
                   </Col>
                   <Col span={12}>
                     <Form.Item name="max_attempts" label="Số lần làm bài tối đa" rules={[{ required: true }]}>
-                      <InputNumber min={0} style={{ width: '100%' }} />
+                      <InputNumber disabled={structureLocked} min={0} style={{ width: '100%' }} />
                     </Form.Item>
                   </Col>
                 </Row>
@@ -301,7 +329,7 @@ export default function ExamCreateEditPage() {
                 <Row gutter={12}>
                   <Col span={12}>
                     <Form.Item name="start_time" label="Thời gian mở đề" rules={[{ required: true }]}>
-                      <Input type="datetime-local" />
+                      <Input disabled={structureLocked} type="datetime-local" />
                     </Form.Item>
                   </Col>
                   <Col span={12}>
@@ -335,7 +363,7 @@ export default function ExamCreateEditPage() {
                 <Row gutter={12}>
                   <Col span={12}>
                     <Form.Item name="max_cheat_warnings" label="Ngưỡng cảnh báo chuyển tab / Fullscreen">
-                      <InputNumber min={1} max={10} style={{ width: '100%' }} />
+                      <InputNumber disabled={structureLocked} min={1} max={10} style={{ width: '100%' }} />
                     </Form.Item>
                   </Col>
                   <Col span={12}>
@@ -343,26 +371,26 @@ export default function ExamCreateEditPage() {
                       name="access_password"
                       label={hasExistingPassword ? 'Đổi mật khẩu phòng thi (đang bật)' : 'Mật khẩu phòng thi (tùy chọn)'}
                     >
-                      <Input.Password placeholder="Để trống nếu không đặt mật khẩu" />
+                      <Input.Password disabled={structureLocked} placeholder="Để trống nếu không đặt mật khẩu" />
                     </Form.Item>
                   </Col>
                 </Row>
 
                 {isEdit && hasExistingPassword && (
                   <Form.Item name="clear_password" label="Gỡ bỏ mật khẩu phòng thi hiện tại" valuePropName="checked">
-                    <Switch />
+                    <Switch disabled={structureLocked} />
                   </Form.Item>
                 )}
 
                 <Row gutter={12}>
                   <Col span={12}>
                     <Form.Item name="shuffle_questions" label="Đảo thứ tự câu hỏi" valuePropName="checked">
-                      <Switch />
+                      <Switch disabled={structureLocked} />
                     </Form.Item>
                   </Col>
                   <Col span={12}>
                     <Form.Item name="shuffle_options" label="Đảo đáp án A, B, C, D" valuePropName="checked">
-                      <Switch />
+                      <Switch disabled={structureLocked} />
                     </Form.Item>
                   </Col>
                 </Row>
@@ -372,7 +400,7 @@ export default function ExamCreateEditPage() {
 
           <div style={{ textAlign: 'right', marginTop: 24 }}>
             <Button type="primary" size="large" onClick={handleNextFromStep0}>
-              Tiếp tục: Cấu hình câu hỏi
+              {structureLocked ? 'Tiếp tục: Lưu thông tin' : 'Tiếp tục: Cấu hình câu hỏi'}
             </Button>
           </div>
         </Form>
@@ -381,7 +409,7 @@ export default function ExamCreateEditPage() {
       {/* Step 1: Questions or Matrix Configuration */}
       <div style={{ display: currentStep === 1 ? 'block' : 'none' }}>
         {examType === 'fixed' ? (
-          <Card title="Chọn câu hỏi cho Đề thi cố định (Mô hình Azota)">
+          <Card title="Chọn câu hỏi cho Đề thi cố định">
             <Paragraph type="secondary">
               Đã chọn <b>{selectedQuestionIds.length} câu hỏi</b>. Toàn bộ học sinh sẽ làm chung bộ câu hỏi này (có thể xáo trộn thứ tự).
             </Paragraph>
@@ -416,7 +444,7 @@ export default function ExamCreateEditPage() {
           </Card>
         ) : (
           <Card
-            title="Thiết lập Ma trận nhận thức Bloom (Mô hình Moodle)"
+            title="Thiết lập Ma trận nhận thức Bloom"
             extra={
               <Space>
                 <Button icon={<PlusOutlined />} onClick={handleAddMatrixRow}>
@@ -516,6 +544,7 @@ export default function ExamCreateEditPage() {
             <Form.Item name="classroom_ids" label="Chọn các lớp học tham gia kỳ thi này">
               <Select
                 mode="multiple"
+                disabled={structureLocked}
                 placeholder="Chọn lớp học"
                 style={{ width: '100%' }}
                 options={classrooms.map((c) => ({
@@ -536,7 +565,7 @@ export default function ExamCreateEditPage() {
         </Card>
 
         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 24 }}>
-          <Button onClick={() => setCurrentStep(1)}>Quay lại</Button>
+          <Button onClick={() => setCurrentStep(structureLocked ? 0 : 1)}>Quay lại</Button>
           <Button type="primary" size="large" icon={<CheckCircleOutlined />} loading={loading} onClick={handleFinish}>
             {isEdit ? 'Lưu cập nhật kỳ thi' : 'Hoàn tất & Lưu kỳ thi'}
           </Button>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Row, Col, Card, Statistic, Table, Tag, Typography, Spin, Space, Button, Alert, Progress } from 'antd';
 import {
   UserOutlined,
@@ -6,7 +6,6 @@ import {
   BookOutlined,
   FormOutlined,
   SafetyCertificateOutlined,
-  ExclamationCircleOutlined,
   ArrowRightOutlined,
   ReloadOutlined,
 } from '@ant-design/icons';
@@ -30,11 +29,7 @@ export default function AdminDashboardPage() {
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
-  useEffect(() => {
-    fetchStats();
-  }, []);
-
-  const fetchStats = async () => {
+  const fetchStats = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.get('/admin/dashboard/stats');
@@ -44,7 +39,14 @@ export default function AdminDashboardPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    const load = setTimeout(() => {
+      fetchStats();
+    }, 0);
+    return () => clearTimeout(load);
+  }, [fetchStats]);
 
   if (loading) return <div style={{ textAlign: 'center', padding: 80 }}><Spin size="large" /></div>;
 
@@ -75,7 +77,7 @@ export default function AdminDashboardPage() {
       key: 'exam_type',
       render: (type) => (
         <Tag color={type === 'fixed' ? 'blue' : 'purple'}>
-          {type === 'fixed' ? 'Cố định (Azota)' : 'Ma trận (Moodle)'}
+          {type === 'fixed' ? 'Cố định' : 'Ma trận'}
         </Tag>
       ),
     },

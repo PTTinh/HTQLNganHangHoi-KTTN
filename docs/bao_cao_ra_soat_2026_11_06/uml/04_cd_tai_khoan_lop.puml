@@ -1,0 +1,63 @@
+@startuml
+!pragma layout smetana
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam classAttributeIconSize 0
+skinparam wrapWidth 220
+mainframe cd 04_cd_tai_khoan_lop
+
+class User {
+  -id: Integer
+  -full_name: String
+  -role: Role
+  -status: String
+  +isAdmin(): Boolean
+  +isTeacher(): Boolean
+  +isStudent(): Boolean
+}
+enum Role {
+  admin
+  teacher
+  student
+}
+class Subject {
+  -id: Integer
+  -code: String
+  -name: String
+}
+class Classroom {
+  -id: Integer
+  -name: String
+  -class_code: String
+  -require_approval: Boolean
+  -is_active: Boolean
+}
+class ClassroomMember {
+  -id: Integer
+  -status: String
+  -joined_at: DateTime
+}
+class SystemSetting {
+  -key: String
+  -value: String [0..1]
+  {static} +getValue(key: String, fallback: mixed): mixed
+  {static} +setMany(values: Array): void
+}
+User ..> Role
+User "1" -- "0..*" Classroom : teacher / phụ trách
+Subject "1" -- "0..*" Classroom : môn học
+Classroom "1" -- "0..*" ClassroomMember : thành viên
+User "1" -- "0..*" ClassroomMember : student / tham gia
+note bottom of ClassroomMember
+  {unique(classroom_id, student_id)}
+  Đây là lớp trung gian triển khai thật.
+  status ∈ {pending, approved, blocked}
+end note
+note bottom of SystemSetting
+  Không có FK đến User.
+  Quyền cấu hình nằm ở API quản trị.
+end note
+
+@enduml

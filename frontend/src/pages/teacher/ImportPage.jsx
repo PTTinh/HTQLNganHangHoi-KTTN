@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useState, useRef } from 'react';
 import {
   Upload,
   Button,
@@ -15,8 +15,6 @@ import {
   Form,
   message,
   Typography,
-  Spin,
-  Progress,
   Divider,
 } from 'antd';
 import {
@@ -31,7 +29,6 @@ import {
   EditOutlined,
 } from '@ant-design/icons';
 import api from '../../api/client';
-import MathContent from '../../components/MathContent';
 import { renderAsync } from 'docx-preview';
 
 const { Title, Text, Paragraph } = Typography;
@@ -56,12 +53,7 @@ export default function ImportPage() {
   // Docx preview container ref
   const docxContainerRef = useRef(null);
 
-  useEffect(() => {
-    fetchMeta();
-    fetchHistory();
-  }, []);
-
-  const fetchMeta = async () => {
+  const fetchMeta = useCallback(async () => {
     try {
       const [catRes, classRes, subRes] = await Promise.all([
         api.get('/teacher/categories'),
@@ -78,16 +70,24 @@ export default function ImportPage() {
     } catch (err) {
       console.error(err);
     }
-  };
+  }, []);
 
-  const fetchHistory = async () => {
+  const fetchHistory = useCallback(async () => {
     try {
       const res = await api.get('/teacher/imports');
       setImportHistory(res.data.data || []);
     } catch (err) {
       console.error(err);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    const load = setTimeout(() => {
+      fetchMeta();
+      fetchHistory();
+    }, 0);
+    return () => clearTimeout(load);
+  }, [fetchMeta, fetchHistory]);
 
   const flattenCategories = (items, prefix = '') =>
     items.flatMap((c) => [
@@ -99,7 +99,7 @@ export default function ImportPage() {
     if (importResult?.import_id) {
       try {
         await api.delete(`/teacher/imports/${importResult.import_id}`);
-      } catch (e) {}
+      } catch {}
     }
     setImportResult(null);
     setQuestions([]);
@@ -298,7 +298,7 @@ export default function ImportPage() {
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
         <div>
-          <Title level={3} style={{ margin: 0 }}>Bóc tách đề thi tự động từ Word / PDF (Mô hình Azota)</Title>
+          <Title level={3} style={{ margin: 0 }}>Bóc tách đề thi tự động từ Word / PDF</Title>
           <Text type="secondary">Nhận diện cấu trúc văn bản (Regex), chia đôi màn hình vừa xem file vừa sửa lỗi</Text>
         </div>
 
@@ -374,7 +374,7 @@ export default function ImportPage() {
                 const blob = await response.blob();
                 const file = new File([blob], 'de_thi_mau.docx', { type: blob.type });
                 handleUpload(file);
-              } catch (e) {
+              } catch {
                 message.error('Không tìm thấy file mẫu.');
               }
             }}
@@ -609,7 +609,7 @@ export default function ImportPage() {
         </div>
       )}
 
-      {/* Modal Quick Create Fixed Exam (Azota flow) */}
+      {/* Modal Quick Create Fixed Exam */}
       <Modal
         title="Tạo đề thi cố định từ bộ câu hỏi vừa bóc tách"
         open={isExamModalOpen}

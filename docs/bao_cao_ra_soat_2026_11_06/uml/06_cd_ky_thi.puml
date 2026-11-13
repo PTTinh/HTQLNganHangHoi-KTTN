@@ -1,0 +1,132 @@
+@startuml
+!pragma layout smetana
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam classAttributeIconSize 0
+skinparam wrapWidth 220
+mainframe cd 06_cd_ky_thi
+
+class User
+hide User members
+class Classroom
+hide Classroom members
+class Question
+hide Question members
+class QuestionOption {
+  -id: Integer
+  -label: String
+  -content: String
+  -is_correct: Boolean
+  -sort_order: Integer
+}
+class QuestionCategory
+hide QuestionCategory members
+class Exam {
+  -id: Integer
+  -exam_type: ExamType
+  -status: String
+  -review_mode: ReviewMode
+  -end_time: DateTime
+  +isOpen(): Boolean
+  +isClosed(): Boolean
+  +resolveFinalScore(attempts: Iterable): Real [0..1]
+}
+class ExamClassroom {
+  -id: Integer
+}
+class ExamQuestion {
+  -id: Integer
+  -score: Real
+  -order_index: Integer
+}
+class ExamMatrix {
+  -id: Integer
+  -difficulty: Difficulty
+  -question_count: Integer
+  -score_per_question: Real
+}
+class ExamAttempt {
+  -id: Integer
+  -attempt_number: Integer
+  -status: AttemptStatus
+  -expires_at: DateTime
+  -total_score: Real [0..1]
+  +isInProgress(): Boolean
+  +isExpired(): Boolean
+  +remainingSeconds(): Integer
+}
+class AttemptAnswer {
+  -id: Integer
+  -selected_option_id: Integer [0..1]
+  -question_order: Integer
+  -options_order: Array
+  -max_score: Real
+  -is_correct: Boolean [0..1]
+  -score_earned: Real
+}
+class CheatLog {
+  -id: Integer
+  -violation_type: ViolationType
+  -detected_at: DateTime
+}
+User "1" -- "0..*" Exam : teacher
+Exam "1" -- "0..*" ExamClassroom
+Classroom "1" -- "0..*" ExamClassroom
+Exam "1" -- "0..*" ExamQuestion
+Question "1" -- "0..*" ExamQuestion
+Exam "1" *-- "0..*" ExamMatrix
+QuestionCategory "1" -- "0..*" ExamMatrix
+Exam "1" -- "0..*" ExamAttempt
+User "1" -- "0..*" ExamAttempt : student
+ExamAttempt "1" *-- "0..*" AttemptAnswer : answers {ordered}
+Question "1" -- "0..*" AttemptAnswer
+AttemptAnswer "0..*" --> "0..1" QuestionOption : selectedOption
+Question "1" *-- "0..*" QuestionOption : options
+ExamAttempt "1" *-- "0..*" CheatLog
+enum ExamType <<enumeration>> {
+  fixed
+  matrix
+}
+enum ReviewMode <<enumeration>> {
+  no_review
+  score_only
+  full_review
+  after_closed
+}
+enum AttemptStatus <<enumeration>> {
+  in_progress
+  submitted
+  auto_submitted
+  violated
+}
+enum ViolationType <<enumeration>> {
+  tab_switch
+  window_blur
+  exit_fullscreen
+  copy_paste
+}
+enum Difficulty <<enumeration>> {
+  remember
+  understand
+  apply
+  high_apply
+}
+Exam ..> ExamType
+Exam ..> ReviewMode
+ExamAttempt ..> AttemptStatus
+CheatLog ..> ViolationType
+ExamMatrix ..> Difficulty
+note bottom of ExamAttempt
+  Lớp độc lập có identity id.
+  Một cặp (exam, student) có nhiều lượt thi;
+  không dùng association class duy nhất cho cặp này.
+end note
+note bottom of AttemptAnswer
+  {unique(attempt_id, question_id)}
+  options_order là JSON, không phải FK.
+  Không lưu snapshot nội dung câu hỏi.
+end note
+
+@enduml

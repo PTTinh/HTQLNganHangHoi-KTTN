@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Table, Tag, Button, Typography, Input, Card, Space, Modal, message } from 'antd';
 import { FormOutlined, ClockCircleOutlined, LockOutlined, HistoryOutlined, SearchOutlined } from '@ant-design/icons';
@@ -14,21 +14,24 @@ export default function StudentExamsPage() {
   const [historyExam, setHistoryExam] = useState(null);
   const navigate = useNavigate();
 
-  useEffect(() => {
-    fetchAllExams();
-  }, []);
-
-  const fetchAllExams = async () => {
+  const fetchAllExams = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.get('/student/exams');
       setExams(res.data || []);
-    } catch (err) {
+    } catch {
       message.error('Không thể tải danh sách bài thi.');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    const load = setTimeout(() => {
+      fetchAllExams();
+    }, 0);
+    return () => clearTimeout(load);
+  }, [fetchAllExams]);
 
   const handleJoinByCode = async () => {
     if (!examCodeInput.trim()) {

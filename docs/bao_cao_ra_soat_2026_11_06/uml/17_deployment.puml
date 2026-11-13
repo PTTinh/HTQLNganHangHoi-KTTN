@@ -1,0 +1,34 @@
+@startuml
+!pragma layout smetana
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam classAttributeIconSize 0
+skinparam wrapWidth 220
+mainframe deployment 17_deployment
+
+node "Máy người dùng" as Client {
+  artifact "Trình duyệt\nReact 19 SPA" as SPA
+}
+node "Máy phát triển Windows" as Dev {
+  node "Vite :5173" as VITE
+  node "Laravel HTTP :8000" as API {
+    artifact "routes/api.php\nControllers → Services → Models" as APP
+  }
+  node "Laravel scheduler\nschedule:work" as Scheduler
+  database "MySQL :3306\nDB ứng dụng" as DB
+  folder "storage/app/public" as FS
+}
+SPA --> VITE : HTTP, assets
+VITE --> API : proxy /api và /storage
+APP --> DB : Eloquent / SQL
+APP --> FS : tài liệu và ảnh
+Scheduler --> DB : attempts:auto-submit mỗi phút
+note bottom of Dev
+  Sơ đồ cấu hình phát triển được kiểm tra trong repository.
+  Không khẳng định đã triển khai production.
+  HTTPS, reverse proxy và backup là đề xuất vận hành.
+end note
+
+@enduml

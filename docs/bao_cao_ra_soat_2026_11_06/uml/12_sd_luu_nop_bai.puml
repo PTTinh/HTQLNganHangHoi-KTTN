@@ -1,0 +1,90 @@
+@startuml
+!pragma layout smetana
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam classAttributeIconSize 0
+skinparam wrapWidth 220
+mainframe sd 12_sd_luu_nop_bai
+
+actor "Học sinh" as S
+participant "room : ExamRoomPage" as UI
+participant "api : AttemptController" as C
+participant "grading : GradingService" as GS
+participant "db : MySQL" as DB
+loop có đáp án thay đổi, debounce 2 giây
+  S -> UI : Chọn phương án / gắn cờ
+  UI -> UI : Lưu localStorage và dirty set
+  UI -> C : syncAnswers(attemptId, answers)
+  activate C
+  group critical [Transaction; khóa Exam rồi ExamAttempt]
+    C -> DB : SELECT ... FOR UPDATE
+    C -> C : Kiểm tra owner, status, hạn + grace
+    alt hợp lệ và option thuộc options_order
+      C -> DB : UPDATE selected_option_id, is_flagged
+      C --> UI : synced_count, remaining_seconds
+    else câu không thuộc lượt / option không hợp lệ
+      C -> C : Bỏ qua mục đáp án không hợp lệ
+      C --> UI : 200 synced_count không gồm mục bị bỏ qua
+    else quá hạn / lượt đã kết thúc
+      opt vừa quá hạn và vẫn in_progress
+        C -> GS : grade(attempt, auto_submitted)
+        activate GS
+        GS --> C : lượt đã thu theo đáp án đã lưu
+        deactivate GS
+      end
+      C --> UI : 422
+    end
+  end
+  deactivate C
+end
+S -> UI : Nộp bài
+activate UI
+UI -> C : submit(attemptId, answers)
+activate C
+group critical [Transaction; khóa Exam rồi ExamAttempt]
+C -> DB : SELECT exam, attempt FOR UPDATE
+activate DB
+DB --> C : exam, attempt hiện tại
+deactivate DB
+C -> C : Kiểm tra chủ sở hữu và trạng thái
+alt đã hoàn tất
+  C -> C : Dùng kết quả cũ, không nhận đáp án mới
+else vẫn in_progress
+  alt exam đóng hoặc now > expires_at + grace
+    C -> C : status = auto_submitted; finalAnswers = []
+  else trong hạn + grace
+    C -> C : Validate answers; status = submitted
+  end
+C -> GS : grade(attempt, status, finalAnswers)
+activate GS
+group critical [Transaction; khóa ExamAttempt]
+  GS -> DB : SELECT attempt FOR UPDATE
+  alt vẫn in_progress
+    GS -> GS : Bỏ qua question_id lạ và option ngoài options_order
+    GS -> DB : UPDATE finalAnswers hợp lệ (nếu có)
+    GS -> DB : JOIN option.id VÀ question_id, chấm từng câu\nTổng hợp và quy đổi thang điểm
+    GS -> DB : Lưu status, submitted_at, total_score
+  else đã hoàn tất
+    GS -> GS : Giữ kết quả cũ
+  end
+end
+GS --> C : attempt
+deactivate GS
+end
+end
+C -> GS : formatReviewResult(attempt)
+activate GS
+GS --> C : dữ liệu theo review_mode
+deactivate GS
+C --> UI : 200 result
+deactivate C
+deactivate UI
+note over C,GS
+  Quá hạn không dùng answers trong request.
+  /result trả 422 khi lượt còn đang làm và chưa hết hạn;
+  nếu hết hạn hoặc exam đóng: thu bài trước khi review.
+end note
+
+@enduml

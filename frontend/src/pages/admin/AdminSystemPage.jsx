@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import {
   Card,
   Tabs,
@@ -28,7 +28,6 @@ import {
   SettingOutlined,
   CheckCircleOutlined,
   CloseCircleOutlined,
-  StopOutlined,
   EyeOutlined,
   ReloadOutlined,
   ExclamationCircleOutlined,
@@ -36,7 +35,7 @@ import {
 import client from '../../api/client';
 import MathContent from '../../components/MathContent';
 
-const { Title, Text, Paragraph } = Typography;
+const { Title, Text } = Typography;
 
 export default function AdminSystemPage() {
   const [activeTab, setActiveTab] = useState('questions');
@@ -65,7 +64,7 @@ export default function AdminSystemPage() {
   const [savingSettings, setSavingSettings] = useState(false);
 
   // Fetch pending questions
-  const fetchPendingQuestions = async (page = 1) => {
+  const fetchPendingQuestions = useCallback(async (page = 1) => {
     setLoadingQuestions(true);
     try {
       const res = await client.get('/admin/system/questions/pending', {
@@ -82,7 +81,7 @@ export default function AdminSystemPage() {
     } finally {
       setLoadingQuestions(false);
     }
-  };
+  }, [questionPagination.pageSize]);
 
   const handleApproveQuestion = async (id) => {
     try {
@@ -107,7 +106,7 @@ export default function AdminSystemPage() {
   };
 
   // Fetch classrooms
-  const fetchClassrooms = async () => {
+  const fetchClassrooms = useCallback(async () => {
     setLoadingClassrooms(true);
     try {
       const res = await client.get('/admin/system/classrooms');
@@ -117,16 +116,16 @@ export default function AdminSystemPage() {
     } finally {
       setLoadingClassrooms(false);
     }
-  };
+  }, []);
 
-  const fetchTeachers = async () => {
+  const fetchTeachers = useCallback(async () => {
     try {
       const res = await client.get('/admin/users', { params: { role: 'teacher', per_page: 100 } });
       setTeachersList(res.data.data || []);
     } catch {
       // ignore
     }
-  };
+  }, []);
 
   const handleAssignTeacher = async (values) => {
     try {
@@ -140,7 +139,7 @@ export default function AdminSystemPage() {
   };
 
   // Fetch audit logs
-  const fetchAuditLogs = async (type = logType) => {
+  const fetchAuditLogs = useCallback(async (type = 'all') => {
     setLoadingLogs(true);
     try {
       const res = await client.get('/admin/system/audit-logs', { params: { type, per_page: 50 } });
@@ -151,17 +150,28 @@ export default function AdminSystemPage() {
     } finally {
       setLoadingLogs(false);
     }
-  };
+  }, []);
 
   // Fetch settings
-  const fetchSettings = async () => {
+  const fetchSettings = useCallback(async () => {
     try {
       const res = await client.get('/admin/system/settings');
       settingsForm.setFieldsValue(res.data);
     } catch {
       message.error('Không thể tải cấu hình hệ thống.');
     }
-  };
+  }, [settingsForm]);
+
+  useEffect(() => {
+    const load = setTimeout(() => {
+      fetchPendingQuestions();
+      fetchClassrooms();
+      fetchTeachers();
+      fetchAuditLogs();
+      fetchSettings();
+    }, 0);
+    return () => clearTimeout(load);
+  }, [fetchPendingQuestions, fetchClassrooms, fetchTeachers, fetchAuditLogs, fetchSettings]);
 
   const handleSaveSettings = async (values) => {
     setSavingSettings(true);
@@ -174,14 +184,6 @@ export default function AdminSystemPage() {
       setSavingSettings(false);
     }
   };
-
-  useEffect(() => {
-    fetchPendingQuestions();
-    fetchClassrooms();
-    fetchTeachers();
-    fetchAuditLogs();
-    fetchSettings();
-  }, []);
 
   // Columns for questions
   const questionColumns = [

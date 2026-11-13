@@ -1,0 +1,35 @@
+@startuml
+!pragma layout smetana
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam classAttributeIconSize 0
+skinparam wrapWidth 220
+mainframe sd 09_sd_dang_nhap
+
+actor "Người dùng" as U
+participant "login : LoginPage" as UI
+participant "auth : AuthController" as C
+participant "user : User" as M
+participant "db : MySQL" as DB
+U -> UI : Nhập email, mật khẩu
+UI -> C : POST /api/auth/login
+activate C
+C -> DB : Tìm user theo email
+DB --> C : user hoặc null
+alt không có user hoặc mật khẩu sai
+  C --> UI : 422 validation errors
+else user.status = locked
+  C --> UI : 403 tài khoản bị khóa
+else thông tin hợp lệ
+  C -> M : createToken(auth_token)
+  M -> DB : Lưu token đã băm
+  DB --> M : token record
+  M --> C : plainTextToken
+  C --> UI : 200 user + access_token
+  UI -> UI : Lưu auth state và chuyển trang theo role
+end
+deactivate C
+
+@enduml

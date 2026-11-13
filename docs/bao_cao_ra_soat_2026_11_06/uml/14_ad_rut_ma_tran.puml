@@ -1,0 +1,31 @@
+@startuml
+!pragma layout smetana
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam classAttributeIconSize 0
+skinparam wrapWidth 220
+mainframe act 14_ad_rut_ma_tran
+
+start
+:Nhận các dòng ma trận và ownerId;
+:Mở rộng danh mục thành chính nó và hậu duệ;
+:Đếm câu active có mức độ phù hợp\nvà public hoặc của owner;
+:Sắp dòng: số danh mục tăng dần,\nsố câu khả dụng, vị trí gốc;
+:usedIds = rỗng;
+while (Còn dòng ma trận?) is (có)
+  :Lọc câu theo dòng, loại usedIds;
+  :Rút ngẫu nhiên question_count câu;
+  if (Đủ số lượng?) then (có)
+    :Thêm id vào usedIds;\nLưu kết quả theo vị trí dòng gốc;
+  else (không)
+    :Ném ValidationException;\nTransaction khởi tạo lượt rollback;
+    stop
+  endif
+endwhile (không)
+:Khôi phục thứ tự dòng gốc và gộp items;
+:Trả question_id, score cho AttemptService;
+stop
+
+@enduml

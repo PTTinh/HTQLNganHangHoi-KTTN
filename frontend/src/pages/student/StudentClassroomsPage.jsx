@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Row,
@@ -9,16 +9,15 @@ import {
   Input,
   Tag,
   Space,
+  Spin,
   Drawer,
   Table,
-  Badge,
   message,
   Typography,
 } from 'antd';
 import {
   TeamOutlined,
   PlusOutlined,
-  CheckCircleOutlined,
   FormOutlined,
 } from '@ant-design/icons';
 import api from '../../api/client';
@@ -39,21 +38,24 @@ export default function StudentClassroomsPage() {
 
   const navigate = useNavigate();
 
-  useEffect(() => {
-    fetchClassrooms();
-  }, []);
-
-  const fetchClassrooms = async () => {
+  const fetchClassrooms = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.get('/student/classrooms');
       setMemberships(res.data);
-    } catch (err) {
+    } catch {
       message.error('Không thể tải danh sách lớp học.');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    const load = setTimeout(() => {
+      fetchClassrooms();
+    }, 0);
+    return () => clearTimeout(load);
+  }, [fetchClassrooms]);
 
   const handleJoinClass = async () => {
     if (!classCode.trim()) {
@@ -80,7 +82,7 @@ export default function StudentClassroomsPage() {
     try {
       const res = await api.get(`/student/classrooms/${classroom.id}/exams`);
       setExams(res.data.exams);
-    } catch (err) {
+    } catch {
       message.error('Không thể tải danh sách bài thi của lớp.');
     } finally {
       setExamsLoading(false);
@@ -181,43 +183,45 @@ export default function StudentClassroomsPage() {
         </Button>
       </div>
 
-      <Row gutter={[16, 16]}>
-        {memberships.map((m) => {
-          const c = m.classroom;
-          return (
-            <Col xs={24} sm={12} md={8} key={m.id}>
-              <Card
-                title={
-                  <Space>
-                    <TeamOutlined style={{ color: '#1677ff' }} />
-                    <span>{c.name}</span>
-                  </Space>
-                }
-                extra={
-                  <Tag color={m.status === 'approved' ? 'success' : 'warning'}>
-                    {m.status === 'approved' ? 'Đã duyệt' : 'Chờ duyệt'}
-                  </Tag>
-                }
-                actions={[
-                  <Button type="link" onClick={() => handleOpenExams(c)}>
-                    Xem đề thi của lớp
-                  </Button>,
-                ]}
-              >
-                <Paragraph style={{ margin: 0 }}>
-                  Môn học: <b>{c.subject?.name}</b> ({c.subject?.code})
-                </Paragraph>
-                <Paragraph style={{ margin: 0, marginTop: 4 }}>
-                  Giảng viên: <b>{c.teacher?.full_name}</b>
-                </Paragraph>
-                <Paragraph style={{ margin: 0, marginTop: 4 }}>
-                  Mã lớp: <Tag color="cyan">{c.class_code}</Tag>
-                </Paragraph>
-              </Card>
-            </Col>
-          );
-        })}
-      </Row>
+      <Spin spinning={loading}>
+        <Row gutter={[16, 16]}>
+          {memberships.map((m) => {
+            const c = m.classroom;
+            return (
+              <Col xs={24} sm={12} md={8} key={m.id}>
+                <Card
+                  title={
+                    <Space>
+                      <TeamOutlined style={{ color: '#1677ff' }} />
+                      <span>{c.name}</span>
+                    </Space>
+                  }
+                  extra={
+                    <Tag color={m.status === 'approved' ? 'success' : 'warning'}>
+                      {m.status === 'approved' ? 'Đã duyệt' : 'Chờ duyệt'}
+                    </Tag>
+                  }
+                  actions={[
+                    <Button key="view-exams" type="link" onClick={() => handleOpenExams(c)}>
+                      Xem đề thi của lớp
+                    </Button>,
+                  ]}
+                >
+                  <Paragraph style={{ margin: 0 }}>
+                    Môn học: <b>{c.subject?.name}</b> ({c.subject?.code})
+                  </Paragraph>
+                  <Paragraph style={{ margin: 0, marginTop: 4 }}>
+                    Giảng viên: <b>{c.teacher?.full_name}</b>
+                  </Paragraph>
+                  <Paragraph style={{ margin: 0, marginTop: 4 }}>
+                    Mã lớp: <Tag color="cyan">{c.class_code}</Tag>
+                  </Paragraph>
+                </Card>
+              </Col>
+            );
+          })}
+        </Row>
+      </Spin>
 
       {/* Modal Join Classroom */}
       <Modal

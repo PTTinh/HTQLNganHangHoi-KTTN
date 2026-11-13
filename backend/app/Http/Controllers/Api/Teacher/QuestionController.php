@@ -12,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class QuestionController extends Controller
 {
@@ -228,6 +229,19 @@ class QuestionController extends Controller
         $visibility = $this->resolveVisibility($request, $validated['visibility'] ?? null, $question->visibility);
 
         DB::transaction(function () use ($question, $validated, $visibility) {
+            $question = Question::whereKey($question->id)->lockForUpdate()->firstOrFail();
+            $existingOptions = $question->options()->orderBy('sort_order')->orderBy('id')->get()->values();
+            if ($question->attemptAnswers()->exists() && count($validated['options']) !== $existingOptions->count()) {
+                throw ValidationException::withMessages(['options' => 'Câu hỏi đã có lượt thi phải giữ nguyên số lượng phương án.']);
+            }
+
+            // Reserve explicit IDs first so positional fallback cannot reuse them.
+            $explicitIds = collect($validated['options'])->pluck('id')->filter()->map(fn ($id) => (int) $id);
+            if ($explicitIds->unique()->count() !== $explicitIds->count() || $explicitIds->diff($existingOptions->pluck('id'))->isNotEmpty()) {
+                throw ValidationException::withMessages(['options' => 'ID phương án bị trùng hoặc không thuộc câu hỏi.']);
+            }
+            $unmatched = $existingOptions->whereNotIn('id', $explicitIds)->values();
+            $retainedIds = [];
             $question->update([
                 'category_id' => $validated['category_id'],
                 'content' => $validated['content'],
@@ -238,17 +252,22 @@ class QuestionController extends Controller
                 'tags' => array_key_exists('tags', $validated) ? $this->normaliseTags($validated['tags']) : $question->tags,
             ]);
 
-            // Sync options: keep or delete and recreate
-            $question->options()->delete();
             foreach ($validated['options'] as $idx => $opt) {
-                QuestionOption::create([
-                    'question_id' => $question->id,
+                $existing = isset($opt['id']) ? $existingOptions->firstWhere('id', (int) $opt['id']) : $unmatched->shift();
+                $values = [
                     'label' => $opt['label'],
                     'content' => $opt['content'],
                     'is_correct' => $opt['is_correct'],
                     'sort_order' => $idx + 1,
-                ]);
+                ];
+                if ($existing) {
+                    $existing->update($values);
+                } else {
+                    $existing = $question->options()->create($values);
+                }
+                $retainedIds[] = $existing->id;
             }
+            $question->options()->whereNotIn('id', $retainedIds)->delete();
         });
 
         $question->load(['category:id,name', 'options']);

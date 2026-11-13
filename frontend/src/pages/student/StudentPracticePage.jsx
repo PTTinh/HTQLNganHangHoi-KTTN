@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Tabs,
   Card,
@@ -11,26 +11,19 @@ import {
   Space,
   Input,
   Modal,
-  Form,
   message,
   Typography,
   Radio,
-  Progress,
-  Divider,
   Popconfirm,
-  Badge,
   Alert,
 } from 'antd';
 import {
   UploadOutlined,
   FileWordOutlined,
-  FilePdfOutlined,
   PlayCircleOutlined,
   DeleteOutlined,
   CheckCircleOutlined,
-  CloseCircleOutlined,
   BookOutlined,
-  ReloadOutlined,
   ThunderboltOutlined,
   SaveOutlined,
   TrophyOutlined,
@@ -65,12 +58,7 @@ export default function StudentPracticePage() {
   const [mistakes, setMistakes] = useState([]);
   const [loadingMistakes, setLoadingMistakes] = useState(false);
 
-  useEffect(() => {
-    fetchDecks();
-    fetchMistakes();
-  }, []);
-
-  const fetchDecks = async () => {
+  const fetchDecks = useCallback(async () => {
     setLoadingDecks(true);
     try {
       const res = await api.get('/student/practice/decks');
@@ -80,9 +68,9 @@ export default function StudentPracticePage() {
     } finally {
       setLoadingDecks(false);
     }
-  };
+  }, []);
 
-  const fetchMistakes = async () => {
+  const fetchMistakes = useCallback(async () => {
     setLoadingMistakes(true);
     try {
       const res = await api.get('/student/practice/mistakes');
@@ -92,7 +80,15 @@ export default function StudentPracticePage() {
     } finally {
       setLoadingMistakes(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    const load = setTimeout(() => {
+      fetchDecks();
+      fetchMistakes();
+    }, 0);
+    return () => clearTimeout(load);
+  }, [fetchDecks, fetchMistakes]);
 
   const handleUploadFile = async (file) => {
     const formData = new FormData();
@@ -217,12 +213,10 @@ export default function StudentPracticePage() {
     } else {
       // Local evaluation for mistakes practice
       const questions = quizModal.questions;
-      let correct = 0;
       const evaluated = questions.map((q, idx) => {
         const picked = quizAnswers[idx];
         const correctOpt = q.options?.find((o) => o.is_correct);
         const isRight = picked && correctOpt && picked === correctOpt.label;
-        if (isRight) correct++;
         return {
           question_idx: idx,
           content: q.content,
@@ -234,6 +228,7 @@ export default function StudentPracticePage() {
         };
       });
 
+      const correct = evaluated.filter((item) => item.is_correct).length;
       const score = questions.length > 0 ? Number(((correct / questions.length) * 10).toFixed(2)) : 0;
       setQuizResult({
         score,
@@ -330,15 +325,15 @@ export default function StudentPracticePage() {
           <div style={{ marginTop: 8, fontSize: 13 }}>
             <Space size="large" wrap>
               {r.options?.map((o) => (
-                <span
+                <div
                   key={o.id || o.label}
                   style={{
                     color: o.is_correct ? '#389e0d' : '#595959',
                     fontWeight: o.is_correct ? 'bold' : 'normal',
                   }}
                 >
-                  {o.label}. {o.content} {o.is_correct && <CheckCircleOutlined />}
-                </span>
+                  {o.label}. <MathContent content={o.content} /> {o.is_correct && <CheckCircleOutlined />}
+                </div>
               ))}
             </Space>
           </div>
@@ -468,18 +463,18 @@ export default function StudentPracticePage() {
                               border: '1px solid #f0f0f0',
                             }}
                           >
-                            <div style={{ fontWeight: 600, marginBottom: 4 }}>Câu {idx + 1}: {q.content}</div>
+                            <div style={{ fontWeight: 600, marginBottom: 4 }}>Câu {idx + 1}: <MathContent content={q.content} /></div>
                             <Space size="large" wrap>
                               {q.options?.map((o) => (
-                                <span
+                                <div
                                   key={o.label}
                                   style={{
                                     color: o.is_correct ? '#389e0d' : '#595959',
                                     fontWeight: o.is_correct ? 'bold' : 'normal',
                                   }}
                                 >
-                                  {o.label}. {o.content} {o.is_correct && <CheckCircleOutlined />}
-                                </span>
+                                  {o.label}. <MathContent content={o.content} /> {o.is_correct && <CheckCircleOutlined />}
+                                </div>
                               ))}
                             </Space>
                           </div>

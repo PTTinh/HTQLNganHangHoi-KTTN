@@ -1,0 +1,65 @@
+@startuml
+!pragma layout smetana
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam classAttributeIconSize 0
+skinparam wrapWidth 220
+mainframe cd 07_cd_dich_vu
+
+class AttemptService {
+  #matrixService: MatrixGeneratorService
+  +start(exam: Exam, student: User, password: String [0..1], ip: String [0..1]): ExamAttempt
+  +formatAttemptPaper(attempt: ExamAttempt): Array
+}
+class MatrixGeneratorService {
+  -orderedRows(rows: Array, ownerId: Integer [0..1]): Array
+  +checkAvailability(matrixRows: Array, ownerId: Integer [0..1]): Array
+  +pick(matrixRows: Array, ownerId: Integer [0..1]): Array
+}
+class GradingService {
+  +grade(attempt: ExamAttempt, status: String, finalAnswers: Array): ExamAttempt
+  +closeExam(exam: Exam): void
+  +formatReviewResult(attempt: ExamAttempt): Array
+}
+class StatisticsService {
+  +getOverview(exam: Exam): Array
+  +getScoreDistribution(exam: Exam): Array
+  +getItemAnalysis(exam: Exam): Array
+  +getMonitorData(exam: Exam): Array
+}
+class GradebookService {
+  +build(classroom: Classroom): Array
+}
+class DocxExtractor {
+  +extractBlocks(filePath: String, importId: Integer | String): Array
+}
+class PdfExtractor {
+  +extractBlocks(filePath: String): Array
+}
+class QuestionTextParser {
+  +parseBlocks(blocks: Array): Array
+}
+class OmmlToLatexConverter {
+  {static} +convert(mathNode: DOMElement, xpath: DOMXPath): String
+}
+class ImportController <<controller>>
+class AttemptController <<controller>>
+class ExamReportController <<controller>>
+AttemptController ..> AttemptService
+AttemptController ..> GradingService
+AttemptService --> MatrixGeneratorService
+AttemptService ..> GradingService
+ExamReportController ..> StatisticsService
+ExamReportController ..> GradingService
+ImportController ..> DocxExtractor
+ImportController ..> PdfExtractor
+ImportController ..> QuestionTextParser
+DocxExtractor ..> OmmlToLatexConverter
+note bottom of QuestionTextParser
+  Extractor trả blocks; controller chuyển blocks sang parser.
+  Không có interface DocumentParser trong mã hiện tại.
+end note
+
+@enduml

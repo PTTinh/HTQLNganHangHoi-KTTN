@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Table,
@@ -13,7 +13,6 @@ import {
   Badge,
 } from 'antd';
 import {
-  FormOutlined,
   PlusOutlined,
   BarChartOutlined,
   EditOutlined,
@@ -29,7 +28,7 @@ import { Modal, Descriptions } from 'antd';
 import api from '../../api/client';
 import MathContent from '../../components/MathContent';
 
-const { Title, Text } = Typography;
+const { Title } = Typography;
 
 export default function ExamsPage() {
   const [exams, setExams] = useState([]);
@@ -39,10 +38,6 @@ export default function ExamsPage() {
   const [previewExam, setPreviewExam] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const navigate = useNavigate();
-
-  useEffect(() => {
-    fetchExams();
-  }, [search, statusFilter]);
 
   const handlePreview = async (id) => {
     setPreviewLoading(true);
@@ -56,7 +51,7 @@ export default function ExamsPage() {
     }
   };
 
-  const fetchExams = async () => {
+  const fetchExams = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.get('/teacher/exams', {
@@ -66,12 +61,19 @@ export default function ExamsPage() {
         },
       });
       setExams(res.data.data);
-    } catch (err) {
+    } catch {
       message.error('Không thể tải danh sách đề thi.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [search, statusFilter]);
+
+  useEffect(() => {
+    const load = setTimeout(() => {
+      fetchExams();
+    }, 0);
+    return () => clearTimeout(load);
+  }, [fetchExams]);
 
   const handlePublish = async (id) => {
     try {
@@ -88,7 +90,7 @@ export default function ExamsPage() {
       await api.post(`/teacher/exams/${id}/close`);
       message.success('Đã đóng đề thi!');
       fetchExams();
-    } catch (err) {
+    } catch {
       message.error('Thao tác thất bại.');
     }
   };
@@ -142,7 +144,7 @@ export default function ExamsPage() {
       width: 140,
       render: (type) => (
         <Tag color={type === 'fixed' ? 'blue' : 'purple'}>
-          {type === 'fixed' ? 'Cố định (Azota)' : 'Ma trận (Moodle)'}
+          {type === 'fixed' ? 'Cố định' : 'Ma trận'}
         </Tag>
       ),
     },
@@ -313,7 +315,7 @@ export default function ExamsPage() {
               <Descriptions.Item label="Tổng số câu">{previewExam.total_questions} câu</Descriptions.Item>
               <Descriptions.Item label="Thang điểm">{previewExam.exam.total_score_scale} điểm</Descriptions.Item>
               <Descriptions.Item label="Hình thức">
-                {previewExam.exam.exam_type === 'fixed' ? 'Đề cố định (Azota)' : 'Đề ma trận (Moodle)'}
+                {previewExam.exam.exam_type === 'fixed' ? 'Đề cố định' : 'Đề ma trận'}
               </Descriptions.Item>
               <Descriptions.Item label="Môn">{previewExam.exam.subject?.name}</Descriptions.Item>
             </Descriptions>

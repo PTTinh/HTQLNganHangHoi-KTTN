@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   Tabs,
@@ -21,13 +21,11 @@ import {
   Spin,
 } from 'antd';
 import {
-  BarChartOutlined,
   FileExcelOutlined,
   EyeOutlined,
   ClockCircleOutlined,
   ArrowLeftOutlined,
   CheckCircleOutlined,
-  WarningOutlined,
   ReloadOutlined,
 } from '@ant-design/icons';
 import {
@@ -59,11 +57,7 @@ export default function ExamReportPage() {
   const [selectedAttempt, setSelectedAttempt] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
 
-  useEffect(() => {
-    fetchData();
-  }, [id]);
-
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     setLoading(true);
     try {
       const [overRes, distRes, itemRes, attRes, liveRes] = await Promise.all([
@@ -78,12 +72,19 @@ export default function ExamReportPage() {
       setItemAnalysis(itemRes.data);
       setAttempts(attRes.data.data || []);
       setLiveMonitor(liveRes.data);
-    } catch (err) {
+    } catch {
       message.error('Không thể tải dữ liệu thống kê kỳ thi.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
+
+  useEffect(() => {
+    const load = setTimeout(() => {
+      fetchData();
+    }, 0);
+    return () => clearTimeout(load);
+  }, [fetchData]);
 
   const handleExportExcel = async () => {
     try {
@@ -102,7 +103,7 @@ export default function ExamReportPage() {
       link.remove();
       window.URL.revokeObjectURL(url);
       message.success('Đã xuất bảng điểm Excel thành công!');
-    } catch (err) {
+    } catch {
       message.error('Không thể xuất file Excel.');
     }
   };
@@ -167,7 +168,7 @@ export default function ExamReportPage() {
     try {
       const res = await api.get(`/teacher/exams/${id}/attempts/${attemptId}`);
       setSelectedAttempt(res.data);
-    } catch (err) {
+    } catch {
       message.error('Không thể tải chi tiết bài làm.');
     } finally {
       setDetailLoading(false);
@@ -312,7 +313,7 @@ export default function ExamReportPage() {
       ),
     },
     {
-      title: 'Khuyến nghị sư phạm & Điều chỉnh (Moodle)',
+      title: 'Khuyến nghị sư phạm & Điều chỉnh',
       key: 'recs',
       width: '28%',
       render: (_, r) => (
@@ -367,7 +368,7 @@ export default function ExamReportPage() {
         items={[
           {
             key: '1',
-            label: 'Tổng quan & Phổ điểm (Moodle)',
+            label: 'Tổng quan & Phổ điểm',
             children: (
               <div>
                 <Row gutter={[16, 16]}>
@@ -427,7 +428,7 @@ export default function ExamReportPage() {
                 <Alert
                   type="info"
                   showIcon
-                  message="Phương pháp phân tích độ khó (p) và độ phân biệt (D) chuẩn Moodle"
+                  message="Phương pháp phân tích độ khó (p) và độ phân biệt (D)"
                   description="p: Tỉ lệ học sinh làm đúng (0.0 - 1.0). D: Chênh lệch tỉ lệ đúng giữa top 27% điểm cao và 27% điểm thấp. Các phương án nhiễu có dưới 5% lượt chọn cần được xem xét lại."
                   style={{ marginBottom: 16 }}
                 />
@@ -560,6 +561,7 @@ export default function ExamReportPage() {
         onCancel={() => setSelectedAttempt(null)}
         width={800}
         footer={null}
+        loading={detailLoading}
       >
         {selectedAttempt && (
           <div>
@@ -635,7 +637,7 @@ export default function ExamReportPage() {
                         }}
                       >
                         <Space>
-                          <span>{opt.display_label}. {opt.content}</span>
+                          <div>{opt.display_label}. <MathContent content={opt.content} /></div>
                           {isSelected && <Tag color="blue">Thí sinh chọn</Tag>}
                           {isAnswer && <Tag color="green">Đáp án đúng</Tag>}
                         </Space>
@@ -646,7 +648,7 @@ export default function ExamReportPage() {
 
                 {q.explanation && (
                   <div style={{ marginTop: 8, fontSize: 13, color: '#595959', fontStyle: 'italic' }}>
-                    <b>Lời giải: </b> {q.explanation}
+                    <b>Lời giải: </b> <MathContent content={q.explanation} />
                   </div>
                 )}
               </Card>

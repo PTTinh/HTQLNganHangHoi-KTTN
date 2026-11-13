@@ -1,0 +1,916 @@
+<mxfile host="Electron">
+  <diagram name="Page-1" id="x-ief50JTzyb2Gde7aPl">
+    <mxGraphModel dx="7187" dy="4167" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="3450" pageHeight="3600" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="s1_frame" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=350;height=30;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=none;strokeColor=#000000;" value="&lt;b&gt;sd&lt;/b&gt; 1. ImportQuestions(file: File, createExam: Boolean)" vertex="1">
+          <mxGeometry height="1120" width="1580" x="20" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="s1_gv_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;gv:Teacher&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="140" x="70" y="70" as="geometry" />
+        </mxCell>
+        <mxCell id="s1_gv_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="140" y="110" as="sourcePoint" />
+            <mxPoint x="140" y="1100" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s1_imp_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;imp:DocumentImport&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="170" x="380" y="130" as="geometry" />
+        </mxCell>
+        <mxCell id="s1_imp_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="465" y="170" as="sourcePoint" />
+            <mxPoint x="465" y="1100" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s1_q_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;q:Question&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="140" x="740" y="650" as="geometry" />
+        </mxCell>
+        <mxCell id="s1_q_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="810" y="690" as="sourcePoint" />
+            <mxPoint x="810" y="1100" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s1_opt_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;opt:QuestionOption&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="160" x="1040" y="720" as="geometry" />
+        </mxCell>
+        <mxCell id="s1_opt_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1120" y="760" as="sourcePoint" />
+            <mxPoint x="1120" y="1100" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s1_exam_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;exam:Exam&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="140" x="1350" y="920" as="geometry" />
+        </mxCell>
+        <mxCell id="s1_exam_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1420" y="960" as="sourcePoint" />
+            <mxPoint x="1420" y="1100" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s1_m1" edge="1" parent="1" style="endArrow=open;endFill=0;html=1;strokeColor=#000000;" value="1: new(file)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="140" y="150" as="sourcePoint" />
+            <mxPoint x="380" y="150" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s1_m2" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;" value="2: parseDocument()">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="140" y="210" as="sourcePoint" />
+            <mxPoint x="465" y="210" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s1_loop1" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=80;height=22;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=none;strokeColor=#000000;" value="&lt;b&gt;loop&lt;/b&gt; (1, *)" vertex="1">
+          <mxGeometry height="80" width="330" x="390" y="235" as="geometry" />
+        </mxCell>
+        <mxCell id="s1_loop1_g" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontStyle=1;" value="[Mỗi khối câu hỏi &amp; công thức m:oMath]" vertex="1">
+          <mxGeometry height="20" width="240" x="475" y="237" as="geometry" />
+        </mxCell>
+        <mxCell id="s1_m3" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;" value="3: extractXmlAndOmmlToLatex()">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="530" y="265" />
+              <mxPoint x="530" y="295" />
+            </Array>
+            <mxPoint x="465" y="265" as="sourcePoint" />
+            <mxPoint x="465" y="295" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s1_m4" edge="1" parent="1" style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#000000;" value="4: parsedList = parseDocument(): Question[*]">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="465" y="345" as="sourcePoint" />
+            <mxPoint x="140" y="345" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s1_inv1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=2;" value="{imp.status == &quot;draft&quot;}" vertex="1">
+          <mxGeometry height="30" width="170" x="380" y="370" as="geometry" />
+        </mxCell>
+        <mxCell id="s1_alt1" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=50;height=22;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=none;strokeColor=#000000;" value="&lt;b&gt;alt&lt;/b&gt;" vertex="1">
+          <mxGeometry height="650" width="1460" x="70" y="420" as="geometry" />
+        </mxCell>
+        <mxCell id="s1_alt1_g1" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontStyle=1;" value="[saveOnlyDraft == true (Giáo viên lưu nháp trên giao diện Split-Screen)]" vertex="1">
+          <mxGeometry height="20" width="440" x="135" y="422" as="geometry" />
+        </mxCell>
+        <mxCell id="s1_m5a" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;" value="5a: saveDraft(json)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="140" y="470" as="sourcePoint" />
+            <mxPoint x="465" y="470" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s1_m5b" edge="1" parent="1" style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#000000;" value="5b: isSaved = saveDraft(json): Boolean">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="465" y="510" as="sourcePoint" />
+            <mxPoint x="140" y="510" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s1_alt1_sep" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="70" y="545" as="sourcePoint" />
+            <mxPoint x="1530" y="545" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s1_alt1_g2" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontStyle=1;" value="[else (Giáo viên xác nhận lưu vào Ngân hàng câu hỏi)]" vertex="1">
+          <mxGeometry height="20" width="380" x="135" y="550" as="geometry" />
+        </mxCell>
+        <mxCell id="s1_m6" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;" value="6: confirmImport(createExam)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="140" y="595" as="sourcePoint" />
+            <mxPoint x="465" y="595" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s1_loop2" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=140;height=22;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=none;strokeColor=#000000;" value="&lt;b&gt;loop&lt;/b&gt; (1, parsedCount)" vertex="1">
+          <mxGeometry height="240" width="820" x="410" y="620" as="geometry" />
+        </mxCell>
+        <mxCell id="s1_loop2_g" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontStyle=1;" value="[Duyệt từng câu hỏi hợp lệ]" vertex="1">
+          <mxGeometry height="20" width="220" x="560" y="622" as="geometry" />
+        </mxCell>
+        <mxCell id="s1_m7" edge="1" parent="1" style="endArrow=open;endFill=0;html=1;strokeColor=#000000;" value="7: new(content, difficulty, explanation)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="465" y="670" as="sourcePoint" />
+            <mxPoint x="740" y="670" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s1_loop3" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=85;height=22;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=none;strokeColor=#000000;" value="&lt;b&gt;loop&lt;/b&gt; (2, 6)" vertex="1">
+          <mxGeometry height="135" width="450" x="760" y="705" as="geometry" />
+        </mxCell>
+        <mxCell id="s1_loop3_g" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontStyle=1;" value="[Mỗi phương án trả lời A..D]" vertex="1">
+          <mxGeometry height="20" width="200" x="855" y="707" as="geometry" />
+        </mxCell>
+        <mxCell id="s1_m8" edge="1" parent="1" style="endArrow=open;endFill=0;html=1;strokeColor=#000000;" value="8: new(label, content, isCorrect)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="810" y="740" as="sourcePoint" />
+            <mxPoint x="1040" y="740" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s1_m8_ret" edge="1" parent="1" style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#000000;" value="9: opt = new(): QuestionOption">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1120" y="810" as="sourcePoint" />
+            <mxPoint x="810" y="810" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s1_opt_azota" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=50;height=22;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=none;strokeColor=#000000;" value="&lt;b&gt;opt&lt;/b&gt;" vertex="1">
+          <mxGeometry height="125" width="1100" x="410" y="880" as="geometry" />
+        </mxCell>
+        <mxCell id="s1_opt_azota_g" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontStyle=1;" value="[createExam == true (Tạo nhanh đề cố định kiểu Azota)]" vertex="1">
+          <mxGeometry height="20" width="380" x="470" y="882" as="geometry" />
+        </mxCell>
+        <mxCell id="s1_m10" edge="1" parent="1" style="endArrow=open;endFill=0;html=1;strokeColor=#000000;" value="10: new(title, examType=&quot;fixed&quot;, qList)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="465" y="940" as="sourcePoint" />
+            <mxPoint x="1350" y="940" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s1_m10_ret" edge="1" parent="1" style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#000000;" value="11: exam = new(): Exam">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1420" y="985" as="sourcePoint" />
+            <mxPoint x="465" y="985" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s1_m12" edge="1" parent="1" style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#000000;" value="12: savedCount = confirmImport(createExam): int">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="465" y="1040" as="sourcePoint" />
+            <mxPoint x="140" y="1040" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s2_frame" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=400;height=30;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=none;strokeColor=#000000;" value="&lt;b&gt;sd&lt;/b&gt; 2. CreateMatrixExam(title: String, matrixConfigs: Map[1..*])" vertex="1">
+          <mxGeometry height="940" width="1440" x="1720" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="s2_gv_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;gv:Teacher&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="140" x="1770" y="70" as="geometry" />
+        </mxCell>
+        <mxCell id="s2_gv_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1840" y="110" as="sourcePoint" />
+            <mxPoint x="1840" y="920" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s2_exam_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;exam:Exam&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="150" x="2110" y="130" as="geometry" />
+        </mxCell>
+        <mxCell id="s2_exam_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2185" y="170" as="sourcePoint" />
+            <mxPoint x="2185" y="920" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s2_cat_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;cat:QuestionCategory&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="180" x="2460" y="70" as="geometry" />
+        </mxCell>
+        <mxCell id="s2_cat_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2550" y="110" as="sourcePoint" />
+            <mxPoint x="2550" y="920" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s2_em_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;em:ExamMatrix&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="160" x="2850" y="340" as="geometry" />
+        </mxCell>
+        <mxCell id="s2_em_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2930" y="380" as="sourcePoint" />
+            <mxPoint x="2930" y="920" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s2_m1" edge="1" parent="1" style="endArrow=open;endFill=0;html=1;strokeColor=#000000;" value="1: new(title, examType=&quot;matrix&quot;, durationMinutes)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1840" y="150" as="sourcePoint" />
+            <mxPoint x="2110" y="150" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s2_loop1" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=85;height=22;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=none;strokeColor=#000000;" value="&lt;b&gt;loop&lt;/b&gt; (1, *)" vertex="1">
+          <mxGeometry height="450" width="1310" x="1780" y="210" as="geometry" />
+        </mxCell>
+        <mxCell id="s2_loop1_g" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontStyle=1;" value="[Duyệt từng dòng đặc tả ma trận (ưu tiên chuyên đề con hẹp trước)]" vertex="1">
+          <mxGeometry height="20" width="430" x="1875" y="212" as="geometry" />
+        </mxCell>
+        <mxCell id="s2_m2" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;" value="2: getAllDescendantIds()">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2185" y="260" as="sourcePoint" />
+            <mxPoint x="2550" y="260" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s2_m3" edge="1" parent="1" style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#000000;" value="3: catIds = getAllDescendantIds(): int[*]">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2550" y="300" as="sourcePoint" />
+            <mxPoint x="2185" y="300" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s2_m4" edge="1" parent="1" style="endArrow=open;endFill=0;html=1;strokeColor=#000000;" value="4: new(catIds, difficulty, questionCount, scorePerQuestion)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2185" y="360" as="sourcePoint" />
+            <mxPoint x="2850" y="360" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s2_m5" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;" value="5: drawRandomQuestions(exIds)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2185" y="420" as="sourcePoint" />
+            <mxPoint x="2930" y="420" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s2_m6" edge="1" parent="1" style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#000000;" value="6: samplePool = drawRandomQuestions(exIds): Question[*]">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2930" y="460" as="sourcePoint" />
+            <mxPoint x="2185" y="460" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s2_break1" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=60;height=22;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=none;strokeColor=#000000;" value="&lt;b&gt;break&lt;/b&gt;" vertex="1">
+          <mxGeometry height="135" width="1250" x="1805" y="500" as="geometry" />
+        </mxCell>
+        <mxCell id="s2_break1_g" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontStyle=1;" value="[samplePool.size &lt; questionCount (Ngân hàng thiếu câu hỏi khả dụng)]" vertex="1">
+          <mxGeometry height="20" width="440" x="1875" y="502" as="geometry" />
+        </mxCell>
+        <mxCell id="s2_m7" edge="1" parent="1" style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#000000;" value="7: destroy()">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2185" y="555" as="sourcePoint" />
+            <mxPoint x="2930" y="555" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s2_m8" edge="1" parent="1" style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#000000;" value="8: isPublished = publishExam(examId): false {insufficientQuestions}">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2185" y="605" as="sourcePoint" />
+            <mxPoint x="1840" y="605" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s2_m9" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;" value="9: publishExam(examId)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1840" y="710" as="sourcePoint" />
+            <mxPoint x="2185" y="710" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s2_inv1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=2;" value="{exam.status == &quot;published&quot;}" vertex="1">
+          <mxGeometry height="30" width="190" x="2090" y="750" as="geometry" />
+        </mxCell>
+        <mxCell id="s2_m10" edge="1" parent="1" style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#000000;" value="10: isPublished = publishExam(examId): true">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2185" y="820" as="sourcePoint" />
+            <mxPoint x="1840" y="820" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s3_frame" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=340;height=30;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=none;strokeColor=#000000;" value="&lt;b&gt;sd&lt;/b&gt; 3. StartExamAttempt(examId: int, pass: String)" vertex="1">
+          <mxGeometry height="1120" width="1690" x="20" y="1220" as="geometry" />
+        </mxCell>
+        <mxCell id="s3_sv_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;sv:Student&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="130" x="60" y="1270" as="geometry" />
+        </mxCell>
+        <mxCell id="s3_sv_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="125" y="1310" as="sourcePoint" />
+            <mxPoint x="125" y="2300" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s3_exam_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;exam:Exam&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="140" x="340" y="1270" as="geometry" />
+        </mxCell>
+        <mxCell id="s3_exam_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="410" y="1310" as="sourcePoint" />
+            <mxPoint x="410" y="2300" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s3_cm_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;cm:ClassroomMember&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="170" x="610" y="1270" as="geometry" />
+        </mxCell>
+        <mxCell id="s3_cm_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="695" y="1310" as="sourcePoint" />
+            <mxPoint x="695" y="2300" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s3_em_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;em:ExamMatrix&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="150" x="910" y="1270" as="geometry" />
+        </mxCell>
+        <mxCell id="s3_em_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="985" y="1310" as="sourcePoint" />
+            <mxPoint x="985" y="2300" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s3_att_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;attempt:ExamAttempt&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="170" x="1190" y="1270" as="geometry" />
+        </mxCell>
+        <mxCell id="s3_att_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1275" y="1310" as="sourcePoint" />
+            <mxPoint x="1275" y="2300" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s3_ans_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;ans:AttemptAnswer&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="160" x="1480" y="2060" as="geometry" />
+        </mxCell>
+        <mxCell id="s3_ans_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1560" y="2100" as="sourcePoint" />
+            <mxPoint x="1560" y="2300" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s3_m1" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;" value="1: startAttempt(examId, pass)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="125" y="1350" as="sourcePoint" />
+            <mxPoint x="410" y="1350" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s3_m2" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;" value="2: open = isOpen(): Boolean">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="470" y="1380" />
+              <mxPoint x="470" y="1410" />
+            </Array>
+            <mxPoint x="410" y="1380" as="sourcePoint" />
+            <mxPoint x="410" y="1410" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s3_m3" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;" value="3: memberStatus = checkStatus(sv): String">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="410" y="1445" as="sourcePoint" />
+            <mxPoint x="695" y="1445" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s3_break1" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=60;height=22;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=none;strokeColor=#000000;" value="&lt;b&gt;break&lt;/b&gt;" vertex="1">
+          <mxGeometry height="90" width="680" x="60" y="1480" as="geometry" />
+        </mxCell>
+        <mxCell id="s3_break1_g" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontStyle=1;" value="[!open || memberStatus != &quot;approved&quot; || pass != accessPassword]" vertex="1">
+          <mxGeometry height="20" width="440" x="130" y="1482" as="geometry" />
+        </mxCell>
+        <mxCell id="s3_m4" edge="1" parent="1" style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#000000;" value="4: attempt = startAttempt(examId, pass): null {accessDenied}">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="410" y="1540" as="sourcePoint" />
+            <mxPoint x="125" y="1540" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s3_alt_resume" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=50;height=22;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=none;strokeColor=#000000;" value="&lt;b&gt;alt&lt;/b&gt;" vertex="1">
+          <mxGeometry height="630" width="1610" x="60" y="1595" as="geometry" />
+        </mxCell>
+        <mxCell id="s3_alt_g1" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontStyle=1;" value="[attempt.status == &quot;in_progress&quot; (Tải lại trang F5 / Vào lại sau rớt mạng)]" vertex="1">
+          <mxGeometry height="20" width="470" x="125" y="1597" as="geometry" />
+        </mxCell>
+        <mxCell id="s3_m5a" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;" value="5a: loadSavedPaper()">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="410" y="1645" as="sourcePoint" />
+            <mxPoint x="1275" y="1645" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s3_m5b" edge="1" parent="1" style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#000000;" value="5b: attempt = loadSavedPaper(): ExamAttempt {preserve questionOrder, optionsOrder}">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1275" y="1685" as="sourcePoint" />
+            <mxPoint x="410" y="1685" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s3_alt_sep" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="60" y="1720" as="sourcePoint" />
+            <mxPoint x="1670" y="1720" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s3_alt_g2" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontStyle=1;" value="[else (Khởi tạo lượt thi mới: attemptCount &lt; maxAttempts)]" vertex="1">
+          <mxGeometry height="20" width="410" x="125" y="1725" as="geometry" />
+        </mxCell>
+        <mxCell id="s3_m6" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;" value="6: generateQuestionsForAttempt()">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="470" y="1760" />
+              <mxPoint x="470" y="1790" />
+            </Array>
+            <mxPoint x="410" y="1760" as="sourcePoint" />
+            <mxPoint x="410" y="1790" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s3_opt_matrix" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=50;height=22;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=none;strokeColor=#000000;" value="&lt;b&gt;opt&lt;/b&gt;" vertex="1">
+          <mxGeometry height="125" width="710" x="350" y="1815" as="geometry" />
+        </mxCell>
+        <mxCell id="s3_opt_matrix_g" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontStyle=1;" value="[examType == &quot;matrix&quot;]" vertex="1">
+          <mxGeometry height="20" width="180" x="410" y="1817" as="geometry" />
+        </mxCell>
+        <mxCell id="s3_m7a" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;" value="7a: drawRandomQuestions(exIds)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="410" y="1865" as="sourcePoint" />
+            <mxPoint x="985" y="1865" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s3_m7b" edge="1" parent="1" style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#000000;" value="7b: qList = drawRandomQuestions(exIds): Question[1..*]">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="985" y="1910" as="sourcePoint" />
+            <mxPoint x="410" y="1910" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s3_m8" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;" value="8: attempt = createAttempt(sv, durationMinutes): ExamAttempt">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="410" y="1975" as="sourcePoint" />
+            <mxPoint x="1275" y="1975" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s3_loop_ans" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=150;height=22;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=none;strokeColor=#000000;" value="&lt;b&gt;loop&lt;/b&gt; (1, totalQuestions)" vertex="1">
+          <mxGeometry height="190" width="445" x="1210" y="2010" as="geometry" />
+        </mxCell>
+        <mxCell id="s3_loop_ans_g" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontStyle=1;" value="[Lưu cứng thứ tự câu và phương án]" vertex="1">
+          <mxGeometry height="20" width="240" x="1370" y="2012" as="geometry" />
+        </mxCell>
+        <mxCell id="s3_m9" edge="1" parent="1" style="endArrow=open;endFill=0;html=1;strokeColor=#000000;" value="9: new(questionOrder, optionsOrder)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1275" y="2080" as="sourcePoint" />
+            <mxPoint x="1480" y="2080" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s3_m9_ret" edge="1" parent="1" style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#000000;" value="10: ans = new(): AttemptAnswer">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1560" y="2160" as="sourcePoint" />
+            <mxPoint x="1275" y="2160" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s3_m11" edge="1" parent="1" style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#000000;" value="11: attempt = startAttempt(examId, pass): ExamAttempt {hide isCorrect}">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="410" y="2265" as="sourcePoint" />
+            <mxPoint x="125" y="2265" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s4_frame" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=300;height=30;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=none;strokeColor=#000000;" value="&lt;b&gt;sd&lt;/b&gt; 4. DoExamAndAntiCheat(attemptId: int)" vertex="1">
+          <mxGeometry height="1140" width="1580" x="1770" y="1220" as="geometry" />
+        </mxCell>
+        <mxCell id="s4_sv_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;sv:Student&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="130" x="1820" y="1270" as="geometry" />
+        </mxCell>
+        <mxCell id="s4_sv_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1885" y="1310" as="sourcePoint" />
+            <mxPoint x="1885" y="2320" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s4_att_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;attempt:ExamAttempt&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="170" x="2160" y="1270" as="geometry" />
+        </mxCell>
+        <mxCell id="s4_att_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2245" y="1310" as="sourcePoint" />
+            <mxPoint x="2245" y="2320" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s4_ans_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;ans:AttemptAnswer&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="160" x="2510" y="1270" as="geometry" />
+        </mxCell>
+        <mxCell id="s4_ans_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2590" y="1310" as="sourcePoint" />
+            <mxPoint x="2590" y="2320" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s4_log_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;log:CheatLog&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="140" x="2830" y="1770" as="geometry" />
+        </mxCell>
+        <mxCell id="s4_log_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2900" y="1810" as="sourcePoint" />
+            <mxPoint x="2900" y="2320" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s4_fb_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;fb:QuestionFeedback&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="170" x="3100" y="2080" as="geometry" />
+        </mxCell>
+        <mxCell id="s4_fb_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="3185" y="2120" as="sourcePoint" />
+            <mxPoint x="3185" y="2320" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s4_ref1" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=50;height=22;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=#ffffff;strokeColor=#000000;" value="&lt;b&gt;ref&lt;/b&gt;" vertex="1">
+          <mxGeometry height="55" width="810" x="1830" y="1335" as="geometry" />
+        </mxCell>
+        <mxCell id="s4_ref1_t" parent="1" style="text;html=1;align=center;verticalAlign=middle;fontStyle=1;" value="sdStartExamAttempt(examId, pass)" vertex="1">
+          <mxGeometry height="25" width="360" x="2050" y="1350" as="geometry" />
+        </mxCell>
+        <mxCell id="s4_inv1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=2;" value="{attempt.status == &quot;in_progress&quot;}" vertex="1">
+          <mxGeometry height="30" width="210" x="2140" y="1410" as="geometry" />
+        </mxCell>
+        <mxCell id="s4_loop" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=85;height=22;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=none;strokeColor=#000000;" value="&lt;b&gt;loop&lt;/b&gt; (1, *)" vertex="1">
+          <mxGeometry height="750" width="1490" x="1810" y="1460" as="geometry" />
+        </mxCell>
+        <mxCell id="s4_loop_g" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontStyle=1;" value="[/remainingSeconds &gt; 0 &amp;&amp; {startedAt .. expiresAt}]" vertex="1">
+          <mxGeometry height="20" width="340" x="1905" y="1462" as="geometry" />
+        </mxCell>
+        <mxCell id="s4_opt1" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=50;height=22;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=none;strokeColor=#000000;" value="&lt;b&gt;opt&lt;/b&gt;" vertex="1">
+          <mxGeometry height="175" width="830" x="1835" y="1500" as="geometry" />
+        </mxCell>
+        <mxCell id="s4_opt1_g" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontStyle=1;" value="[Thí sinh chọn đáp án hoặc gắn cờ phân vân isFlagged]" vertex="1">
+          <mxGeometry height="20" width="350" x="1895" y="1502" as="geometry" />
+        </mxCell>
+        <mxCell id="s4_m1" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;" value="1: syncAnswers(answers)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1885" y="1550" as="sourcePoint" />
+            <mxPoint x="2245" y="1550" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s4_m2" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;" value="2: updateOptionAndFlag(selectedOptionId, isFlagged)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2245" y="1595" as="sourcePoint" />
+            <mxPoint x="2590" y="1595" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s4_m3" edge="1" parent="1" style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#000000;" value="3: syncAnswers(answers): void">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2245" y="1640" as="sourcePoint" />
+            <mxPoint x="1885" y="1640" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s4_opt2" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=50;height=22;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=none;strokeColor=#000000;" value="&lt;b&gt;opt&lt;/b&gt;" vertex="1">
+          <mxGeometry height="315" width="1180" x="1835" y="1695" as="geometry" />
+        </mxCell>
+        <mxCell id="s4_opt2_g" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontStyle=1;" value="[Phát hiện sự kiện chuyển tab / thoát Fullscreen / Copy-Paste]" vertex="1">
+          <mxGeometry height="20" width="400" x="1895" y="1697" as="geometry" />
+        </mxCell>
+        <mxCell id="s4_m4" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;" value="4: logViolation(type, dt)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1885" y="1745" as="sourcePoint" />
+            <mxPoint x="2245" y="1745" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s4_m5" edge="1" parent="1" style="endArrow=open;endFill=0;html=1;strokeColor=#000000;" value="5: new(type, dt, detectedAt=now)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2245" y="1790" as="sourcePoint" />
+            <mxPoint x="2830" y="1790" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s4_m6" edge="1" parent="1" style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#000000;" value="6: isExceeded = logViolation(type, dt): Boolean">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2245" y="1840" as="sourcePoint" />
+            <mxPoint x="1885" y="1840" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s4_break" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=60;height=22;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=none;strokeColor=#000000;" value="&lt;b&gt;break&lt;/b&gt;" vertex="1">
+          <mxGeometry height="120" width="1130" x="1855" y="1870" as="geometry" />
+        </mxCell>
+        <mxCell id="s4_break_g" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontStyle=1;" value="[violationCount &gt;= maxCheatWarnings (Vượt ngưỡng -&gt; Cưỡng chế thu bài)]" vertex="1">
+          <mxGeometry height="20" width="480" x="1925" y="1872" as="geometry" />
+        </mxCell>
+        <mxCell id="s4_m7" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;" value="7: totalScore = gradeAndSubmit(status=&quot;violated&quot;): float">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="2310" y="1905" />
+              <mxPoint x="2310" y="1935" />
+            </Array>
+            <mxPoint x="2245" y="1905" as="sourcePoint" />
+            <mxPoint x="2245" y="1935" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s4_m8" edge="1" parent="1" style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#000000;" value="8: forceExitFullscreen(totalScore, &quot;violated&quot;)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2245" y="1965" as="sourcePoint" />
+            <mxPoint x="1885" y="1965" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s4_opt3" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=50;height=22;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=none;strokeColor=#000000;" value="&lt;b&gt;opt&lt;/b&gt;" vertex="1">
+          <mxGeometry height="160" width="1445" x="1835" y="2030" as="geometry" />
+        </mxCell>
+        <mxCell id="s4_opt3_g" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontStyle=1;" value="[Thí sinh phát hiện lỗi câu hỏi và gửi phản hồi]" vertex="1">
+          <mxGeometry height="20" width="320" x="1895" y="2032" as="geometry" />
+        </mxCell>
+        <mxCell id="s4_m9" edge="1" parent="1" style="endArrow=open;endFill=0;html=1;strokeColor=#000000;" value="9: new(qId, text, status=&quot;pending&quot;)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1885" y="2100" as="sourcePoint" />
+            <mxPoint x="3100" y="2100" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s4_m10" edge="1" parent="1" style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#000000;" value="10: fb = reportQuestion(qId, text): QuestionFeedback">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="3185" y="2160" as="sourcePoint" />
+            <mxPoint x="1885" y="2160" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s4_ref2" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=50;height=22;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=#ffffff;strokeColor=#000000;" value="&lt;b&gt;ref&lt;/b&gt;" vertex="1">
+          <mxGeometry height="55" width="810" x="1830" y="2235" as="geometry" />
+        </mxCell>
+        <mxCell id="s4_ref2_t" parent="1" style="text;html=1;align=center;verticalAlign=middle;fontStyle=1;" value="sdGradeAndAutoSubmit(attemptId)" vertex="1">
+          <mxGeometry height="25" width="360" x="2050" y="2250" as="geometry" />
+        </mxCell>
+        <mxCell id="s5_frame" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=310;height=30;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=none;strokeColor=#000000;" value="&lt;b&gt;sd&lt;/b&gt; 5. GradeAndAutoSubmit(attemptId: int)" vertex="1">
+          <mxGeometry height="1090" width="1660" x="20" y="2440" as="geometry" />
+        </mxCell>
+        <mxCell id="s5_sv_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;sv:Student&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="130" x="60" y="2490" as="geometry" />
+        </mxCell>
+        <mxCell id="s5_sv_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="125" y="2530" as="sourcePoint" />
+            <mxPoint x="125" y="3480" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s5_cron_h" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;cron:AutoSubmitWorker&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="190" x="290" y="2490" as="geometry" />
+        </mxCell>
+        <mxCell id="s5_cron_bar" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" value="" vertex="1">
+          <mxGeometry height="950" width="10" x="380" y="2530" as="geometry" />
+        </mxCell>
+        <mxCell id="s5_set_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;setting:SystemSetting&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="170" x="580" y="2490" as="geometry" />
+        </mxCell>
+        <mxCell id="s5_set_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="665" y="2530" as="sourcePoint" />
+            <mxPoint x="665" y="3480" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s5_att_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;attempt:ExamAttempt&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="170" x="860" y="2490" as="geometry" />
+        </mxCell>
+        <mxCell id="s5_att_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="945" y="2530" as="sourcePoint" />
+            <mxPoint x="945" y="3450" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s5_ans_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;ans:AttemptAnswer&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="160" x="1160" y="2490" as="geometry" />
+        </mxCell>
+        <mxCell id="s5_ans_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1240" y="2530" as="sourcePoint" />
+            <mxPoint x="1240" y="3480" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s5_opt_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;opt:QuestionOption&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="160" x="1440" y="2490" as="geometry" />
+        </mxCell>
+        <mxCell id="s5_opt_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1520" y="2530" as="sourcePoint" />
+            <mxPoint x="1520" y="3480" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s5_alt" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=50;height=22;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=none;strokeColor=#000000;" value="&lt;b&gt;alt&lt;/b&gt;" vertex="1">
+          <mxGeometry height="270" width="950" x="60" y="2560" as="geometry" />
+        </mxCell>
+        <mxCell id="s5_alt_g1" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontStyle=1;" value="[Thí sinh chủ động nhấn Nộp bài trước khi hết giờ]" vertex="1">
+          <mxGeometry height="20" width="350" x="125" y="2562" as="geometry" />
+        </mxCell>
+        <mxCell id="s5_m1a" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;" value="1a: gradeAndSubmit(status=&quot;submitted&quot;)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="125" y="2615" as="sourcePoint" />
+            <mxPoint x="945" y="2615" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s5_alt_sep" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="60" y="2655" as="sourcePoint" />
+            <mxPoint x="1010" y="2655" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s5_alt_g2" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontStyle=1;" value="[else (Tiến trình nền Active Object quét mỗi phút: now &gt; expiresAt + grace)]" vertex="1">
+          <mxGeometry height="20" width="490" x="125" y="2660" as="geometry" />
+        </mxCell>
+        <mxCell id="s5_m1b" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;" value="1b: getValue(&quot;grace_period_seconds&quot;, &quot;30&quot;)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="390" y="2710" as="sourcePoint" />
+            <mxPoint x="665" y="2710" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s5_m1c" edge="1" parent="1" style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#000000;" value="1c: grace = getValue(&quot;grace_period_seconds&quot;, &quot;30&quot;): String">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="665" y="2755" as="sourcePoint" />
+            <mxPoint x="390" y="2755" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s5_m1d" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;" value="1d: gradeAndSubmit(status=&quot;auto_submitted&quot;)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="390" y="2805" as="sourcePoint" />
+            <mxPoint x="945" y="2805" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s5_crit" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=65;height=22;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=none;strokeColor=#000000;" value="&lt;b&gt;critical&lt;/b&gt;" vertex="1">
+          <mxGeometry height="340" width="760" x="860" y="2865" as="geometry" />
+        </mxCell>
+        <mxCell id="s5_crit_g" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontStyle=1;" value="[DB Transaction &amp; Pessimistic Lock (Chống Race Condition khi chấm điểm)]" vertex="1">
+          <mxGeometry height="20" width="490" x="935" y="2867" as="geometry" />
+        </mxCell>
+        <mxCell id="s5_m2" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;" value="2: lockForUpdate()">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1010" y="2910" />
+              <mxPoint x="1010" y="2940" />
+            </Array>
+            <mxPoint x="945" y="2910" as="sourcePoint" />
+            <mxPoint x="945" y="2940" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s5_m3" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;" value="3: checkSelectedOption()">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="945" y="2985" as="sourcePoint" />
+            <mxPoint x="1240" y="2985" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s5_m4" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;" value="4: verifyCorrectness(selectedOptionId)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1240" y="3030" as="sourcePoint" />
+            <mxPoint x="1520" y="3030" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s5_m5" edge="1" parent="1" style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#000000;" value="5: isCorrect = verifyCorrectness(selectedOptionId): Boolean">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1520" y="3075" as="sourcePoint" />
+            <mxPoint x="1240" y="3075" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s5_m6" edge="1" parent="1" style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#000000;" value="6: scoreEarned = computeScore(isCorrect, maxScore): float">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1240" y="3125" as="sourcePoint" />
+            <mxPoint x="945" y="3125" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s5_m7" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;" value="7: scaleTotalScore(totalScoreScale, submittedAt=now)">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1010" y="3155" />
+              <mxPoint x="1010" y="3185" />
+            </Array>
+            <mxPoint x="945" y="3155" as="sourcePoint" />
+            <mxPoint x="945" y="3185" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s5_m8" edge="1" parent="1" style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#000000;" value="8: totalScore = gradeAndSubmit(status): float">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="945" y="3250" as="sourcePoint" />
+            <mxPoint x="125" y="3250" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s5_opt_reset" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=50;height=22;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=none;strokeColor=#000000;" value="&lt;b&gt;opt&lt;/b&gt;" vertex="1">
+          <mxGeometry height="175" width="520" x="820" y="3295" as="geometry" />
+        </mxCell>
+        <mxCell id="s5_opt_reset_g" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontStyle=1;" value="[Giáo viên hủy lượt thi lỗi (resetAttempt) -&gt; Object Destruction]" vertex="1">
+          <mxGeometry height="20" width="430" x="880" y="3297" as="geometry" />
+        </mxCell>
+        <mxCell id="s5_m9" edge="1" parent="1" style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#000000;" value="9: destroyCascade()">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="945" y="3365" as="sourcePoint" />
+            <mxPoint x="1240" y="3365" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s5_destroy_x" parent="1" style="shape=umlDestroy;whiteSpace=wrap;html=1;strokeWidth=2;fillColor=#000000;strokeColor=#000000;" value="" vertex="1">
+          <mxGeometry height="30" width="30" x="930" y="3435" as="geometry" />
+        </mxCell>
+        <mxCell id="s6_frame" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=330;height=30;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=none;strokeColor=#000000;" value="&lt;b&gt;sd&lt;/b&gt; 6. AnalyzeAndSyncDifficulty(examId: int)" vertex="1">
+          <mxGeometry height="920" width="1490" x="1770" y="2440" as="geometry" />
+        </mxCell>
+        <mxCell id="s6_gv_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;gv:Teacher&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="140" x="1820" y="2490" as="geometry" />
+        </mxCell>
+        <mxCell id="s6_gv_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1890" y="2530" as="sourcePoint" />
+            <mxPoint x="1890" y="3320" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s6_exam_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;exam:Exam&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="150" x="2160" y="2490" as="geometry" />
+        </mxCell>
+        <mxCell id="s6_exam_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2235" y="2530" as="sourcePoint" />
+            <mxPoint x="2235" y="3320" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s6_att_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;attempt:ExamAttempt&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="170" x="2510" y="2490" as="geometry" />
+        </mxCell>
+        <mxCell id="s6_att_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2595" y="2530" as="sourcePoint" />
+            <mxPoint x="2595" y="3320" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s6_ans_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;ans:AttemptAnswer&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="160" x="2790" y="2490" as="geometry" />
+        </mxCell>
+        <mxCell id="s6_ans_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2870" y="2530" as="sourcePoint" />
+            <mxPoint x="2870" y="3320" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s6_q_h" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=1;" value="&lt;u&gt;q:Question&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="140" x="3060" y="2490" as="geometry" />
+        </mxCell>
+        <mxCell id="s6_q_l" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="3130" y="2530" as="sourcePoint" />
+            <mxPoint x="3130" y="3320" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s6_inv" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontStyle=2;" value="{exam.status == &quot;closed&quot; || attemptsCount &gt;= 10}" vertex="1">
+          <mxGeometry height="30" width="290" x="2090" y="2555" as="geometry" />
+        </mxCell>
+        <mxCell id="s6_m1" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;" value="1: calculateItemAnalysis()">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1890" y="2615" as="sourcePoint" />
+            <mxPoint x="2235" y="2615" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s6_m2" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;" value="2: getTop27AndBottom27Groups()">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2235" y="2660" as="sourcePoint" />
+            <mxPoint x="2595" y="2660" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s6_m3" edge="1" parent="1" style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#000000;" value="3: groups = getTop27AndBottom27Groups(): ExamAttempt[*]">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2595" y="2705" as="sourcePoint" />
+            <mxPoint x="2235" y="2705" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s6_loop" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=85;height=22;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=none;strokeColor=#000000;" value="&lt;b&gt;loop&lt;/b&gt; (1, *)" vertex="1">
+          <mxGeometry height="190" width="1020" x="2170" y="2740" as="geometry" />
+        </mxCell>
+        <mxCell id="s6_loop_g" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontStyle=1;" value="[Duyệt từng câu hỏi trong đề thi để tính chỉ số p và D]" vertex="1">
+          <mxGeometry height="20" width="350" x="2265" y="2742" as="geometry" />
+        </mxCell>
+        <mxCell id="s6_m4" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;" value="4: countCorrectByGroup(qId, groups)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2235" y="2790" as="sourcePoint" />
+            <mxPoint x="2870" y="2790" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s6_m5" edge="1" parent="1" style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#000000;" value="5: stats = countCorrectByGroup(qId, groups): Map">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2870" y="2835" as="sourcePoint" />
+            <mxPoint x="2235" y="2835" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s6_m6" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;" value="6: computeDerivedMetrics(/empiricalIndexP, /discriminationIndexD)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2235" y="2885" as="sourcePoint" />
+            <mxPoint x="3130" y="2885" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s6_m7" edge="1" parent="1" style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#000000;" value="7: analysisReport = calculateItemAnalysis(): Map">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2235" y="2970" as="sourcePoint" />
+            <mxPoint x="1890" y="2970" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s6_opt" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=50;height=22;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=none;strokeColor=#000000;" value="&lt;b&gt;opt&lt;/b&gt;" vertex="1">
+          <mxGeometry height="250" width="1360" x="1830" y="3020" as="geometry" />
+        </mxCell>
+        <mxCell id="s6_opt_g" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontStyle=1;" value="[Giáo viên xác nhận đồng bộ độ khó thực tế về lại Ngân hàng câu hỏi]" vertex="1">
+          <mxGeometry height="20" width="450" x="1890" y="3022" as="geometry" />
+        </mxCell>
+        <mxCell id="s6_m8" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;" value="8: syncEmpiricalDifficulty(examId)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1890" y="3080" as="sourcePoint" />
+            <mxPoint x="2235" y="3080" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s6_m9" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;" value="9: updateBloomDifficulty(/empiricalIndexP)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2235" y="3140" as="sourcePoint" />
+            <mxPoint x="3130" y="3140" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="s6_m10" edge="1" parent="1" style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#000000;" value="10: updatedCount = syncEmpiricalDifficulty(examId): int">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2235" y="3215" as="sourcePoint" />
+            <mxPoint x="1890" y="3215" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

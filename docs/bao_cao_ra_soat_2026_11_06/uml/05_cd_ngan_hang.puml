@@ -1,0 +1,81 @@
+@startuml
+!pragma layout smetana
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam classAttributeIconSize 0
+skinparam wrapWidth 220
+mainframe cd 05_cd_ngan_hang
+
+class User
+hide User members
+class Subject
+hide Subject members
+class QuestionCategory {
+  -id: Integer
+  -name: String
+  +getAllDescendantIds(): Array
+}
+class DocumentImport {
+  -id: Integer
+  -file_type: String
+  -status: String
+  -draft_data: Array [0..1]
+}
+class Question {
+  -id: Integer
+  -content: String
+  -difficulty: Difficulty
+  -visibility: String
+  -is_active: Boolean
+  +scopeUsableBy(query: Builder, userId: Integer): Builder
+}
+class QuestionOption {
+  -id: Integer
+  -label: String
+  -content: String
+  -is_correct: Boolean
+}
+class QuestionFeedback {
+  -id: Integer
+  -content: String
+  -teacher_reply: String [0..1]
+  -status: String
+}
+class StudentPracticeDeck {
+  -id: Integer
+  -title: String
+  -questions_json: Array
+  -best_score: Real [0..1]
+}
+enum Difficulty {
+  remember
+  understand
+  apply
+  high_apply
+}
+Subject "1" -- "0..*" QuestionCategory
+QuestionCategory "0..1" -- "0..*" QuestionCategory : parent / children
+User "1" -- "0..*" QuestionCategory : created_by
+QuestionCategory "1" -- "0..*" Question
+User "1" -- "0..*" Question : created_by
+User "1" -- "0..*" DocumentImport : uploaded_by
+DocumentImport "0..1" -- "0..*" Question : nguồn nhập
+Question "1" *-- "0..*" QuestionOption : phương án
+Question "1" -- "0..*" QuestionFeedback
+User "1" -- "0..*" QuestionFeedback : student
+User "0..1" -- "0..*" QuestionFeedback : replied_by
+User "1" -- "0..*" StudentPracticeDeck
+Question ..> Difficulty
+note bottom of QuestionOption
+  DB cho phép 0..* phương án.
+  CRUD thủ công yêu cầu 2..6, đúng 1 đáp án đúng.
+  Import và bộ tự luyện bắt buộc đúng 1 đáp án đúng.
+end note
+note bottom of StudentPracticeDeck
+  Câu tự luyện nằm trong LONGTEXT dạng JSON;
+  không có FK đến Question.
+end note
+
+@enduml

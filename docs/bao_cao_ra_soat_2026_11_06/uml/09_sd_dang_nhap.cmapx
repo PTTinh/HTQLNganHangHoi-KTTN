@@ -1,0 +1,5 @@
+<map id="09_sd_dang_nhap_map" name="09_sd_dang_nhap_map">
+<area shape="rect" id="id1" href="user.status" title="user.status" alt="" coords="149,304,205,320"/>
+<area shape="rect" id="id2" href="thông" title="thông" alt="" coords="149,352,212,368"/>
+<area shape="rect" id="id3" href="không" title="không" alt="" coords="220,256,395,272"/>
+</map>

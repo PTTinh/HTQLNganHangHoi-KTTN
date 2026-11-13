@@ -2,15 +2,7 @@ import React from 'react';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import AppLayout from './layouts/AppLayout';
 import RoleGuard from './components/RoleGuard';
-import { useAuthStore } from './stores/authStore';
-
-function HomeRedirect() {
-  const { user, token } = useAuthStore();
-  if (!token || !user) return <Navigate to="/login" replace />;
-  if (user.role === 'admin') return <Navigate to="/admin/dashboard" replace />;
-  if (user.role === 'teacher') return <Navigate to="/teacher/dashboard" replace />;
-  return <Navigate to="/student/dashboard" replace />;
-}
+import HomeRedirect from './components/HomeRedirect';
 
 // Auth
 import LoginPage from './pages/auth/LoginPage';

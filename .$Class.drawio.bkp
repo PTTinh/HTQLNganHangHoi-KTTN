@@ -1,0 +1,427 @@
+<mxfile host="Electron">
+  <diagram name="Page-1" id="_8ldZw59cawWUK50Ckxw">
+    <mxGraphModel dx="1414" dy="841" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2350" pageHeight="1620" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="frame_cd" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=380;height=30;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=5;fillColor=none;strokeColor=#000000;" value="&lt;b&gt;cd&lt;/b&gt; Hệ thống Ngân hàng Câu hỏi và Thi Trắc nghiệm Trực tuyến" vertex="1">
+          <mxGeometry height="1570" width="2280" x="20" y="15" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_user" parent="1" style="verticalAlign=top;align=left;overflow=fill;fontSize=12;fontFamily=Helvetica;html=1;fillColor=#ffffff;strokeColor=#000000;spacingLeft=6;spacingRight=6;" value="«persistent»&lt;br&gt;{abstract}&lt;br&gt;&lt;b&gt;&lt;i&gt;User&lt;/i&gt;&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;- id: int {key}&lt;br&gt;+ fullName: String&lt;br&gt;+ email: String {unique}&lt;br&gt;- password: String&lt;br&gt;+ avatarUrl: String [0..1]&lt;br&gt;+ status: String = &quot;active&quot;&lt;hr size=&quot;1&quot;/&gt;+ login(in email: String, in pass: String): String&lt;br&gt;+ logout(): void&lt;br&gt;+ updateProfile(in name: String, in avatar: String): Boolean" vertex="1">
+          <mxGeometry height="180" width="320" x="480" y="65" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_student" parent="1" style="verticalAlign=top;align=left;overflow=fill;fontSize=12;fontFamily=Helvetica;html=1;fillColor=#ffffff;strokeColor=#000000;spacingLeft=6;" value="«persistent»&lt;br&gt;&lt;b&gt;Student&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;+ studentCode: String {unique, readOnly}&lt;hr size=&quot;1&quot;/&gt;+ joinClassroom(in classCode: String): ClassroomMember&lt;br&gt;+ startAttempt(in examId: int, in pass: String): ExamAttempt&lt;br&gt;+ reportQuestion(in qId: int, in text: String): QuestionFeedback&lt;br&gt;+ getMistakeNotebook(): Question[*]" vertex="1">
+          <mxGeometry height="145" width="330" x="80" y="310" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_admin" parent="1" style="verticalAlign=top;align=left;overflow=fill;fontSize=12;fontFamily=Helvetica;html=1;fillColor=#ffffff;strokeColor=#000000;spacingLeft=6;" value="«persistent»&lt;br&gt;&lt;b&gt;Admin&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;hr size=&quot;1&quot;/&gt;+ manageUsers(in ids: int[1..*], in status: String): int&lt;br&gt;+ approvePublicQuestion(in questionId: int): Boolean&lt;br&gt;+ emergencyCloseExam(in examId: int): int&lt;br&gt;+ updateSetting(in key: String, in val: String): void" vertex="1">
+          <mxGeometry height="130" width="300" x="490" y="310" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_teacher" parent="1" style="verticalAlign=top;align=left;overflow=fill;fontSize=12;fontFamily=Helvetica;html=1;fillColor=#ffffff;strokeColor=#000000;spacingLeft=6;" value="«persistent»&lt;br&gt;&lt;b&gt;Teacher&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;hr size=&quot;1&quot;/&gt;+ createClassroom(in name: String, in subjectId: int): Classroom&lt;br&gt;+ importQuestions(in file: File): DocumentImport&lt;br&gt;+ publishExam(in examId: int): Boolean&lt;br&gt;+ syncEmpiricalDifficulty(in examId: int): int" vertex="1">
+          <mxGeometry height="145" width="330" x="860" y="310" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_practice_deck" parent="1" style="verticalAlign=top;align=left;overflow=fill;fontSize=12;fontFamily=Helvetica;html=1;fillColor=#ffffff;strokeColor=#000000;spacingLeft=6;" value="«persistent»&lt;br&gt;&lt;b&gt;StudentPracticeDeck&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;- id: int {key}&lt;br&gt;+ title: String&lt;br&gt;+ originalFilename: String&lt;br&gt;- questionsJson: String&lt;br&gt;+ questionCount: int&lt;br&gt;+ attemptsCount: int = 0&lt;br&gt;+ bestScore: float = 0.0&lt;br&gt;+ lastScore: float = 0.0&lt;hr size=&quot;1&quot;/&gt;+ startPracticeSession(in shuffle: Boolean): Map" vertex="1">
+          <mxGeometry height="195" width="280" x="60" y="560" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_sys_setting" parent="1" style="verticalAlign=top;align=left;overflow=fill;fontSize=12;fontFamily=Helvetica;html=1;fillColor=#ffffff;strokeColor=#000000;spacingLeft=6;" value="«persistent»&lt;br&gt;&lt;b&gt;SystemSetting&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;+ key: String {key}&lt;br&gt;+ value: String&lt;hr size=&quot;1&quot;/&gt;&lt;u&gt;+ getValue(in key: String, in def: String): String&lt;/u&gt;" vertex="1">
+          <mxGeometry height="110" width="280" x="60" y="820" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_class_member" parent="1" style="verticalAlign=top;align=left;overflow=fill;fontSize=12;fontFamily=Helvetica;html=1;fillColor=#ffffff;strokeColor=#000000;spacingLeft=6;" value="«persistent»&lt;br&gt;&lt;b&gt;ClassroomMember&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;+ status: String = &quot;pending&quot;&lt;br&gt;+ joinedAt: DateTime&lt;hr size=&quot;1&quot;/&gt;+ approve(): void&lt;br&gt;+ block(): void" vertex="1">
+          <mxGeometry height="115" width="200" x="430" y="460" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_classroom" parent="1" style="verticalAlign=top;align=left;overflow=fill;fontSize=12;fontFamily=Helvetica;html=1;fillColor=#ffffff;strokeColor=#000000;spacingLeft=6;" value="«persistent»&lt;br&gt;&lt;b&gt;Classroom&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;- id: int {key}&lt;br&gt;+ name: String&lt;br&gt;+ classCode: String {unique, readOnly}&lt;br&gt;+ academicYear: String&lt;br&gt;+ isActive: Boolean = true&lt;br&gt;+ requireApproval: Boolean = false&lt;hr size=&quot;1&quot;/&gt;+ generateClassCode(): String&lt;br&gt;+ getGradebookMatrix(): Map&lt;br&gt;+ exportGradebookExcel(): File" vertex="1">
+          <mxGeometry height="195" width="270" x="520" y="600" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_subject" parent="1" style="verticalAlign=top;align=left;overflow=fill;fontSize=12;fontFamily=Helvetica;html=1;fillColor=#ffffff;strokeColor=#000000;spacingLeft=6;" value="«persistent»&lt;br&gt;&lt;b&gt;Subject&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;- id: int {key}&lt;br&gt;+ code: String {unique}&lt;br&gt;+ name: String&lt;br&gt;+ description: String [0..1]&lt;hr size=&quot;1&quot;/&gt;" vertex="1">
+          <mxGeometry height="125" width="220" x="880" y="655" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_doc_import" parent="1" style="verticalAlign=top;align=left;overflow=fill;fontSize=12;fontFamily=Helvetica;html=1;fillColor=#ffffff;strokeColor=#000000;spacingLeft=6;" value="«persistent»&lt;br&gt;&lt;b&gt;DocumentImport&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;- id: int {key}&lt;br&gt;+ originalFilename: String&lt;br&gt;+ filePath: String&lt;br&gt;+ fileType: String&lt;br&gt;+ parsedCount: int = 0&lt;br&gt;+ status: String = &quot;draft&quot;&lt;br&gt;- draftData: String [0..1]&lt;hr size=&quot;1&quot;/&gt;+ parseDocument(): Question[*]&lt;br&gt;+ saveDraft(in json: String): Boolean&lt;br&gt;+ confirmImport(in createExam: Boolean): int" vertex="1">
+          <mxGeometry height="210" width="280" x="1300" y="290" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_q_category" parent="1" style="verticalAlign=top;align=left;overflow=fill;fontSize=12;fontFamily=Helvetica;html=1;fillColor=#ffffff;strokeColor=#000000;spacingLeft=6;" value="«persistent»&lt;br&gt;&lt;b&gt;QuestionCategory&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;- id: int {key}&lt;br&gt;+ name: String&lt;hr size=&quot;1&quot;/&gt;+ getAllDescendantIds(): int[*]" vertex="1">
+          <mxGeometry height="115" width="240" x="1200" y="660" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_q_feedback" parent="1" style="verticalAlign=top;align=left;overflow=fill;fontSize=12;fontFamily=Helvetica;html=1;fillColor=#ffffff;strokeColor=#000000;spacingLeft=6;" value="«persistent»&lt;br&gt;&lt;b&gt;QuestionFeedback&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;- id: int {key}&lt;br&gt;+ content: String&lt;br&gt;+ teacherReply: String [0..1]&lt;br&gt;+ status: String = &quot;pending&quot;&lt;hr size=&quot;1&quot;/&gt;+ reply(in text: String, in t: Teacher): void" vertex="1">
+          <mxGeometry height="145" width="260" x="1635" y="120" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_question" parent="1" style="verticalAlign=top;align=left;overflow=fill;fontSize=12;fontFamily=Helvetica;html=1;fillColor=#ffffff;strokeColor=#000000;spacingLeft=6;" value="«persistent»&lt;br&gt;&lt;b&gt;Question&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;- id: int {key}&lt;br&gt;+ content: String&lt;br&gt;+ difficulty: DifficultyLevel = remember&lt;br&gt;+ explanation: String [0..1]&lt;br&gt;+ isActive: Boolean = true&lt;br&gt;+ visibility: VisibilityStatus = private&lt;br&gt;+ tags: String[*] {unique}&lt;br&gt;- /empiricalIndexP: float [0..1]&lt;br&gt;- /discriminationIndexD: float [0..1]&lt;hr size=&quot;1&quot;/&gt;+ requestPublic(): void&lt;br&gt;+ duplicate(): Question&lt;br&gt;+ softDeactivate(): void" vertex="1">
+          <mxGeometry height="245" width="290" x="1620" y="560" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_q_option" parent="1" style="verticalAlign=top;align=left;overflow=fill;fontSize=12;fontFamily=Helvetica;html=1;fillColor=#ffffff;strokeColor=#000000;spacingLeft=6;" value="«persistent»&lt;br&gt;&lt;b&gt;QuestionOption&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;- id: int {key}&lt;br&gt;+ label: String&lt;br&gt;+ content: String&lt;br&gt;- isCorrect: Boolean = false&lt;br&gt;+ sortOrder: int&lt;hr size=&quot;1&quot;/&gt;" vertex="1">
+          <mxGeometry height="145" width="220" x="2020" y="610" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_exam" parent="1" style="verticalAlign=top;align=left;overflow=fill;fontSize=12;fontFamily=Helvetica;html=1;fillColor=#ffffff;strokeColor=#000000;spacingLeft=6;" value="«persistent»&lt;br&gt;&lt;b&gt;Exam&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;- id: int {key}&lt;br&gt;+ title: String&lt;br&gt;+ examCode: String {unique, readOnly}&lt;br&gt;+ examType: ExamType = fixed&lt;br&gt;+ durationMinutes: int = 45&lt;br&gt;+ startTime: DateTime&lt;br&gt;+ endTime: DateTime&lt;br&gt;+ maxAttempts: int = 1&lt;br&gt;+ gradingMethod: GradingMethod = highest&lt;br&gt;+ totalScoreScale: float = 10.0&lt;br&gt;+ shuffleQuestions: Boolean = true&lt;br&gt;+ shuffleOptions: Boolean = true&lt;br&gt;+ reviewMode: ReviewMode = full_review&lt;br&gt;+ maxCheatWarnings: int = 3&lt;br&gt;- accessPassword: String [0..1]&lt;br&gt;+ status: String = &quot;draft&quot;&lt;hr size=&quot;1&quot;/&gt;+ isOpen(): Boolean&lt;br&gt;+ generateQuestionsForAttempt(): Question[1..*]&lt;br&gt;+ calculateItemAnalysis(): Map" vertex="1">
+          <mxGeometry height="340" width="310" x="500" y="880" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_exam_matrix" parent="1" style="verticalAlign=top;align=left;overflow=fill;fontSize=12;fontFamily=Helvetica;html=1;fillColor=#ffffff;strokeColor=#000000;spacingLeft=6;" value="«persistent»&lt;br&gt;&lt;b&gt;ExamMatrix&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;- id: int {key}&lt;br&gt;+ difficulty: DifficultyLevel&lt;br&gt;+ questionCount: int&lt;br&gt;+ scorePerQuestion: float&lt;hr size=&quot;1&quot;/&gt;+ drawRandomQuestions(in exIds: int[*]): Question[*]" vertex="1">
+          <mxGeometry height="130" width="300" x="1170" y="830" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_exam_question" parent="1" style="verticalAlign=top;align=left;overflow=fill;fontSize=12;fontFamily=Helvetica;html=1;fillColor=#ffffff;strokeColor=#000000;spacingLeft=6;" value="«persistent»&lt;br&gt;&lt;b&gt;ExamQuestion&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;+ score: float = 1.0&lt;br&gt;+ orderIndex: int&lt;hr size=&quot;1&quot;/&gt;" vertex="1">
+          <mxGeometry height="90" width="190" x="1390" y="1045" as="geometry" />
+        </mxCell>
+        <mxCell id="note_xor_exam" parent="1" style="shape=note;whiteSpace=wrap;html=1;size=10;verticalAlign=middle;align=center;fontSize=12;fontStyle=1;fillColor=#ffffff;strokeColor=#000000;" value="{xor}" vertex="1">
+          <mxGeometry height="35" width="70" x="1260" y="1065" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_exam_attempt" parent="1" style="verticalAlign=top;align=left;overflow=fill;fontSize=12;fontFamily=Helvetica;html=1;fillColor=#ffffff;strokeColor=#000000;spacingLeft=6;" value="«persistent»&lt;br&gt;&lt;b&gt;ExamAttempt&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;- id: int {key}&lt;br&gt;+ attemptNumber: int = 1&lt;br&gt;+ startedAt: DateTime&lt;br&gt;+ expiresAt: DateTime&lt;br&gt;+ submittedAt: DateTime [0..1]&lt;br&gt;+ totalQuestions: int&lt;br&gt;+ correctCount: int = 0&lt;br&gt;+ totalScore: float [0..1]&lt;br&gt;+ violationCount: int = 0&lt;br&gt;+ ipAddress: String&lt;br&gt;+ status: AttemptStatus = in_progress&lt;br&gt;+ /remainingSeconds: int {readOnly}&lt;hr size=&quot;1&quot;/&gt;+ syncAnswers(in answers: Map): void&lt;br&gt;+ logViolation(in type: ViolationType, in dt: String): Boolean&lt;br&gt;+ gradeAndSubmit(in status: AttemptStatus): float&lt;br&gt;+ addExtraTime(in minutes: int): void" vertex="1">
+          <mxGeometry height="300" width="350" x="960" y="1180" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_attempt_answer" parent="1" style="verticalAlign=top;align=left;overflow=fill;fontSize=12;fontFamily=Helvetica;html=1;fillColor=#ffffff;strokeColor=#000000;spacingLeft=6;" value="«persistent»&lt;br&gt;&lt;b&gt;AttemptAnswer&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;- id: int {key}&lt;br&gt;+ questionOrder: int&lt;br&gt;+ optionsOrder: int[2..6] {ordered, unique}&lt;br&gt;+ selectedOptionId: int [0..1]&lt;br&gt;+ isFlagged: Boolean = false&lt;br&gt;+ maxScore: float&lt;br&gt;- isCorrect: Boolean [0..1]&lt;br&gt;+ scoreEarned: float = 0.0&lt;hr size=&quot;1&quot;/&gt;" vertex="1">
+          <mxGeometry height="185" width="280" x="1620" y="1150" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_cheat_log" parent="1" style="verticalAlign=top;align=left;overflow=fill;fontSize=12;fontFamily=Helvetica;html=1;fillColor=#ffffff;strokeColor=#000000;spacingLeft=6;" value="«persistent»&lt;br&gt;&lt;b&gt;CheatLog&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;- id: int {key}&lt;br&gt;+ violationType: ViolationType&lt;br&gt;+ details: String [0..1]&lt;br&gt;+ detectedAt: DateTime&lt;hr size=&quot;1&quot;/&gt;" vertex="1">
+          <mxGeometry height="125" width="240" x="1620" y="1370" as="geometry" />
+        </mxCell>
+        <mxCell id="enum_difficulty" parent="1" style="verticalAlign=top;align=left;overflow=fill;fontSize=12;fontFamily=Helvetica;html=1;fillColor=#ffffff;strokeColor=#000000;spacingLeft=6;" value="«enumeration»&lt;br&gt;&lt;b&gt;DifficultyLevel&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;remember&lt;br&gt;understand&lt;br&gt;apply&lt;br&gt;high_apply" vertex="1">
+          <mxGeometry height="120" width="210" x="2020" y="820" as="geometry" />
+        </mxCell>
+        <mxCell id="enum_review" parent="1" style="verticalAlign=top;align=left;overflow=fill;fontSize=12;fontFamily=Helvetica;html=1;fillColor=#ffffff;strokeColor=#000000;spacingLeft=6;" value="«enumeration»&lt;br&gt;&lt;b&gt;ReviewMode&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;no_review&lt;br&gt;score_only&lt;br&gt;full_review&lt;br&gt;after_closed" vertex="1">
+          <mxGeometry height="120" width="210" x="2020" y="970" as="geometry" />
+        </mxCell>
+        <mxCell id="enum_attempt_status" parent="1" style="verticalAlign=top;align=left;overflow=fill;fontSize=12;fontFamily=Helvetica;html=1;fillColor=#ffffff;strokeColor=#000000;spacingLeft=6;" value="«enumeration»&lt;br&gt;&lt;b&gt;AttemptStatus&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;in_progress&lt;br&gt;submitted&lt;br&gt;auto_submitted&lt;br&gt;violated" vertex="1">
+          <mxGeometry height="120" width="210" x="2020" y="1120" as="geometry" />
+        </mxCell>
+        <mxCell id="enum_violation" parent="1" style="verticalAlign=top;align=left;overflow=fill;fontSize=12;fontFamily=Helvetica;html=1;fillColor=#ffffff;strokeColor=#000000;spacingLeft=6;" value="«enumeration»&lt;br&gt;&lt;b&gt;ViolationType&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;tab_switch&lt;br&gt;window_blur&lt;br&gt;exit_fullscreen&lt;br&gt;copy_paste" vertex="1">
+          <mxGeometry height="120" width="210" x="2020" y="1270" as="geometry" />
+        </mxCell>
+        <mxCell id="gen_student_user" edge="1" parent="1" source="cls_student" style="endArrow=block;endFill=0;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" target="cls_user" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="245" y="275" />
+              <mxPoint x="640" y="275" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="gen_admin_user" edge="1" parent="1" source="cls_admin" style="endArrow=block;endFill=0;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" target="cls_user" value="{complete, disjoint}">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="gen_teacher_user" edge="1" parent="1" source="cls_teacher" style="endArrow=block;endFill=0;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" target="cls_user" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1025" y="275" />
+              <mxPoint x="640" y="275" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_st_deck" edge="1" parent="1" source="cls_student" style="startArrow=diamondThin;startFill=1;endArrow=none;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;exitX=0.36;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="cls_practice_deck" value="owns">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_st_deck_s" connectable="0" parent="rel_st_deck" style="edgeLabel;html=1;align=left;verticalAlign=top;resizable=0;points=[];" value="1" vertex="1">
+          <mxGeometry relative="1" x="-0.7" as="geometry">
+            <mxPoint x="6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_st_deck_t" connectable="0" parent="rel_st_deck" style="edgeLabel;html=1;align=left;verticalAlign=bottom;resizable=0;points=[];" value="0..*" vertex="1">
+          <mxGeometry relative="1" x="0.7" as="geometry">
+            <mxPoint x="6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_class_student" edge="1" parent="1" source="cls_classroom" style="startArrow=diamondThin;startFill=0;endArrow=none;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;exitX=0;exitY=0.25;exitDx=0;exitDy=0;entryX=0.94;entryY=1;entryDx=0;entryDy=0;" target="cls_student" value="enrolls">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="390" y="649" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_class_student_s" connectable="0" parent="rel_class_student" style="edgeLabel;html=1;align=right;verticalAlign=bottom;resizable=0;points=[];" value="*" vertex="1">
+          <mxGeometry relative="1" x="-0.85" as="geometry">
+            <mxPoint x="-6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_class_student_t" connectable="0" parent="rel_class_student" style="edgeLabel;html=1;align=left;verticalAlign=top;resizable=0;points=[];" value="*" vertex="1">
+          <mxGeometry relative="1" x="0.85" as="geometry">
+            <mxPoint x="6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="link_assoc_member" edge="1" parent="1" source="cls_class_member" style="dashed=1;endArrow=none;html=1;strokeColor=#000000;exitX=0;exitY=0.5;exitDx=0;exitDy=0;" target="rel_class_student" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_tc_class" edge="1" parent="1" source="cls_teacher" style="endArrow=none;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;exitX=0.18;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0.15;entryDx=0;entryDy=0;" target="cls_classroom" value="manages">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="920" y="629" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_tc_class_s" connectable="0" parent="rel_tc_class" style="edgeLabel;html=1;align=left;verticalAlign=top;resizable=0;points=[];" value="1" vertex="1">
+          <mxGeometry relative="1" x="-0.85" as="geometry">
+            <mxPoint x="6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_tc_class_t" connectable="0" parent="rel_tc_class" style="edgeLabel;html=1;align=left;verticalAlign=bottom;resizable=0;points=[];" value="*" vertex="1">
+          <mxGeometry relative="1" x="0.85" as="geometry">
+            <mxPoint x="8" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_subj_class" edge="1" parent="1" source="cls_subject" style="endArrow=none;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.6;entryDx=0;entryDy=0;" target="cls_classroom" value="belongsTo">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_subj_class_s" connectable="0" parent="rel_subj_class" style="edgeLabel;html=1;align=right;verticalAlign=bottom;resizable=0;points=[];" value="1" vertex="1">
+          <mxGeometry relative="1" x="-0.75" as="geometry">
+            <mxPoint x="-5" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_subj_class_t" connectable="0" parent="rel_subj_class" style="edgeLabel;html=1;align=left;verticalAlign=bottom;resizable=0;points=[];" value="*" vertex="1">
+          <mxGeometry relative="1" x="0.75" as="geometry">
+            <mxPoint x="5" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_subj_qcat" edge="1" parent="1" source="cls_subject" style="startArrow=diamondThin;startFill=1;endArrow=none;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="cls_q_category" value="contains">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_subj_qcat_s" connectable="0" parent="rel_subj_qcat" style="edgeLabel;html=1;align=left;verticalAlign=bottom;resizable=0;points=[];" value="1" vertex="1">
+          <mxGeometry relative="1" x="-0.75" as="geometry">
+            <mxPoint x="5" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_subj_qcat_t" connectable="0" parent="rel_subj_qcat" style="edgeLabel;html=1;align=right;verticalAlign=bottom;resizable=0;points=[];" value="0..*" vertex="1">
+          <mxGeometry relative="1" x="0.75" as="geometry">
+            <mxPoint x="-5" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_qcat_self" edge="1" parent="1" source="cls_q_category" style="endArrow=none;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;exitX=0.25;exitY=0;exitDx=0;exitDy=0;entryX=0.75;entryY=0;entryDx=0;entryDy=0;" target="cls_q_category" value="subcategorizes">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1260" y="610" />
+              <mxPoint x="1380" y="610" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_qcat_self_s" connectable="0" parent="rel_qcat_self" style="edgeLabel;html=1;align=right;verticalAlign=bottom;resizable=0;points=[];" value="+parent 0..1" vertex="1">
+          <mxGeometry relative="1" x="-0.75" as="geometry">
+            <mxPoint x="-5" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_qcat_self_t" connectable="0" parent="rel_qcat_self" style="edgeLabel;html=1;align=left;verticalAlign=bottom;resizable=0;points=[];" value="+children *" vertex="1">
+          <mxGeometry relative="1" x="0.75" as="geometry">
+            <mxPoint x="5" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_tc_import" edge="1" parent="1" source="cls_teacher" style="endArrow=none;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.44;entryDx=0;entryDy=0;" target="cls_doc_import" value="uploads">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_tc_import_s" connectable="0" parent="rel_tc_import" style="edgeLabel;html=1;align=left;verticalAlign=bottom;resizable=0;points=[];" value="1" vertex="1">
+          <mxGeometry relative="1" x="-0.75" as="geometry">
+            <mxPoint x="5" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_tc_import_t" connectable="0" parent="rel_tc_import" style="edgeLabel;html=1;align=right;verticalAlign=bottom;resizable=0;points=[];" value="*" vertex="1">
+          <mxGeometry relative="1" x="0.75" as="geometry">
+            <mxPoint x="-5" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_import_q" edge="1" parent="1" source="cls_doc_import" style="endArrow=none;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.28;entryY=0;entryDx=0;entryDy=0;" target="cls_question" value="extracts">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1701" y="395" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_import_q_s" connectable="0" parent="rel_import_q" style="edgeLabel;html=1;align=left;verticalAlign=bottom;resizable=0;points=[];" value="0..1" vertex="1">
+          <mxGeometry relative="1" x="-0.85" as="geometry">
+            <mxPoint x="5" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_import_q_t" connectable="0" parent="rel_import_q" style="edgeLabel;html=1;align=left;verticalAlign=bottom;resizable=0;points=[];" value="*" vertex="1">
+          <mxGeometry relative="1" x="0.85" as="geometry">
+            <mxPoint x="6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_qcat_q" edge="1" parent="1" source="cls_q_category" style="endArrow=none;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.64;entryDx=0;entryDy=0;" target="cls_question" value="classifies">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_qcat_q_s" connectable="0" parent="rel_qcat_q" style="edgeLabel;html=1;align=left;verticalAlign=bottom;resizable=0;points=[];" value="1" vertex="1">
+          <mxGeometry relative="1" x="-0.8" as="geometry">
+            <mxPoint x="5" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_qcat_q_t" connectable="0" parent="rel_qcat_q" style="edgeLabel;html=1;align=right;verticalAlign=bottom;resizable=0;points=[];" value="*" vertex="1">
+          <mxGeometry relative="1" x="0.8" as="geometry">
+            <mxPoint x="-5" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_q_option" edge="1" parent="1" source="cls_question" style="startArrow=diamondThin;startFill=1;endArrow=none;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="cls_q_option" value="{ordered}">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_q_option_s" connectable="0" parent="rel_q_option" style="edgeLabel;html=1;align=left;verticalAlign=bottom;resizable=0;points=[];" value="1" vertex="1">
+          <mxGeometry relative="1" x="-0.75" as="geometry">
+            <mxPoint x="5" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_q_option_t" connectable="0" parent="rel_q_option" style="edgeLabel;html=1;align=right;verticalAlign=bottom;resizable=0;points=[];" value="2..6" vertex="1">
+          <mxGeometry relative="1" x="0.75" as="geometry">
+            <mxPoint x="-5" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_st_feedback" edge="1" parent="1" source="cls_student" style="endArrow=none;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;exitX=0.25;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="cls_q_feedback" value="submits">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="163" y="40" />
+              <mxPoint x="1765" y="40" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_st_feedback_s" connectable="0" parent="rel_st_feedback" style="edgeLabel;html=1;align=left;verticalAlign=bottom;resizable=0;points=[];" value="1" vertex="1">
+          <mxGeometry relative="1" x="-0.92" as="geometry">
+            <mxPoint x="6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_st_feedback_t" connectable="0" parent="rel_st_feedback" style="edgeLabel;html=1;align=left;verticalAlign=bottom;resizable=0;points=[];" value="*" vertex="1">
+          <mxGeometry relative="1" x="0.92" as="geometry">
+            <mxPoint x="6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_q_feedback" edge="1" parent="1" source="cls_question" style="endArrow=none;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;exitX=0.72;exitY=0;exitDx=0;exitDy=0;entryX=0.75;entryY=1;entryDx=0;entryDy=0;" target="cls_q_feedback" value="receives">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_q_feedback_s" connectable="0" parent="rel_q_feedback" style="edgeLabel;html=1;align=left;verticalAlign=bottom;resizable=0;points=[];" value="1" vertex="1">
+          <mxGeometry relative="1" x="-0.8" as="geometry">
+            <mxPoint x="6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_q_feedback_t" connectable="0" parent="rel_q_feedback" style="edgeLabel;html=1;align=left;verticalAlign=top;resizable=0;points=[];" value="*" vertex="1">
+          <mxGeometry relative="1" x="0.8" as="geometry">
+            <mxPoint x="6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_class_exam" edge="1" parent="1" source="cls_classroom" style="endArrow=none;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="cls_exam" value="assignedTo">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_class_exam_s" connectable="0" parent="rel_class_exam" style="edgeLabel;html=1;align=left;verticalAlign=top;resizable=0;points=[];" value="*" vertex="1">
+          <mxGeometry relative="1" x="-0.7" as="geometry">
+            <mxPoint x="6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_class_exam_t" connectable="0" parent="rel_class_exam" style="edgeLabel;html=1;align=left;verticalAlign=bottom;resizable=0;points=[];" value="*" vertex="1">
+          <mxGeometry relative="1" x="0.7" as="geometry">
+            <mxPoint x="6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_qcat_matrix" edge="1" parent="1" source="cls_q_category" style="endArrow=none;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="cls_exam_matrix" value="targets">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_qcat_matrix_s" connectable="0" parent="rel_qcat_matrix" style="edgeLabel;html=1;align=left;verticalAlign=top;resizable=0;points=[];" value="1" vertex="1">
+          <mxGeometry relative="1" x="-0.7" as="geometry">
+            <mxPoint x="6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_qcat_matrix_t" connectable="0" parent="rel_qcat_matrix" style="edgeLabel;html=1;align=left;verticalAlign=bottom;resizable=0;points=[];" value="*" vertex="1">
+          <mxGeometry relative="1" x="0.7" as="geometry">
+            <mxPoint x="6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_exam_matrix" edge="1" parent="1" source="cls_exam" style="startArrow=diamondThin;startFill=1;endArrow=none;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;exitX=1;exitY=0.1;exitDx=0;exitDy=0;entryX=0;entryY=0.65;entryDx=0;entryDy=0;" target="cls_exam_matrix" value="specifies">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_exam_matrix_s" connectable="0" parent="rel_exam_matrix" style="edgeLabel;html=1;align=left;verticalAlign=bottom;resizable=0;points=[];" value="1" vertex="1">
+          <mxGeometry relative="1" x="-0.85" as="geometry">
+            <mxPoint x="6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_exam_matrix_t" connectable="0" parent="rel_exam_matrix" style="edgeLabel;html=1;align=right;verticalAlign=bottom;resizable=0;points=[];" value="0..*" vertex="1">
+          <mxGeometry relative="1" x="0.85" as="geometry">
+            <mxPoint x="-6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_exam_q" edge="1" parent="1" source="cls_exam" style="startArrow=diamondThin;startFill=0;endArrow=none;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;exitX=1;exitY=0.41;exitDx=0;exitDy=0;entryX=0.24;entryY=1;entryDx=0;entryDy=0;" target="cls_question" value="includes {ordered}">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1690" y="1020" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_exam_q_s" connectable="0" parent="rel_exam_q" style="edgeLabel;html=1;align=left;verticalAlign=bottom;resizable=0;points=[];" value="*" vertex="1">
+          <mxGeometry relative="1" x="-0.9" as="geometry">
+            <mxPoint x="6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_exam_q_t" connectable="0" parent="rel_exam_q" style="edgeLabel;html=1;align=right;verticalAlign=top;resizable=0;points=[];" value="*" vertex="1">
+          <mxGeometry relative="1" x="0.9" as="geometry">
+            <mxPoint x="-6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="link_assoc_exam_q" edge="1" parent="1" source="cls_exam_question" style="dashed=1;endArrow=none;html=1;strokeColor=#000000;exitX=0.5;exitY=0;exitDx=0;exitDy=0;" target="rel_exam_q" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="xor_link_1" edge="1" parent="1" source="note_xor_exam" style="dashed=1;endArrow=none;html=1;strokeColor=#000000;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.42;entryY=1;entryDx=0;entryDy=0;" target="cls_exam_matrix" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="xor_link_2" edge="1" parent="1" source="note_xor_exam" style="dashed=1;endArrow=none;html=1;strokeColor=#000000;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="cls_exam_question" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_exam_attempt" edge="1" parent="1" source="cls_exam" style="endArrow=none;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;exitX=1;exitY=0.8;exitDx=0;exitDy=0;entryX=0;entryY=0.25;entryDx=0;entryDy=0;" target="cls_exam_attempt" value="records">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="890" y="1152" />
+              <mxPoint x="890" y="1255" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_exam_attempt_s" connectable="0" parent="rel_exam_attempt" style="edgeLabel;html=1;align=left;verticalAlign=bottom;resizable=0;points=[];" value="1" vertex="1">
+          <mxGeometry relative="1" x="-0.8" as="geometry">
+            <mxPoint x="6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_exam_attempt_t" connectable="0" parent="rel_exam_attempt" style="edgeLabel;html=1;align=right;verticalAlign=bottom;resizable=0;points=[];" value="*" vertex="1">
+          <mxGeometry relative="1" x="0.8" as="geometry">
+            <mxPoint x="-6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_st_attempt" edge="1" parent="1" source="cls_student" style="endArrow=none;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;exitX=0.86;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.7;entryDx=0;entryDy=0;" target="cls_exam_attempt" value="takes">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="364" y="1390" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_st_attempt_s" connectable="0" parent="rel_st_attempt" style="edgeLabel;html=1;align=right;verticalAlign=top;resizable=0;points=[];" value="1" vertex="1">
+          <mxGeometry relative="1" x="-0.92" as="geometry">
+            <mxPoint x="-6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_st_attempt_t" connectable="0" parent="rel_st_attempt" style="edgeLabel;html=1;align=right;verticalAlign=bottom;resizable=0;points=[];" value="*" vertex="1">
+          <mxGeometry relative="1" x="0.92" as="geometry">
+            <mxPoint x="-6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_attempt_answer" edge="1" parent="1" source="cls_exam_attempt" style="startArrow=diamondThin;startFill=1;endArrow=none;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;exitX=1;exitY=0.22;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="cls_attempt_answer" value="{ordered}">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_attempt_answer_s" connectable="0" parent="rel_attempt_answer" style="edgeLabel;html=1;align=left;verticalAlign=bottom;resizable=0;points=[];" value="1" vertex="1">
+          <mxGeometry relative="1" x="-0.8" as="geometry">
+            <mxPoint x="6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_attempt_answer_t" connectable="0" parent="rel_attempt_answer" style="edgeLabel;html=1;align=right;verticalAlign=bottom;resizable=0;points=[];" value="1..*" vertex="1">
+          <mxGeometry relative="1" x="0.8" as="geometry">
+            <mxPoint x="-6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_q_answer" edge="1" parent="1" source="cls_question" style="endArrow=none;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.52;entryY=0;entryDx=0;entryDy=0;" target="cls_attempt_answer" value="references">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_q_answer_s" connectable="0" parent="rel_q_answer" style="edgeLabel;html=1;align=left;verticalAlign=top;resizable=0;points=[];" value="1" vertex="1">
+          <mxGeometry relative="1" x="-0.85" as="geometry">
+            <mxPoint x="6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_q_answer_t" connectable="0" parent="rel_q_answer" style="edgeLabel;html=1;align=left;verticalAlign=bottom;resizable=0;points=[];" value="*" vertex="1">
+          <mxGeometry relative="1" x="0.85" as="geometry">
+            <mxPoint x="6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_attempt_cheat" edge="1" parent="1" source="cls_exam_attempt" style="startArrow=diamondThin;startFill=1;endArrow=none;html=1;strokeColor=#000000;edgeStyle=orthogonalEdgeStyle;exitX=1;exitY=0.84;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="cls_cheat_log" value="{ordered}">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_attempt_cheat_s" connectable="0" parent="rel_attempt_cheat" style="edgeLabel;html=1;align=left;verticalAlign=bottom;resizable=0;points=[];" value="1" vertex="1">
+          <mxGeometry relative="1" x="-0.8" as="geometry">
+            <mxPoint x="6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_attempt_cheat_t" connectable="0" parent="rel_attempt_cheat" style="edgeLabel;html=1;align=right;verticalAlign=bottom;resizable=0;points=[];" value="0..*" vertex="1">
+          <mxGeometry relative="1" x="0.8" as="geometry">
+            <mxPoint x="-6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

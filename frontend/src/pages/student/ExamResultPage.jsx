@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Card, Row, Col, Statistic, Tag, Button, Typography, Space, Spin, Alert, Divider } from 'antd';
 import {
@@ -13,7 +13,7 @@ import { Modal, Input, message } from 'antd';
 import api from '../../api/client';
 import MathContent from '../../components/MathContent';
 
-const { Title, Text, Paragraph } = Typography;
+const { Title, Text } = Typography;
 
 export default function ExamResultPage() {
   const { attemptId } = useParams();
@@ -24,11 +24,7 @@ export default function ExamResultPage() {
   const [feedbackModal, setFeedbackModal] = useState({ visible: false, question: null, content: '' });
   const [sendingFeedback, setSendingFeedback] = useState(false);
 
-  useEffect(() => {
-    fetchResult();
-  }, [attemptId]);
-
-  const fetchResult = async () => {
+  const fetchResult = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.get(`/student/attempts/${attemptId}/result`);
@@ -38,7 +34,14 @@ export default function ExamResultPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [attemptId]);
+
+  useEffect(() => {
+    const load = setTimeout(() => {
+      fetchResult();
+    }, 0);
+    return () => clearTimeout(load);
+  }, [fetchResult]);
 
   const handleSendFeedback = async () => {
     if (!feedbackModal.content.trim()) {

@@ -1,0 +1,45 @@
+@startuml
+!pragma layout smetana
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam classAttributeIconSize 0
+skinparam wrapWidth 220
+mainframe uc 01_uc_chung_quan_tri
+
+left to right direction
+actor "Người dùng\n{abstract}" as U
+actor "Quản trị viên" as A
+actor "Giáo viên" as T
+actor "Học sinh" as S
+U <|-- A
+U <|-- T
+U <|-- S
+rectangle "Hệ thống ngân hàng câu hỏi và thi trực tuyến" {
+  usecase "UC01 Xác thực tài khoản" as C1
+  usecase "UC02 Quản lý hồ sơ cá nhân" as C2
+  usecase "UC03 Theo dõi tổng quan" as C3
+  usecase "UC04 Quản lý người dùng" as C4
+  usecase "UC05 Quản lý môn học" as C5
+  usecase "UC06 Kiểm duyệt kho chung" as C6
+  usecase "UC07 Điều phối lớp và kỳ thi" as C7
+  usecase "UC08 Tra cứu nhật ký tổng hợp" as C8
+  usecase "UC09 Cấu hình hệ thống" as C9
+}
+U -- C1
+U -- C2
+U -- C3
+A -- C4
+A -- C5
+A -- C6
+A -- C7
+A -- C8
+A -- C9
+note bottom of C3
+  Nội dung tổng quan tùy vai trò.
+  Đăng nhập là tiền điều kiện của UC02–UC09,
+  không phải chuỗi include.
+end note
+
+@enduml

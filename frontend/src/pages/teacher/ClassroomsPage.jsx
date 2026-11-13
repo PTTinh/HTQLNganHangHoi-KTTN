@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Table,
   Button,
@@ -61,12 +61,7 @@ export default function ClassroomsPage() {
   const [studentInput, setStudentInput] = useState('');
   const [addingStudents, setAddingStudents] = useState(false);
 
-  useEffect(() => {
-    fetchClassrooms();
-    fetchSubjects();
-  }, []);
-
-  const fetchClassrooms = async () => {
+  const fetchClassrooms = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.get('/teacher/classrooms', { params: { all: true } });
@@ -76,16 +71,24 @@ export default function ClassroomsPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const fetchSubjects = async () => {
+  const fetchSubjects = useCallback(async () => {
     try {
       const res = await api.get('/subjects', { params: { all: true } });
       setSubjects(res.data);
     } catch (err) {
       console.error(err);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    const load = setTimeout(() => {
+      fetchClassrooms();
+      fetchSubjects();
+    }, 0);
+    return () => clearTimeout(load);
+  }, [fetchClassrooms, fetchSubjects]);
 
   const fetchGradebook = async (classroomId) => {
     setGradebookLoading(true);
@@ -500,7 +503,7 @@ export default function ClassroomsPage() {
           </Form.Item>
 
           <Paragraph type="secondary" style={{ fontSize: 13 }}>
-            * Hệ thống sẽ tự động cấp một <b>Mã lớp 6 ký tự</b> ngẫu nhiên (kiểu Azota) để học sinh tự tham gia vào lớp.
+            * Hệ thống sẽ tự động cấp một <b>Mã lớp 6 ký tự</b> ngẫu nhiên để học sinh tự tham gia vào lớp.
           </Paragraph>
 
           <div style={{ textAlign: 'right', marginTop: 16 }}>

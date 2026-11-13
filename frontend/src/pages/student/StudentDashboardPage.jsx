@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Row,
   Col,
@@ -43,11 +43,7 @@ export default function StudentDashboardPage() {
   const { user } = useAuthStore();
   const navigate = useNavigate();
 
-  useEffect(() => {
-    fetchDashboard();
-  }, []);
-
-  const fetchDashboard = async () => {
+  const fetchDashboard = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.get('/student/dashboard');
@@ -57,7 +53,14 @@ export default function StudentDashboardPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    const load = setTimeout(() => {
+      fetchDashboard();
+    }, 0);
+    return () => clearTimeout(load);
+  }, [fetchDashboard]);
 
   if (loading) {
     return (

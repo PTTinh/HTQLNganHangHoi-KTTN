@@ -118,7 +118,7 @@ export default function AppLayout() {
             <FormOutlined style={{ fontSize: 24, color: '#1677ff' }} />
             {!collapsed && (
               <span style={{ fontWeight: 'bold', fontSize: 16, color: '#1677ff', whiteSpace: 'nowrap' }}>
-                Azota-Moodle
+                Thi Trắc Nghiệm
               </span>
             )}
           </Space>
@@ -169,7 +169,7 @@ export default function AppLayout() {
         </Content>
 
         <Layout.Footer style={{ textAlign: 'center', color: '#8c8c8c' }}>
-          Hệ thống Quản lý Ngân hàng Câu hỏi & Tổ chức Thi Trắc nghiệm Trực tuyến ©2026 (Azota + Moodle Model)
+          Hệ thống Quản lý Ngân hàng Câu hỏi & Tổ chức Thi Trắc nghiệm Trực tuyến ©2026
         </Layout.Footer>
       </Layout>
     </Layout>

@@ -7,9 +7,6 @@ use App\Models\AttemptAnswer;
 use App\Models\ClassroomMember;
 use App\Models\Exam;
 use App\Models\ExamAttempt;
-use App\Models\Question;
-use App\Models\QuestionOption;
-use Illuminate\Support\Facades\DB;
 
 class StatisticsService
 {
@@ -27,7 +24,7 @@ class StatisticsService
 
         // 2. Attempts counts
         $attempts = ExamAttempt::where('exam_id', $exam->id)->get();
-        $totalAttempts = $attempts->count();
+        $attemptedStudentCount = $attempts->pluck('student_id')->unique()->count();
         $submittedAttempts = $attempts->filter(fn ($a) => in_array($a->status, [AttemptStatus::Submitted, AttemptStatus::AutoSubmitted, AttemptStatus::Violated]));
         $inProgressCount = $attempts->where('status', AttemptStatus::InProgress)->count();
 
@@ -63,8 +60,9 @@ class StatisticsService
         return [
             'total_assigned_students' => $totalAssigned,
             'completed_count' => $count,
+            'completed_students_count' => $submittedAttempts->pluck('student_id')->unique()->count(),
             'in_progress_count' => $inProgressCount,
-            'not_started_count' => max(0, $totalAssigned - $totalAttempts),
+            'not_started_count' => max(0, $totalAssigned - $attemptedStudentCount),
             'avg_score' => $avgScore,
             'max_score' => $maxScore,
             'min_score' => $minScore,
@@ -88,14 +86,14 @@ class StatisticsService
         $bins = [];
         $scale = (int) ceil($exam->total_score_scale);
         for ($i = 0; $i < $scale; $i++) {
-            $label = "{$i} - " . ($i + 1);
+            $label = "{$i} - ".($i + 1);
             $bins[$label] = 0;
         }
 
         foreach ($submittedAttempts as $att) {
             $score = (float) $att->total_score;
             $binIndex = min($scale - 1, (int) floor($score));
-            $label = "{$binIndex} - " . ($binIndex + 1);
+            $label = "{$binIndex} - ".($binIndex + 1);
             if (isset($bins[$label])) {
                 $bins[$label]++;
             }
@@ -144,7 +142,7 @@ class StatisticsService
 
         foreach ($questionGroups as $questionId => $qAnswers) {
             $question = $qAnswers->first()->question;
-            if (!$question) {
+            if (! $question) {
                 continue;
             }
 
@@ -168,11 +166,13 @@ class StatisticsService
             }
 
             // Discrimination index D = p(top) - p(bottom)
-            $topCorrect = $qAnswers->whereIn('attempt_id', $topAttemptIds)->where('is_correct', true)->count();
-            $pTop = (count($topAttemptIds) > 0) ? ($topCorrect / count($topAttemptIds)) : 0;
+            $topAnswers = $qAnswers->whereIn('attempt_id', $topAttemptIds);
+            $topCorrect = $topAnswers->where('is_correct', true)->count();
+            $pTop = $topAnswers->isNotEmpty() ? $topCorrect / $topAnswers->count() : 0;
 
-            $bottomCorrect = $qAnswers->whereIn('attempt_id', $bottomAttemptIds)->where('is_correct', true)->count();
-            $pBottom = (count($bottomAttemptIds) > 0) ? ($bottomCorrect / count($bottomAttemptIds)) : 0;
+            $bottomAnswers = $qAnswers->whereIn('attempt_id', $bottomAttemptIds);
+            $bottomCorrect = $bottomAnswers->where('is_correct', true)->count();
+            $pBottom = $bottomAnswers->isNotEmpty() ? $bottomCorrect / $bottomAnswers->count() : 0;
 
             $discriminationD = round($pTop - $pBottom, 2);
 
@@ -190,7 +190,7 @@ class StatisticsService
 
             // Check non-functioning distractors (< 5% selection on incorrect option)
             foreach ($optionCounts as $optData) {
-                if (!$optData['is_correct'] && $optData['percentage'] < 5.0 && $attemptCount >= 10) {
+                if (! $optData['is_correct'] && $optData['percentage'] < 5.0 && $attemptCount >= 10) {
                     $recommendations[] = "Phương án nhiễu [{$optData['label']}] chỉ có {$optData['percentage']}% thí sinh chọn (nhiễu kém hiệu quả).";
                 }
             }
@@ -244,4 +244,3 @@ class StatisticsService
         })->all();
     }
 }
-

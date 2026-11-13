@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Table,
   Button,
@@ -48,11 +48,7 @@ export default function UsersPage() {
 
   const [form] = Form.useForm();
 
-  useEffect(() => {
-    fetchUsers(pagination.current);
-  }, [search, roleFilter, statusFilter]);
-
-  const fetchUsers = async (page = 1) => {
+  const fetchUsers = useCallback(async (page = 1) => {
     setLoading(true);
     try {
       const res = await api.get('/admin/users', {
@@ -76,7 +72,14 @@ export default function UsersPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [pagination.pageSize, search, roleFilter, statusFilter]);
+
+  useEffect(() => {
+    const load = setTimeout(() => {
+      fetchUsers(1);
+    }, 0);
+    return () => clearTimeout(load);
+  }, [fetchUsers]);
 
   const handleDownloadTemplate = async () => {
     try {

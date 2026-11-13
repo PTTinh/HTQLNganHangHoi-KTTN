@@ -1,15 +1,15 @@
 # ĐỒ ÁN 2: XÂY DỰNG HỆ THỐNG QUẢN LÝ NGÂN HÀNG CÂU HỎI VÀ TỔ CHỨC THI TRẮC NGHIỆM TRỰC TUYẾN
 
 * **Công nghệ sử dụng:** ReactJS (Frontend), Laravel (Backend RESTful API), MySQL (Database).
-* **Mô hình tham khảo:** Kết hợp **Azota** (bóc tách nhanh đề thi từ Word/PDF, giao bài tinh gọn, giám sát chống gian lận) và **Moodle** (quản lý ngân hàng câu hỏi phân cấp chuẩn sư phạm, rút đề tự động theo ma trận nhận thức Bloom, phân tích chất lượng câu hỏi).
+* **Định hướng thiết kế:** Tích hợp bóc tách nhanh đề thi từ Word/PDF, giao bài tinh gọn, giám sát chống gian lận, quản lý ngân hàng câu hỏi phân cấp chuẩn sư phạm, rút đề tự động theo ma trận nhận thức Bloom và phân tích chất lượng câu hỏi.
 
 ---
 
 # PHẦN I: PHÂN TÍCH CHỨC NĂNG & LUỒNG HOẠT ĐỘNG HỆ THỐNG
 
-## 1.1. Ma trận kế thừa tính năng từ Azota và Moodle
+## 1.1. Bảng phân tích các nhóm tính năng cốt lõi
 
-| Phân hệ | Học hỏi từ **Azota** (Tính tiện lợi, tốc độ) | Học hỏi từ **Moodle** (Tính chặt chẽ, chuẩn sư phạm) |
+| Phân hệ | Nhóm tính năng tiện lợi, tốc độ | Nhóm tính năng chặt chẽ, chuẩn sư phạm |
 | :--- | :--- | :--- |
 | **Nhập liệu đề thi** | Bóc tách tự động file Word/PDF bằng nhận diện cấu trúc văn bản (Regex); giao diện chia đôi màn hình vừa xem file gốc vừa sửa lỗi trực tiếp. | Nhập câu hỏi thủ công với đầy đủ thuộc tính: Chủ đề, Mức độ nhận thức (Bloom), Giải thích đáp án. |
 | **Ngân hàng câu hỏi** | Lưu trữ nhanh các câu hỏi từ một đề thi đã tải lên vào kho cá nhân. | Tổ chức dạng cây thư mục (Môn học $\rightarrow$ Chương $\rightarrow$ Bài); gắn thẻ (Tags) và phân loại 4 mức độ (Nhận biết, Thông hiểu, Vận dụng, Vận dụng cao). |
@@ -40,12 +40,12 @@ Hệ thống sử dụng cơ chế phân quyền **RBAC (Role-Based Access Contr
 
 ## 1.3. Luồng hoạt động và Xử lý Kỹ thuật các Chức năng Cốt lõi
 
-### Phân hệ A: Trích xuất câu hỏi từ Word/PDF (Luồng Azota)
+### Phân hệ A: Trích xuất câu hỏi từ Word/PDF
 
 **1. Quy ước nhận diện văn bản (Syntax Rules):**
 * **Bắt đầu câu hỏi:** Nhận diện qua từ khóa đầu dòng `Câu 1:`, `Câu 1.`, `Question 1:`.
 * **Các phương án lựa chọn:** Nhận diện qua ký tự `A.`, `B.`, `C.`, `D.` có khoảng trắng theo sau.
-* **Nhận diện đáp án đúng (hỗ trợ 2 cách như Azota):**
+* **Nhận diện đáp án đúng (hỗ trợ 2 cách):**
   * *Cách 1 (Đánh dấu trực tiếp):* Ký tự đầu phương án có dấu sao `*A.` hoặc gạch chân/in đậm (đối với file `.docx` đọc qua XML) hoặc từ khóa `[Đáp án: A]` ngay dưới câu hỏi.
   * *Cách 2 (Bảng đáp án cuối bài):* Đặt từ khóa `---HẾT---` hoặc `BẢNG ĐÁP ÁN` ở cuối file theo định dạng `1A 2B 3C 4D` hoặc `1.A 2.B`.
 * **Lời giải chi tiết:** Nhận diện qua từ khóa `Lời giải:` hoặc `Giải thích:` nằm sau phương án `D.` hoặc dưới bảng đáp án.
@@ -65,13 +65,13 @@ Hệ thống sử dụng cơ chế phân quyền **RBAC (Role-Based Access Contr
 
 ---
 
-### Phân hệ B: Ngân hàng câu hỏi & Sinh đề theo Ma trận (Luồng Moodle)
+### Phân hệ B: Ngân hàng câu hỏi & Sinh đề theo Ma trận
 
 **1. Luồng hoạt động (Workflow):**
 1. Giáo viên tạo cấu trúc danh mục câu hỏi theo từng Môn học $\rightarrow$ Chương/Chủ đề.
 2. Khi tạo một kỳ thi mới, giáo viên có 2 lựa chọn nguồn câu hỏi:
-   * **Đề cố định (Giống Azota):** Chọn một đề vừa trích xuất từ file Word/PDF, toàn bộ học sinh làm chung bộ câu hỏi đó (có thể đảo thứ tự câu và thứ tự đáp án A, B, C, D).
-   * **Đề sinh từ Ma trận (Giống Moodle):** Giáo viên thiết lập cấu hình ma trận, ví dụ: *Chương 1 lấy 5 câu Nhận biết + 3 câu Thông hiểu; Chương 2 lấy 4 câu Vận dụng + 2 câu Vận dụng cao*.
+   * **Đề cố định:** Chọn một đề vừa trích xuất từ file Word/PDF, toàn bộ học sinh làm chung bộ câu hỏi đó (có thể đảo thứ tự câu và thứ tự đáp án A, B, C, D).
+   * **Đề sinh từ Ma trận:** Giáo viên thiết lập cấu hình ma trận, ví dụ: *Chương 1 lấy 5 câu Nhận biết + 3 câu Thông hiểu; Chương 2 lấy 4 câu Vận dụng + 2 câu Vận dụng cao*.
 3. Hệ thống kiểm tra số lượng câu hỏi khả dụng trong ngân hàng. Nếu kho câu hỏi đủ đáp ứng ma trận, hệ thống cho phép lưu cấu hình đề thi.
 
 **2. Xử lý kỹ thuật:**
@@ -82,7 +82,7 @@ Hệ thống sử dụng cơ chế phân quyền **RBAC (Role-Based Access Contr
 
 ---
 
-### Phân hệ C: Tổ chức thi, Làm bài & Giám sát chống gian lận (Kết hợp Azota & Moodle)
+### Phân hệ C: Tổ chức thi, Làm bài & Giám sát chống gian lận
 
 **1. Luồng hoạt động (Workflow):**
 1. **Vào phòng thi:** Học sinh truy cập vào lớp học hoặc nhập mã đề thi. Hệ thống kiểm tra thời gian `start_time`, `end_time`, số lượt làm bài tối đa `max_attempts` và mật khẩu phòng thi (nếu có).
@@ -101,7 +101,7 @@ Hệ thống sử dụng cơ chế phân quyền **RBAC (Role-Based Access Contr
 
 ---
 
-### Phân hệ D: Tự động chấm điểm & Thống kê kết quả (Moodle Analytics + Azota Report)
+### Phân hệ D: Tự động chấm điểm & Thống kê kết quả
 
 **1. Luồng hoạt động (Workflow):**
 1. Ngay khi học sinh bấm "Nộp bài" (hoặc hệ thống tự thu bài khi hết giờ), Backend chuyển trạng thái lượt thi sang `submitted` và chạy bộ máy chấm điểm.
@@ -302,9 +302,9 @@ questions ||--|{ qopt : "có 4 phương án"
 users ||--o{ exams : "tạo đề"
 exams ||--o{ ec : "giao cho lớp"
 classrooms ||--o{ ec : "nhận đề"
-exams ||--o{ eq : "đề cố định (Azota)"
+exams ||--o{ eq : "đề cố định"
 questions ||--o{ eq : "nằm trong đề"
-exams ||--o{ em : "ma trận đề (Moodle)"
+exams ||--o{ em : "ma trận đề"
 qcat ||--o{ em : "rút từ chương"
 
 exams ||--o{ attempts : "có lượt thi"
@@ -351,7 +351,7 @@ attempts ||--o{ cheat : "ghi nhận vi phạm"
 | `teacher_id` | `BIGINT UNSIGNED` | `FK (users.id)` | Giáo viên phụ trách lớp. |
 | `subject_id` | `BIGINT UNSIGNED` | `FK (subjects.id)` | Lớp thuộc môn học nào. |
 | `name` | `VARCHAR(150)` | `NOT NULL` | Tên lớp (VD: `Lớp Toán 12A1 - HK1`). |
-| `class_code` | `VARCHAR(20)` | `UNIQUE, NOT NULL` | Mã tham gia lớp 6 ký tự kiểu Azota (VD: `AZ892K`). |
+| `class_code` | `VARCHAR(20)` | `UNIQUE, NOT NULL` | Mã tham gia lớp 6 ký tự ngẫu nhiên (VD: `MMT001`). |
 | `academic_year`| `VARCHAR(20)` | `NULLABLE` | Năm học / Học kỳ (VD: `2026-2027`). |
 | `is_active` | `BOOLEAN` | `DEFAULT 1` | Trạng thái mở/đóng lớp học. |
 | `created_at` / `updated_at` | `TIMESTAMP` | `NULLABLE` | Timestamps. |
@@ -371,7 +371,7 @@ attempts ||--o{ cheat : "ghi nhận vi phạm"
 
 ### Phân hệ 2: Ngân hàng câu hỏi & Trích xuất Word/PDF (4 bảng)
 
-#### Bảng 5: `question_categories` (Danh mục chương/bài chuẩn Moodle)
+#### Bảng 5: `question_categories` (Danh mục chương/bài phân cấp)
 | Tên trường | Kiểu dữ liệu | Ràng buộc | Mô tả chi tiết |
 | :--- | :--- | :--- | :--- |
 | `id` | `BIGINT UNSIGNED` | `PK, AUTO_INCREMENT` | Khóa chính. |
@@ -381,7 +381,7 @@ attempts ||--o{ cheat : "ghi nhận vi phạm"
 | `name` | `VARCHAR(200)` | `NOT NULL` | Tên chương/chủ đề (VD: `Chương 1: Khảo sát hàm số`). |
 | `created_at` / `updated_at` | `TIMESTAMP` | `NULLABLE` | Timestamps. |
 
-#### Bảng 6: `document_imports` (Lịch sử bóc tách file Word/PDF kiểu Azota)
+#### Bảng 6: `document_imports` (Lịch sử bóc tách file Word/PDF)
 | Tên trường | Kiểu dữ liệu | Ràng buộc | Mô tả chi tiết |
 | :--- | :--- | :--- | :--- |
 | `id` | `BIGINT UNSIGNED` | `PK, AUTO_INCREMENT` | Khóa chính. |
@@ -431,7 +431,7 @@ attempts ||--o{ cheat : "ghi nhận vi phạm"
 | `import_id` | `BIGINT UNSIGNED` | `FK (document_imports.id), NULLABLE`| Liên kết file gốc nếu tạo đề trực tiếp từ file Word/PDF. |
 | `title` | `VARCHAR(255)` | `NOT NULL` | Tên kỳ thi (VD: `Kiểm tra giữa kỳ 1 - Mạng máy tính`). |
 | `exam_code` | `VARCHAR(20)` | `UNIQUE, NOT NULL` | Mã phòng thi để học sinh tìm nhanh. |
-| `exam_type` | `ENUM` | `NOT NULL` | `'fixed'` (Đề cố định - Azota), `'matrix'` (Đề ma trận động - Moodle). |
+| `exam_type` | `ENUM` | `NOT NULL` | `'fixed'` (Đề cố định), `'matrix'` (Đề ma trận động). |
 | `duration_minutes`| `INT UNSIGNED` | `NOT NULL` | Thời gian làm bài tính bằng phút (VD: `45`, `60`, `90`). |
 | `start_time` | `DATETIME` | `NOT NULL` | Thời điểm bắt đầu mở đề. |
 | `end_time` | `DATETIME` | `NOT NULL` | Thời điểm đóng đề. |
@@ -525,7 +525,7 @@ attempts ||--o{ cheat : "ghi nhận vi phạm"
 
 1. **Giải quyết bài toán "F5 tải lại trang bị đảo lại đề" nhờ cột `options_order` (JSON) trong `attempt_answers`:**
    * Sinh trước toàn bộ các dòng `attempt_answers` ngay tại thời điểm khởi tạo `exam_attempts` và lưu cứng mảng ID đáp án đã xáo trộn vào cột `options_order` (ví dụ `[402, 404, 401, 403]`). Dù học sinh rớt mạng, tắt máy bật lại hay đổi thiết bị, đề thi và vị trí các phương án A, B, C, D vẫn giữ nguyên $100\%$.
-2. **Hỗ trợ song song Đề cố định (Azota) và Đề sinh tự động (Moodle) trên cùng 1 bảng `attempt_answers`:**
+2. **Hỗ trợ song song Đề cố định và Đề sinh tự động theo ma trận trên cùng 1 bảng `attempt_answers`:**
    * Dù đề thi có `exam_type = 'fixed'` hay `exam_type = 'matrix'`, khi học sinh bắt đầu thi, đầu ra đều hội tụ về bảng `attempt_answers`. Luồng Auto-save, Chấm điểm tự động và Thống kê tỉ lệ đúng/sai chỉ cần truy vấn duy nhất trên bảng này.
 3. **Tối ưu hiệu năng chấm điểm và thống kê (Indexing):**
    * Bảng `attempt_answers` có khóa `UNIQUE(attempt_id, question_id)` vừa ngăn chặn lỗi sinh trùng câu hỏi trong 1 đề thi của học sinh, vừa đóng vai trò là **B-Tree Index** giúp câu lệnh `UPDATE` khi Auto-save và câu lệnh `JOIN` khi chấm điểm thực thi dưới $5\text{ ms}$.
@@ -571,7 +571,7 @@ rectangle "Hệ thống Quản lý Ngân hàng Câu hỏi & Thi Trắc nghiệm 
         usecase "Tham gia lớp bằng Mã lớp (Class Code)" as UC_JoinClass
     }
 
-    package "3. Ngân hàng câu hỏi & Bóc tách Word/PDF (Azota + Moodle)" {
+    package "3. Ngân hàng câu hỏi & Bóc tách Word/PDF" {
         usecase "Quản lý danh mục Chương / Chủ đề" as UC_Category
         usecase "Quản lý câu hỏi (CRUD, phân loại độ khó)" as UC_QuestionCRUD
         usecase "Trích xuất câu hỏi từ Word / PDF" as UC_ExtractDoc
@@ -579,8 +579,8 @@ rectangle "Hệ thống Quản lý Ngân hàng Câu hỏi & Thi Trắc nghiệm 
     }
 
     package "4. Quản lý Đề thi & Tổ chức thi" {
-        usecase "Tạo đề thi cố định (Luồng Azota)" as UC_FixedExam
-        usecase "Tạo đề thi động theo Ma trận (Luồng Moodle)" as UC_MatrixExam
+        usecase "Tạo đề thi cố định" as UC_FixedExam
+        usecase "Tạo đề thi động theo Ma trận" as UC_MatrixExam
         usecase "Cấu hình thông số ca thi & Chống gian lận" as UC_ConfigExam
         usecase "Thống kê phổ điểm & Phân tích câu hỏi" as UC_Analytics
         usecase "Xuất bảng điểm Excel" as UC_ExportExcel
@@ -629,7 +629,7 @@ UC_AntiCheat ..> UC_TakeExam : <<extend>>\n(khi chuyển tab / mất focus)
 
 ---
 
-## 3.2. Luồng 1: Trích xuất đề thi từ Word/PDF (Luồng Azota)
+## 3.2. Luồng 1: Trích xuất đề thi từ Word/PDF
 
 ### 3.2.1. Sơ đồ Hoạt động (Activity Diagram) – Trích xuất Word/PDF
 
@@ -746,7 +746,7 @@ activate DB
 Controller -> DB : INSERT INTO questions (category_id, import_id, content, difficulty...)
 Controller -> DB : INSERT INTO question_options (question_id, label, content, is_correct)
 
-opt Nếu giáo viên chọn Tạo đề thi cố định ngay (Luồng Azota)
+opt Nếu giáo viên chọn Tạo đề thi cố định ngay
     Controller -> DB : INSERT INTO exams (exam_type = 'fixed', import_id...)
     Controller -> DB : INSERT INTO exam_questions (exam_id, question_id, score)
 end
@@ -765,7 +765,7 @@ deactivate UI
 
 ---
 
-## 3.3. Luồng 2: Thiết lập Ma trận & Sinh đề thi tự động (Luồng Moodle)
+## 3.3. Luồng 2: Thiết lập Ma trận & Sinh đề thi tự động
 
 ### 3.3.1. Sơ đồ Hoạt động (Activity Diagram) – Sinh đề theo Ma trận
 

@@ -83,7 +83,7 @@ class DatabaseSeeder extends Seeder
             'description' => 'Xây dựng ứng dụng web với ReactJS, RESTful API và Laravel',
         ]);
 
-        // 3. Question Categories (Moodle hierarchical tree)
+        // 3. Question Categories (hierarchical tree)
         // Môn Mạng máy tính
         $catNet1 = QuestionCategory::create([
             'subject_id' => $sub1->id,
@@ -412,7 +412,7 @@ class DatabaseSeeder extends Seeder
             ]);
         }
 
-        // 6. Exam 1: Fixed Exam (Azota style)
+        // 6. Exam 1: Fixed Exam
         $fixedExam = Exam::create([
             'teacher_id' => $teacher1->id,
             'subject_id' => $sub1->id,
@@ -449,7 +449,7 @@ class DatabaseSeeder extends Seeder
             ]);
         }
 
-        // 7. Exam 2: Matrix Exam (Moodle style)
+        // 7. Exam 2: Matrix Exam
         $matrixExam = Exam::create([
             'teacher_id' => $teacher1->id,
             'subject_id' => $sub1->id,

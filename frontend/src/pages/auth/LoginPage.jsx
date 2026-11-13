@@ -66,7 +66,7 @@ export default function LoginPage() {
           <Title level={3} style={{ color: '#1677ff', margin: 0 }}>
             HỆ THỐNG THI TRẮC NGHIỆM
           </Title>
-          <Text type="secondary">Mô hình kết hợp Azota & Moodle chuẩn sư phạm</Text>
+          <Text type="secondary">Quản lý ngân hàng câu hỏi và tổ chức thi trực tuyến</Text>
         </div>
 
         {errorMsg && (

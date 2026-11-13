@@ -103,6 +103,7 @@ class DocxExtractor
         $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
         $xpath->registerNamespace('a', 'http://schemas.openxmlformats.org/drawingml/2006/main');
         $xpath->registerNamespace('r', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships');
+        $xpath->registerNamespace('m', 'http://schemas.openxmlformats.org/officeDocument/2006/math');
 
         $body = $xpath->query('/w:document/w:body')->item(0);
         if (! $body) {
@@ -152,7 +153,19 @@ class DocxExtractor
     {
         foreach ($node->childNodes as $child) {
             if ($child->namespaceURI === 'http://schemas.openxmlformats.org/wordprocessingml/2006/main' && $child->localName === 'p') {
-                $output[] = $this->paragraph($child, $xpath, $imageMap, $styles, $defaultBold);
+                $block = $this->paragraph($child, $xpath, $imageMap, $styles, $defaultBold);
+                $cell = $xpath->query('ancestor::w:tc[1]', $child)->item(0);
+                if ($cell) {
+                    $row = $cell->parentNode;
+                    $cells = iterator_to_array($xpath->query('./w:tc', $row));
+                    $block['table'] = [
+                        'id' => $row->parentNode->getNodePath(),
+                        'row' => $row->getNodePath(),
+                        'cell' => array_search($cell, $cells, true),
+                        'cell_count' => count($cells),
+                    ];
+                }
+                $output[] = $block;
             } else {
                 // Tables, rows, cells and content controls retain document order.
                 $this->walkBlocks($child, $xpath, $imageMap, $styles, $defaultBold, $output);
@@ -166,9 +179,14 @@ class DocxExtractor
         $boldRanges = [];
         $paragraphStyle = $xpath->query('w:pPr/w:pStyle', $p)->item(0)?->getAttribute('w:val');
 
-        $runs = $xpath->query('.//w:r', $p);
+        $runs = $xpath->query('.//w:r | .//m:oMath[not(ancestor::m:oMath)]', $p);
         foreach ($runs as $r) {
             if (! $xpath->query('ancestor::w:p[1]', $r)->item(0)->isSameNode($p)) {
+                continue;
+            }
+            if ($r->localName === 'oMath') {
+                $lineContent .= OmmlToLatexConverter::convert($r, $xpath);
+
                 continue;
             }
             // Check run properties for underline or highlight or red/distinctive color

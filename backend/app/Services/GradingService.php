@@ -44,20 +44,18 @@ class GradingService
             }
             // 1. Sync final answers if provided
             if (! empty($finalAnswers)) {
+                $existingAnswers = $attempt->answers()->get()->keyBy('question_id');
                 foreach ($finalAnswers as $ans) {
                     $qId = (int) ($ans['question_id'] ?? 0);
-                    $optId = ! empty($ans['selected_option_id']) ? (int) $ans['selected_option_id'] : null;
-                    $flagged = ! empty($ans['is_flagged']);
-
-                    if ($qId > 0) {
-                        AttemptAnswer::where('attempt_id', $attempt->id)
-                            ->where('question_id', $qId)
-                            ->update([
-                                'selected_option_id' => $optId,
-                                'is_flagged' => $flagged,
-                                'updated_at' => now(),
-                            ]);
+                    $answer = $existingAnswers->get($qId);
+                    $optId = isset($ans['selected_option_id']) ? (int) $ans['selected_option_id'] : null;
+                    if (! $answer || ($optId !== null && ! in_array($optId, $answer->options_order ?? [], true))) {
+                        continue;
                     }
+                    $answer->update([
+                        'selected_option_id' => $optId,
+                        'is_flagged' => $ans['is_flagged'] ?? $answer->is_flagged,
+                    ]);
                 }
             }
 
@@ -65,7 +63,7 @@ class GradingService
             if (DB::getDriverName() === 'mysql') {
                 DB::statement('
                     UPDATE attempt_answers aa
-                    LEFT JOIN question_options qo ON aa.selected_option_id = qo.id
+                    LEFT JOIN question_options qo ON aa.selected_option_id = qo.id AND qo.question_id = aa.question_id
                     SET aa.is_correct = IF(qo.is_correct = 1, 1, 0),
                         aa.score_earned = IF(qo.is_correct = 1, aa.max_score, 0)
                     WHERE aa.attempt_id = ?
@@ -74,11 +72,11 @@ class GradingService
                 $answers = AttemptAnswer::where('attempt_id', $attempt->id)->get();
                 $selectedIds = $answers->pluck('selected_option_id')->filter()->all();
                 $correctOptionIds = ! empty($selectedIds)
-                    ? QuestionOption::whereIn('id', $selectedIds)->where('is_correct', true)->pluck('id')->flip()
+                    ? QuestionOption::whereIn('id', $selectedIds)->where('is_correct', true)->pluck('question_id', 'id')
                     : collect();
 
                 foreach ($answers as $ans) {
-                    $isCorrect = $ans->selected_option_id && $correctOptionIds->has($ans->selected_option_id);
+                    $isCorrect = $ans->selected_option_id && $correctOptionIds->get($ans->selected_option_id) === $ans->question_id;
                     $ans->update([
                         'is_correct' => $isCorrect,
                         'score_earned' => $isCorrect ? $ans->max_score : 0,

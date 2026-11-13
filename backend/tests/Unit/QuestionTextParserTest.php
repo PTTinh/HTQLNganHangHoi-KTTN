@@ -125,6 +125,45 @@ EOT;
         $this->assertFalse($question['has_error']);
     }
 
+    public function test_bold_label_content_and_entire_option_each_identify_the_answer(): void
+    {
+        foreach (['**B.** Đúng', '**B**. Đúng', 'B. **Đúng**', '**B. Đúng**', "B. **Đúng\ntrên hai dòng**"] as $answer) {
+            foreach (["\n", '  '] as $separator) {
+                $question = $this->parser->parse('Câu 1: Test'.$separator.'A. Sai'.$separator.$answer.$separator.'C. Sai'.$separator.'D. Sai')[0];
+                $this->assertFalse($question['has_error'], implode('; ', $question['errors']));
+                $this->assertSame([false, true, false, false], array_column($question['options'], 'is_correct'));
+            }
+        }
+    }
+
+    public function test_partial_content_bold_empty_content_and_multiple_bold_answers_are_not_guessed(): void
+    {
+        foreach ([
+            'A. Một **vài** từ B. Sai C. Sai D. Sai',
+            'A. Một B. Sai C. Sai D.',
+            '**A.** Một B. **Hai** C. Sai D. Sai',
+        ] as $body) {
+            $question = $this->parser->parse("Câu 1: Test\n".$body)[0];
+            $this->assertTrue($question['has_error']);
+            $this->assertSame([false, false, false, false], array_column($question['options'], 'is_correct'));
+        }
+    }
+
+    public function test_explicit_answer_sources_take_priority_over_label_or_content_bold(): void
+    {
+        foreach (['**A.** Sai', 'A. **Sai**'] as $styledOption) {
+            foreach ([
+                $styledOption.' *B. Đúng C. Sai D. Sai',
+                $styledOption." B. Đúng C. Sai D. Sai\nĐáp án: B",
+                $styledOption." B. Đúng C. Sai D. Sai\nBảng đáp án\n1.B",
+            ] as $body) {
+                $question = $this->parser->parse("Câu 1: Test\n".$body)[0];
+                $this->assertFalse($question['has_error'], implode('; ', $question['errors']));
+                $this->assertSame([false, true, false, false], array_column($question['options'], 'is_correct'));
+            }
+        }
+    }
+
     public function test_patterns_can_be_configured_without_changing_parser(): void
     {
         $parser = new QuestionTextParser(['custom' => ['pattern' => '/^Bài (?<number>\d+) - (?<content>.*)$/u']]);
@@ -177,5 +216,69 @@ EOT;
     {
         $this->expectExceptionMessage('không hợp lệ: invalid');
         (new QuestionTextParser(['invalid' => ['pattern' => '/[/']]))->parse('Câu 1: Test');
+    }
+
+    public function test_bare_and_dash_headings_keep_incomplete_questions(): void
+    {
+        foreach (['Câu 1', 'Question 1', 'Cau 1 -', 'Câu 1 –', 'Question 1 —'] as $heading) {
+            $questions = $this->parser->parse($heading."\nNội dung\n*A. Đúng B. Sai C. Sai D. Sai\nCâu 2\nCâu chưa có phương án");
+            $this->assertCount(2, $questions);
+            $this->assertSame('Nội dung', $questions[0]['content']);
+            $this->assertFalse($questions[0]['has_error']);
+            $this->assertTrue($questions[1]['has_error']);
+            $this->assertSame([], $questions[1]['options']);
+        }
+    }
+
+    public function test_numbered_steps_in_explanation_with_option_like_text_are_not_headings(): void
+    {
+        $questions = $this->parser->parse("Câu 1: Test\n*A. Yes B. No C. No D. No\nLời giải:\n1. So sánh\nA. Một B. Hai\n2. Kết luận\nCâu 2: Tiếp\n*A. Yes B. No C. No D. No");
+        $this->assertCount(2, $questions);
+        $this->assertStringContainsString('1. So sánh', $questions[0]['explanation']);
+    }
+
+    public function test_numbered_questions_can_follow_an_explanation(): void
+    {
+        $questions = $this->parser->parse("1. First\n*A. Yes B. No C. No D. No\nLời giải: Nội dung giải thích\n2. Second\n*A. Yes B. No C. No D. No");
+        $this->assertCount(2, $questions);
+        $this->assertSame('Nội dung giải thích', $questions[0]['explanation']);
+        $this->assertSame('Second', $questions[1]['content']);
+    }
+
+    public function test_answer_section_variants_and_pair_separators(): void
+    {
+        foreach (['Đáp án', 'Bảng đáp án:', 'Answer key:', 'ĐÁP ÁN CHI TIẾT'] as $heading) {
+            foreach (['1.A', '1-A', '1: A', '1=A', '1)a'] as $pair) {
+                $question = $this->parser->parse("Câu 1: Test\nA. Yes B. No C. No D. No\n{$heading}\n{$pair}")[0];
+                $this->assertFalse($question['has_error'], implode('; ', $question['errors']));
+                $this->assertSame('No', $question['options'][3]['content']);
+                $this->assertTrue($question['options'][0]['is_correct']);
+            }
+        }
+    }
+
+    public function test_explicit_answers_override_formatting_but_conflicts_never_select_an_answer(): void
+    {
+        $question = $this->parser->parse("Câu 1: Test\n**A. Styled** B. Yes C. No D. No\nĐáp án: B")[0];
+        $this->assertFalse($question['has_error']);
+        $this->assertSame([false, true, false, false], array_column($question['options'], 'is_correct'));
+
+        foreach (["*A. Yes B. No C. No D. No\nĐáp án: B", "A. Yes B. No C. No D. No\nĐáp án: E", "A. Yes B. No C. No D. No\nBảng đáp án\n1.A 1.B", "**A. Yes** B. No C. No D. No\nĐáp án: ?", "**A. Yes** B. No C. No D. No\nĐáp án: A, B", "**A. Yes** B. No C. No D. No\nĐáp án\n1.?"] as $body) {
+            $question = $this->parser->parse("Câu 1: Test\n".$body)[0];
+            $this->assertTrue($question['has_error']);
+            $this->assertNotEmpty($question['answer_key_errors']);
+            $this->assertSame([false, false, false, false], array_column($question['options'], 'is_correct'));
+        }
+    }
+
+    public function test_duplicate_question_numbers_require_manual_answer_confirmation(): void
+    {
+        $questions = $this->parser->parse("Câu 1: First\n*A. Yes B. No C. No D. No\nCâu 1: Second\nA. No *B. Yes C. No D. No\nĐáp án\n1.A");
+        $this->assertCount(2, $questions);
+        foreach ($questions as $question) {
+            $this->assertTrue($question['has_error']);
+            $this->assertStringContainsString('bị trùng', implode(' ', $question['answer_key_errors']));
+            $this->assertSame([false, false, false, false], array_column($question['options'], 'is_correct'));
+        }
     }
 }

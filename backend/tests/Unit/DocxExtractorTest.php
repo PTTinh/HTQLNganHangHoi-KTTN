@@ -121,4 +121,84 @@ class DocxExtractorTest extends TestCase
             unlink($path);
         }
     }
+
+    public function test_horizontal_and_vertical_answer_tables_keep_content_and_reading_order(): void
+    {
+        $body = '';
+        foreach (range(1, 4) as $number) {
+            $body .= DocumentFixtures::paragraph("Câu {$number}")
+                .DocumentFixtures::paragraph('Nội dung nhiều dòng')
+                .DocumentFixtures::paragraph('tiếp theo')
+                .DocumentFixtures::table([['A. Một', 'B. Hai'], ['C. Ba', 'D. Bốn']]);
+        }
+        $body .= DocumentFixtures::table([['Câu', '1', '2'], ['Đáp án', 'A', 'B']])
+            .DocumentFixtures::table([['Câu', 'Đáp án'], ['3', 'C'], ['4', 'D']]);
+        $blocks = $this->extractFixture(DocumentFixtures::docx($body));
+        $this->assertSame(0, $blocks[3]['table']['cell']);
+        $this->assertSame(1, $blocks[4]['table']['cell']);
+        $this->assertSame($blocks[3]['table']['row'], $blocks[4]['table']['row']);
+        $this->assertNotSame($blocks[3]['table']['row'], $blocks[5]['table']['row']);
+        $questions = (new QuestionTextParser)->parseBlocks($blocks);
+        $this->assertCount(4, $questions);
+        foreach ($questions as $i => $question) {
+            $this->assertFalse($question['has_error'], implode('; ', $question['errors']));
+            $this->assertSame("Nội dung nhiều dòng\ntiếp theo", $question['content']);
+            $this->assertTrue($question['options'][$i]['is_correct']);
+            $this->assertSame('Bốn', $question['options'][3]['content']);
+        }
+    }
+
+    public function test_unreadable_missing_and_conflicting_table_keys_never_guess(): void
+    {
+        foreach ([
+            [['Câu', '1'], ['Đáp án', '?']],
+            [['Câu', '1', '2'], ['Đáp án', '']],
+            [['Câu', 'Đáp án'], ['1', 'A'], ['1', 'B']],
+            [['Câu', '1']],
+        ] as $rows) {
+            $blocks = $this->extractFixture(DocumentFixtures::docx(DocumentFixtures::paragraph('Câu 1: Test')
+                .DocumentFixtures::paragraph('**A. Styled** B. No C. No D. No')
+                .DocumentFixtures::table($rows)));
+            $question = (new QuestionTextParser)->parseBlocks($blocks)[0];
+            $this->assertTrue($question['has_error']);
+            $this->assertNotEmpty($question['answer_key_errors']);
+            $this->assertSame([false, false, false, false], array_column($question['options'], 'is_correct'));
+            $this->assertSame('No', $question['options'][3]['content']);
+        }
+    }
+
+    public function test_math_text_images_and_bold_ranges_stay_in_document_order(): void
+    {
+        Storage::fake('public');
+        $math = '<m:oMath><m:f><m:num><m:r><m:t>1</m:t></m:r></m:num><m:den><m:rad><m:e><m:r><m:t>x</m:t></m:r></m:e></m:rad></m:den></m:f></m:oMath>';
+        $body = '<w:p><w:r><w:t>Câu 1 — Tính </w:t></w:r>'.$math
+            .'<w:r><w:t> rồi xem </w:t><w:drawing><a:blip r:embed="rId1"/></w:drawing></w:r>'
+            .'<w:r><w:rPr><w:b/></w:rPr><w:t>kết quả</w:t></w:r></w:p>'
+            .'<w:p><w:r><w:t>*A. </w:t></w:r><m:oMathPara>'.$math.'</m:oMathPara><w:r><w:t> B. Sai C. Sai D. Sai</w:t></w:r></w:p>'
+            .'<w:p><w:r><w:t>Lời giải: </w:t></w:r>'.$math.'</w:p>';
+        $blocks = $this->extractFixture(DocumentFixtures::docx($body, [
+            'word/_rels/document.xml.rels' => '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Target="media/image1.png" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"/></Relationships>',
+            'word/media/image1.png' => 'image-bytes',
+        ]));
+        $range = $blocks[0]['bold_ranges'][0];
+        $this->assertSame('kết quả', substr($blocks[0]['text'], $range['start'], $range['length']));
+        $question = (new QuestionTextParser)->parseBlocks($blocks)[0];
+        $this->assertFalse($question['has_error'], implode('; ', $question['errors']));
+        $this->assertStringContainsString('Tính $\\frac{1}{\\sqrt{x}}$ rồi xem  <img', $question['content']);
+        $this->assertStringEndsWith('kết quả', $question['content']);
+        $this->assertSame('$\\frac{1}{\\sqrt{x}}$', $question['options'][0]['content']);
+        $this->assertSame('$\\frac{1}{\\sqrt{x}}$', $question['explanation']);
+    }
+
+    public function test_three_bold_answer_formats_survive_runs_styles_tables_and_math(): void
+    {
+        $questions = (new QuestionTextParser)->parseBlocks($this->extractFixture(DocumentFixtures::boldAnswersDocx()));
+        $this->assertCount(3, $questions);
+        foreach ($questions as $question) {
+            $this->assertFalse($question['has_error'], implode('; ', $question['errors']));
+            $this->assertSame([false, true, false, false], array_column($question['options'], 'is_correct'));
+        }
+        $this->assertSame('Tính $x$', $questions[0]['options'][1]['content']);
+        $this->assertSame("Đáp án đúng\ntrên hai dòng", $questions[1]['options'][1]['content']);
+    }
 }

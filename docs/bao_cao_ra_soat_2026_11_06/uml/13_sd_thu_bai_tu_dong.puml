@@ -1,0 +1,50 @@
+@startuml
+!pragma layout smetana
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam classAttributeIconSize 0
+skinparam wrapWidth 220
+mainframe sd 13_sd_thu_bai_tu_dong
+
+participant "scheduler : Laravel Scheduler" as SC
+participant "command : AutoSubmitExpiredAttempts" as CMD
+participant "settings : SystemSetting" as SET
+participant "grading : GradingService" as GS
+participant "db : MySQL" as DB
+SC -> CMD : handle(gradingService) mỗi phút
+activate CMD
+CMD -> SET : getValue(grace_period_seconds, fallback)
+activate SET
+SET --> CMD : graceSeconds
+deactivate SET
+CMD -> DB : Tìm in_progress với expires_at < now - grace
+activate DB
+DB --> CMD : expiredAttempts
+deactivate DB
+loop mỗi lượt tìm thấy
+  CMD -> GS : grade(attempt, auto_submitted)
+  activate GS
+  group critical [Transaction; khóa từng ExamAttempt]
+    GS -> DB : SELECT ... FOR UPDATE
+    activate DB
+    DB --> GS : trạng thái dưới khóa
+    deactivate DB
+    alt vẫn in_progress
+      GS -> DB : Chấm đáp án đã lưu và cập nhật kết quả
+    else đã được tiến trình khác thu
+      GS -> GS : Không chấm lại
+    end
+  end
+  GS --> CMD : attempt
+  deactivate GS
+end
+CMD --> SC : SUCCESS và số lượt quét được
+deactivate CMD
+note over SC,CMD
+  Scheduler thuộc hệ thống, không là tác nhân người dùng.
+  Cần tiến trình schedule:work hoặc cron đang chạy.
+end note
+
+@enduml

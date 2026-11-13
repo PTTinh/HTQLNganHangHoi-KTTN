@@ -4,15 +4,15 @@
   * **Backend:** Laravel 12 (RESTful API, PHP 8.2+, Eloquent ORM, Laravel Sanctum, Maatwebsite Excel, Smalot PdfParser, DOMDocument/XPath XML Parser).
   * **Frontend:** React 19 (Vite 8, Ant Design 6, React Router v7, Zustand, Axios, Recharts, KaTeX + DOMPurify).
   * **Cơ sở dữ liệu:** MySQL (18 bảng nghiệp vụ + các bảng hạ tầng Laravel).
-* **Mô hình tham khảo & Mở rộng:** Kết hợp **Azota** (bóc tách nhanh đề thi từ Word/PDF, lưu nháp Split-Screen, giao bài tinh gọn, giám sát chống gian lận, học sinh tự tạo đề ôn tập từ file) và **Moodle** (ngân hàng câu hỏi 2 tầng có kiểm duyệt, phân cấp chương/bài đệ quy, rút đề tự động theo ma trận nhận thức Bloom chống trùng lặp cha-con, sổ điểm lớp học, phân tích chất lượng câu hỏi Item Analysis và đồng bộ ngược độ khó thực tế).
+* **Định hướng thiết kế & Mở rộng:** Tích hợp bóc tách nhanh đề thi từ Word/PDF, lưu nháp Split-Screen, giao bài tinh gọn, giám sát chống gian lận, học sinh tự tạo đề ôn tập từ file, ngân hàng câu hỏi 2 tầng có kiểm duyệt, phân cấp chương/bài đệ quy, rút đề tự động theo ma trận nhận thức Bloom chống trùng lặp cha-con, sổ điểm lớp học, phân tích chất lượng câu hỏi Item Analysis và đồng bộ ngược độ khó thực tế.
 
 ---
 
 # PHẦN I: PHÂN TÍCH CHỨC NĂNG & LUỒNG HOẠT ĐỘNG HỆ THỐNG
 
-## 1.1. Ma trận kế thừa và mở rộng tính năng từ Azota và Moodle
+## 1.1. Bảng phân tích các nhóm tính năng và mở rộng của hệ thống
 
-| Phân hệ | Học hỏi từ **Azota** (Tính tiện lợi, tốc độ) | Học hỏi từ **Moodle** (Tính chặt chẽ, chuẩn sư phạm) | **Nâng cấp mở rộng trong dự án** |
+| Phân hệ | Nhóm tính năng tiện lợi, tốc độ | Nhóm tính năng chặt chẽ, chuẩn sư phạm | **Nâng cấp mở rộng trong dự án** |
 | :--- | :--- | :--- | :--- |
 | **Nhập liệu & Bóc tách đề thi** | Bóc tách tự động file `.docx`/`.pdf` bằng nhận diện cấu trúc văn bản; giao diện chia đôi màn hình (Split-Screen) vừa xem file gốc vừa sửa lỗi trực tiếp. | Nhập câu hỏi thủ công với đầy đủ thuộc tính: Danh mục chương/bài, Mức độ nhận thức (Bloom), Thẻ (Tags), Giải thích đáp án. | Lưu nháp bản bóc tách (`draft_data`) để mở lại chỉnh sửa nhiều lần; giữ số trang nguồn PDF (`source_page`); cấu hình mẫu Regex linh hoạt qua `config/document_parser.php`. |
 | **Ngân hàng câu hỏi** | Lưu nhanh các câu hỏi từ một đề thi vừa tải lên vào kho cá nhân hoặc tạo đề cố định ngay. | Tổ chức dạng cây thư mục đa cấp (Môn học $\rightarrow$ Chương $\rightarrow$ Bài); phân loại 4 mức độ Bloom (`remember`, `understand`, `apply`, `high_apply`). | Mô hình **Ngân hàng 2 tầng**: Kho cá nhân (`private`) và Kho chung toàn trường (`public`) có luồng đề xuất & kiểm duyệt bởi Admin (`pending_public`); thao tác hàng loạt (Bulk Update/Delete) và tự động ẩn câu hỏi đã từng thi để bảo toàn lịch sử. |
@@ -49,7 +49,7 @@ Hệ thống sử dụng cơ chế phân quyền **RBAC (Role-Based Access Contr
   * CRUD câu hỏi trắc nghiệm (hỗ trợ HTML, hình ảnh và công thức Toán/Lý/Hóa KaTeX), gắn thẻ (`tags`), lọc theo phạm vi (`mine`, `public`, hoặc toàn bộ câu hỏi được phép dùng).
   * Nhân bản câu hỏi (`duplicate`), đề xuất câu hỏi cá nhân lên Kho chung toàn trường (`request-public`), cập nhật thuộc tính hàng loạt (`bulk-update`) và xóa hàng loạt (`bulk-delete`).
   * Xem và phản hồi các báo lỗi câu hỏi từ học sinh (`question-feedbacks`).
-* **Trích xuất đề thi từ Word/PDF (Luồng Azota):**
+* **Trích xuất đề thi từ Word/PDF:**
   * Tải lên file `.docx` hoặc `.pdf`, hệ thống tự động bóc tách câu hỏi, phương án, đáp án đúng, lời giải, hình ảnh và số trang nguồn.
   * Rà soát trên giao diện **Split-Screen**, lưu nháp (`saveDraft`) để làm tiếp sau hoặc xác nhận lưu vào Ngân hàng câu hỏi / Tạo đề thi cố định ngay.
 * **Quản lý Đề thi, Giám sát & Phân tích thống kê:**
@@ -75,7 +75,7 @@ Hệ thống sử dụng cơ chế phân quyền **RBAC (Role-Based Access Contr
 
 ## 1.3. Luồng hoạt động và Xử lý Kỹ thuật các Chức năng Cốt lõi
 
-### Phân hệ A: Trích xuất câu hỏi từ Word/PDF & Quản lý Bản nháp (Luồng Azota nâng cấp)
+### Phân hệ A: Trích xuất câu hỏi từ Word/PDF & Quản lý Bản nháp
 
 **1. Quy ước nhận diện văn bản (Syntax Rules):**
 * **Bắt đầu câu hỏi:** Nhận diện qua bộ mẫu Regex cấu hình trong `config/document_parser.php`:
@@ -97,7 +97,7 @@ Hệ thống sử dụng cơ chế phân quyền **RBAC (Role-Based Access Contr
 
 ---
 
-### Phân hệ B: Ngân hàng câu hỏi 2 tầng & Sinh đề theo Ma trận (Luồng Moodle nâng cấp)
+### Phân hệ B: Ngân hàng câu hỏi 2 tầng & Sinh đề theo Ma trận
 
 **1. Ngân hàng câu hỏi 2 tầng & Kiểm duyệt:**
 * Câu hỏi do giáo viên tạo hoặc import mặc định có `visibility = 'private'` (chỉ giáo viên đó và Admin nhìn thấy/sử dụng).
@@ -454,7 +454,7 @@ users ||--o{ decks : "tự ôn tập"
 
 ### Phân hệ 2: Ngân hàng câu hỏi 2 tầng, Trích xuất Word/PDF & Báo lỗi câu hỏi (5 bảng)
 
-#### Bảng 6: `question_categories` (Danh mục chương/bài đa cấp chuẩn Moodle)
+#### Bảng 6: `question_categories` (Danh mục chương/bài đa cấp)
 | Tên trường | Kiểu dữ liệu | Ràng buộc | Mô tả chi tiết |
 | :--- | :--- | :--- | :--- |
 | `id` | `BIGINT UNSIGNED` | `PK, AUTO_INCREMENT` | Khóa chính. |
@@ -529,7 +529,7 @@ users ||--o{ decks : "tự ôn tập"
 | `import_id` | `BIGINT UNSIGNED` | `FK (document_imports.id), NULLABLE`| Liên kết bản bóc tách nếu tạo đề trực tiếp từ file Word/PDF. |
 | `title` | `VARCHAR(255)` | `NOT NULL` | Tên kỳ thi. |
 | `description` | `TEXT` | `NULLABLE` | *(Mới)* Mô tả / Hướng dẫn làm bài cho kỳ thi. |
-| `exam_code` | `VARCHAR(20)` | `UNIQUE, NOT NULL` | Mã phòng thi (`EXxxxxxx` hoặc `AZxxxxxx`). |
+| `exam_code` | `VARCHAR(20)` | `UNIQUE, NOT NULL` | Mã phòng thi (`EXxxxxxx`). |
 | `exam_type` | `ENUM` | `NOT NULL` | `'fixed'` (Đề cố định), `'matrix'` (Đề sinh động theo ma trận). |
 | `duration_minutes`| `INT UNSIGNED` | `NOT NULL` | Thời gian làm bài (phút). |
 | `start_time` | `DATETIME` | `NOT NULL` | Thời điểm bắt đầu mở đề. |

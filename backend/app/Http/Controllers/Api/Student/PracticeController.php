@@ -93,6 +93,7 @@ class PracticeController extends Controller
                 'difficulty' => $q->difficulty?->value,
                 'explanation' => $q->explanation,
                 'subject' => $q->category?->subject?->name ?? 'Môn chung',
+                'subject_id' => $q->category?->subject_id,
                 'category' => $q->category?->name ?? '---',
                 'fail_count' => $answers->count(),
                 'last_exam' => $lastAnswer->attempt?->exam?->title ?? '---',
@@ -108,7 +109,7 @@ class PracticeController extends Controller
 
         // Optional filter by subject_id
         if ($subjectId = $request->input('subject_id')) {
-            $mistakes = array_values(array_filter($mistakes, fn ($m) => ($m['category'] ?? null)));
+            $mistakes = array_values(array_filter($mistakes, fn ($m) => (int) ($m['subject_id'] ?? 0) === (int) $subjectId));
         }
 
         return response()->json([
@@ -195,6 +196,12 @@ class PracticeController extends Controller
             'questions.*.options.*.is_correct' => 'required|boolean',
             'questions.*.explanation' => 'nullable|string',
         ]);
+
+        foreach ($validated['questions'] as $idx => $question) {
+            if (count(array_filter($question['options'], fn ($opt) => (bool) $opt['is_correct'])) !== 1) {
+                return response()->json(['message' => 'Câu hỏi số '.($idx + 1).' phải có đúng 1 đáp án đúng.'], 422);
+            }
+        }
 
         $deck = StudentPracticeDeck::create([
             'student_id' => $studentId,

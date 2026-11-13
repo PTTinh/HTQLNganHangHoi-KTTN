@@ -9,7 +9,6 @@ import {
   Space,
   Tag,
   Modal,
-  Badge,
   Input,
   Spin,
   Typography,
@@ -19,10 +18,7 @@ import {
 } from 'antd';
 import {
   ClockCircleOutlined,
-  CheckCircleOutlined,
   FlagOutlined,
-  ExclamationCircleOutlined,
-  FullscreenOutlined,
   SendOutlined,
   CloudSyncOutlined,
   WarningOutlined,
@@ -95,28 +91,6 @@ export default function ExamRoomPage() {
   // Submit modal
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-
-  useEffect(() => {
-    initExam();
-
-    // Prevent text selection / right click
-    const handleContextMenu = (e) => e.preventDefault();
-    const handleCopyPaste = (e) => e.preventDefault();
-
-    document.addEventListener('contextmenu', handleContextMenu);
-    document.addEventListener('copy', handleCopyPaste);
-    document.addEventListener('cut', handleCopyPaste);
-    document.addEventListener('paste', handleCopyPaste);
-
-    return () => {
-      document.removeEventListener('contextmenu', handleContextMenu);
-      document.removeEventListener('copy', handleCopyPaste);
-      document.removeEventListener('cut', handleCopyPaste);
-      document.removeEventListener('paste', handleCopyPaste);
-      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-      if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
-    };
-  }, [examId]);
 
   // Anti-cheat listeners
   useEffect(() => {
@@ -203,20 +177,11 @@ export default function ExamRoomPage() {
       window.removeEventListener('focus', handleWindowFocus);
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
     };
-  }, [paper]);
+  }, [paper, localDraftKey, navigate]);
 
   // Timer countdown
-  useEffect(() => {
-    if (!paper || loading) return;
-    if (remainingSeconds <= 0) {
-      handleAutoSubmitTimeOut();
-      return;
-    }
-    const timer = setTimeout(() => setRemainingSeconds((prev) => Math.max(0, prev - 1)), 1000);
-    return () => clearTimeout(timer);
-  }, [remainingSeconds, paper, loading]);
 
-  const initExam = async (passwordAttempt = null) => {
+  const initExam = useCallback(async (passwordAttempt = null) => {
     setLoading(true);
     setPasswordError('');
     try {
@@ -246,7 +211,7 @@ export default function ExamRoomPage() {
             Object.assign(initialFlags, parsedDraft.flags || {});
           }
         }
-      } catch (e) {}
+      } catch {}
 
       answersRef.current = initialAnswers;
       flagsRef.current = initialFlags;
@@ -283,7 +248,7 @@ export default function ExamRoomPage() {
         if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
           document.documentElement.requestFullscreen().catch(() => {});
         }
-      } catch (e) {}
+      } catch {}
     } catch (err) {
       const errors = err.response?.data?.errors;
       if (err.response?.status === 422 && errors?.access_password) {
@@ -298,7 +263,7 @@ export default function ExamRoomPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [examId, localDraftKey, navigate]);
 
   const persistLocalDraft = (nextAnswers, nextFlags) => {
     if (!paper) return;
@@ -312,7 +277,7 @@ export default function ExamRoomPage() {
           updated_at: Date.now(),
         })
       );
-    } catch (e) {}
+    } catch {}
   };
 
   const handleSelectOption = (questionId, optionId) => {
@@ -361,7 +326,7 @@ export default function ExamRoomPage() {
         if (typeof res.data?.remaining_seconds === 'number') {
           setRemainingSeconds(res.data.remaining_seconds);
         }
-      } catch (err) {
+      } catch {
         setSyncStatus('error');
       }
     }, 2000); // 2s debounce using up-to-date refs
@@ -375,7 +340,7 @@ export default function ExamRoomPage() {
     return () => clearInterval(timer);
   }, [paper, triggerAutoSave]);
 
-  const handleAutoSubmitTimeOut = async () => {
+  const handleAutoSubmitTimeOut = useCallback(async () => {
     if (!paper || timeoutSubmittingRef.current) return;
     timeoutSubmittingRef.current = true;
     try {
@@ -407,7 +372,39 @@ export default function ExamRoomPage() {
     } finally {
       timeoutSubmittingRef.current = false;
     }
-  };
+  }, [paper, localDraftKey, navigate]);
+
+  useEffect(() => {
+    const initialLoad = setTimeout(() => { void initExam(); }, 0);
+
+    // Prevent text selection / right click
+    const handleContextMenu = (e) => e.preventDefault();
+    const handleCopyPaste = (e) => e.preventDefault();
+
+    document.addEventListener('contextmenu', handleContextMenu);
+    document.addEventListener('copy', handleCopyPaste);
+    document.addEventListener('cut', handleCopyPaste);
+    document.addEventListener('paste', handleCopyPaste);
+
+    return () => {
+      clearTimeout(initialLoad);
+      document.removeEventListener('contextmenu', handleContextMenu);
+      document.removeEventListener('copy', handleCopyPaste);
+      document.removeEventListener('cut', handleCopyPaste);
+      document.removeEventListener('paste', handleCopyPaste);
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+      if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+    };
+  }, [initExam]);
+  useEffect(() => {
+    if (!paper || loading) return;
+    if (remainingSeconds <= 0) {
+      const submission = setTimeout(() => { void handleAutoSubmitTimeOut(); }, 0);
+      return () => clearTimeout(submission);
+    }
+    const timer = setTimeout(() => setRemainingSeconds((prev) => Math.max(0, prev - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [remainingSeconds, paper, loading, handleAutoSubmitTimeOut]);
 
   const handleFinalSubmit = async () => {
     setSubmitting(true);

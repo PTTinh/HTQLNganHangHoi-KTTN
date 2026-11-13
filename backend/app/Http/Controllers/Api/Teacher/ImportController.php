@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ImportController extends Controller
 {
@@ -212,7 +213,7 @@ class ImportController extends Controller
             'questions.*.options.*.content' => 'required|string',
             'questions.*.options.*.is_correct' => 'required|boolean',
 
-            // Optional direct fixed exam creation (Azota flow)
+            // Optional direct fixed exam creation
             'create_exam' => 'nullable|array',
             'create_exam.title' => 'required_with:create_exam|string|max:255',
             'create_exam.subject_id' => 'required_with:create_exam|exists:subjects,id',
@@ -227,6 +228,15 @@ class ImportController extends Controller
         $createdExam = null;
 
         DB::transaction(function () use ($import, $validated, $request, &$createdQuestionIds, &$createdExam) {
+            $import = DocumentImport::whereKey($import->id)->lockForUpdate()->firstOrFail();
+            if ($import->status !== 'draft') {
+                throw ValidationException::withMessages(['import' => 'Chỉ có thể xác nhận bản nhập nháp chưa hoàn tất.']);
+            }
+            foreach ($validated['questions'] as $idx => $question) {
+                if (count(array_filter($question['options'], fn ($opt) => (bool) $opt['is_correct'])) !== 1) {
+                    throw ValidationException::withMessages(["questions.{$idx}.options" => 'Câu hỏi số '.($idx + 1).' phải có đúng 1 đáp án đúng.']);
+                }
+            }
             foreach ($validated['questions'] as $qData) {
                 $q = Question::create([
                     'category_id' => $qData['category_id'],
@@ -255,7 +265,7 @@ class ImportController extends Controller
             // Create fixed exam if requested
             if (! empty($validated['create_exam'])) {
                 $examData = $validated['create_exam'];
-                $examCode = 'AZ'.strtoupper(Str::random(6));
+                $examCode = 'EX'.strtoupper(Str::random(6));
 
                 $exam = Exam::create([
                     'teacher_id' => $request->user()->id,
@@ -272,7 +282,7 @@ class ImportController extends Controller
                     'shuffle_questions' => true,
                     'shuffle_options' => true,
                     'review_mode' => $examData['review_mode'] ?? ReviewMode::FullReview,
-                    'max_cheat_warnings' => 3,
+                    'max_cheat_warnings' => (int) SystemSetting::getValue('default_max_cheat_warnings', 3),
                     'status' => 'published',
                 ]);
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Row,
   Col,
@@ -19,7 +19,6 @@ import {
   Typography,
   Divider,
   Tabs,
-  Badge,
 } from 'antd';
 import {
   PlusOutlined,
@@ -33,7 +32,6 @@ import {
   CloudUploadOutlined,
   CommentOutlined,
   TagsOutlined,
-  ArrowRightOutlined,
   RollbackOutlined,
 } from '@ant-design/icons';
 import api from '../../api/client';
@@ -92,41 +90,28 @@ export default function QuestionBankPage() {
     high_apply: { label: 'Vận dụng cao', color: 'red' },
   };
 
-  useEffect(() => {
-    fetchSubjects();
-    fetchCategories();
-  }, []);
-
-  useEffect(() => {
-    if (mainTab === 'questions') {
-      fetchQuestions(1);
-    } else if (mainTab === 'feedbacks') {
-      fetchFeedbacks();
-    }
-  }, [selectedCatId, difficultyFilter, search, scopeFilter, tagFilter, mainTab]);
-
-  const fetchSubjects = async () => {
+  const fetchSubjects = useCallback(async () => {
     try {
       const res = await api.get('/subjects', { params: { all: true } });
       setSubjects(res.data);
-      if (res.data.length > 0 && !selectedSubjectId) {
-        setSelectedSubjectId(res.data[0].id);
+      if (res.data.length > 0) {
+        setSelectedSubjectId((current) => current ?? res.data[0].id);
       }
     } catch (err) {
       console.error(err);
     }
-  };
+  }, []);
 
-  const fetchCategories = async () => {
+  const fetchCategories = useCallback(async () => {
     try {
       const res = await api.get('/teacher/categories');
       setCategories(res.data);
     } catch {
       message.error('Không thể tải cây danh mục.');
     }
-  };
+  }, []);
 
-  const fetchQuestions = async (page = 1) => {
+  const fetchQuestions = useCallback(async (page = 1) => {
     setLoadingQuestions(true);
     try {
       const res = await api.get('/teacher/questions', {
@@ -151,9 +136,9 @@ export default function QuestionBankPage() {
     } finally {
       setLoadingQuestions(false);
     }
-  };
+  }, [pagination.pageSize, selectedCatId, difficultyFilter, search, scopeFilter, tagFilter]);
 
-  const fetchFeedbacks = async () => {
+  const fetchFeedbacks = useCallback(async () => {
     setLoadingFeedbacks(true);
     try {
       const res = await api.get('/teacher/question-feedbacks');
@@ -163,7 +148,25 @@ export default function QuestionBankPage() {
     } finally {
       setLoadingFeedbacks(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    const load = setTimeout(() => {
+      fetchSubjects();
+      fetchCategories();
+    }, 0);
+    return () => clearTimeout(load);
+  }, [fetchSubjects, fetchCategories]);
+  useEffect(() => {
+    const load = setTimeout(() => {
+      if (mainTab === 'questions') {
+        fetchQuestions(1);
+      } else if (mainTab === 'feedbacks') {
+        fetchFeedbacks();
+      }
+    }, 0);
+    return () => clearTimeout(load);
+  }, [mainTab, fetchQuestions, fetchFeedbacks]);
 
   const handleSendFeedbackReply = async (values) => {
     if (!replyModal.feedback) return;
@@ -227,17 +230,6 @@ export default function QuestionBankPage() {
       fetchCategories();
     } catch (err) {
       message.error(err.response?.data?.message || 'Có lỗi xảy ra.');
-    }
-  };
-
-  const handleDeleteCategory = async (id) => {
-    try {
-      await api.delete(`/teacher/categories/${id}`);
-      message.success('Đã xóa danh mục.');
-      if (selectedCatId === id) setSelectedCatId(null);
-      fetchCategories();
-    } catch (err) {
-      message.error(err.response?.data?.message || 'Không thể xóa danh mục.');
     }
   };
 

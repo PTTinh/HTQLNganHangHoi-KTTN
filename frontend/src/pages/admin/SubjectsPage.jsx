@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Table, Button, Input, Space, Modal, Form, message, Typography, Popconfirm } from 'antd';
-import { BookOutlined, PlusOutlined, EditOutlined, DeleteOutlined, SearchOutlined } from '@ant-design/icons';
+import { PlusOutlined, EditOutlined, DeleteOutlined, SearchOutlined } from '@ant-design/icons';
 import api from '../../api/client';
 
 const { Title } = Typography;
@@ -13,23 +13,26 @@ export default function SubjectsPage() {
   const [editingSubject, setEditingSubject] = useState(null);
   const [form] = Form.useForm();
 
-  useEffect(() => {
-    fetchSubjects();
-  }, [search]);
-
-  const fetchSubjects = async () => {
+  const fetchSubjects = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.get('/admin/subjects', {
         params: { all: true, search: search || undefined },
       });
       setSubjects(res.data);
-    } catch (err) {
+    } catch {
       message.error('Không thể tải danh sách môn học.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [search]);
+
+  useEffect(() => {
+    const load = setTimeout(() => {
+      fetchSubjects();
+    }, 0);
+    return () => clearTimeout(load);
+  }, [search, fetchSubjects]);
 
   const handleOpenCreate = () => {
     setEditingSubject(null);

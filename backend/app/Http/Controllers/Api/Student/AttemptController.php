@@ -47,7 +47,7 @@ class AttemptController extends Controller
         }
 
         if ($attempt->isInProgress()) {
-            if ($attempt->exam?->status === 'closed' || now()->gt($attempt->expires_at->copy()->addSeconds((int) SystemSetting::getValue('grace_period_seconds', config('exam.default_grace_period_seconds', 10))))) {
+            if ($attempt->exam->isClosed() || now()->gt($attempt->expires_at->copy()->addSeconds((int) SystemSetting::getValue('grace_period_seconds', config('exam.default_grace_period_seconds', 10))))) {
                 $attempt = $this->gradingService->grade($attempt, AttemptStatus::AutoSubmitted->value);
 
                 return response()->json($this->gradingService->formatReviewResult($attempt));
@@ -70,7 +70,7 @@ class AttemptController extends Controller
                 return response()->json(['message' => 'Bạn không sở hữu lượt thi này.'], 403);
             }
 
-            if (! $attempt->isInProgress() || $attempt->exam?->status === 'closed') {
+            if (! $attempt->isInProgress() || $attempt->exam->isClosed()) {
                 return response()->json(['message' => 'Lượt thi đã kết thúc hoặc đã nộp bài.'], 422);
             }
 
@@ -125,74 +125,92 @@ class AttemptController extends Controller
 
     public function cheatLog(Request $request, int $id): JsonResponse
     {
-        $attempt = ExamAttempt::with('exam')->findOrFail($id);
+        return DB::transaction(function () use ($request, $id) {
+            $attempt = ExamAttempt::with('exam')->findOrFail($id);
+            Exam::whereKey($attempt->exam_id)->lockForUpdate()->firstOrFail();
+            $attempt = ExamAttempt::with('exam')->whereKey($id)->lockForUpdate()->firstOrFail();
 
-        if ($attempt->student_id !== $request->user()->id) {
-            return response()->json(['message' => 'Bạn không sở hữu lượt thi này.'], 403);
-        }
+            if ($attempt->student_id !== $request->user()->id) {
+                return response()->json(['message' => 'Bạn không sở hữu lượt thi này.'], 403);
+            }
 
-        if (! $attempt->isInProgress() || $attempt->exam?->status === 'closed') {
-            return response()->json(['message' => 'Lượt thi đã kết thúc.'], 422);
-        }
+            if (! $attempt->isInProgress() || $attempt->exam->isClosed()) {
+                return response()->json(['message' => 'Lượt thi đã kết thúc.'], 422);
+            }
 
-        $validated = $request->validate([
-            'violation_type' => ['required', Rule::enum(ViolationType::class)],
-            'details' => 'nullable|string|max:255',
-        ]);
+            $validated = $request->validate([
+                'violation_type' => ['required', Rule::enum(ViolationType::class)],
+                'details' => 'nullable|string|max:255',
+            ]);
 
-        CheatLog::create([
-            'attempt_id' => $attempt->id,
-            'violation_type' => $validated['violation_type'],
-            'details' => $validated['details'] ?? null,
-            'detected_at' => now(),
-        ]);
+            CheatLog::create([
+                'attempt_id' => $attempt->id,
+                'violation_type' => $validated['violation_type'],
+                'details' => $validated['details'] ?? null,
+                'detected_at' => now(),
+            ]);
 
-        $attempt->increment('violation_count');
-        $attempt->refresh();
+            $attempt->increment('violation_count');
+            $attempt->refresh();
 
-        $maxWarnings = $attempt->exam->max_cheat_warnings;
-        $isViolated = ($attempt->violation_count >= $maxWarnings);
+            $maxWarnings = $attempt->exam->max_cheat_warnings;
+            $isViolated = ($attempt->violation_count >= $maxWarnings);
 
-        if ($isViolated) {
-            $this->gradingService->grade($attempt, AttemptStatus::Violated->value);
+            if ($isViolated) {
+                $this->gradingService->grade($attempt, AttemptStatus::Violated->value);
+
+                return response()->json([
+                    'message' => "Bạn đã vi phạm quy chế thi vượt quá {$maxWarnings} lần. Bài thi đã bị hệ thống tự động đình chỉ và thu hồi.",
+                    'violation_count' => $attempt->violation_count,
+                    'max_cheat_warnings' => $maxWarnings,
+                    'force_submitted' => true,
+                ], 403);
+            }
 
             return response()->json([
-                'message' => "Bạn đã vi phạm quy chế thi vượt quá {$maxWarnings} lần. Bài thi đã bị hệ thống tự động đình chỉ và thu hồi.",
+                'message' => "Cảnh báo vi phạm quy chế thi lần {$attempt->violation_count}/{$maxWarnings}.",
                 'violation_count' => $attempt->violation_count,
                 'max_cheat_warnings' => $maxWarnings,
-                'force_submitted' => true,
-            ], 403);
-        }
-
-        return response()->json([
-            'message' => "Cảnh báo vi phạm quy chế thi lần {$attempt->violation_count}/{$maxWarnings}.",
-            'violation_count' => $attempt->violation_count,
-            'max_cheat_warnings' => $maxWarnings,
-            'force_submitted' => false,
-        ]);
+                'force_submitted' => false,
+            ]);
+        });
     }
 
     public function submit(Request $request, int $id): JsonResponse
     {
-        $attempt = ExamAttempt::with('exam')->findOrFail($id);
+        return DB::transaction(function () use ($request, $id) {
+            $attempt = ExamAttempt::with('exam')->findOrFail($id);
+            Exam::whereKey($attempt->exam_id)->lockForUpdate()->firstOrFail();
+            $attempt = ExamAttempt::with('exam')->whereKey($id)->lockForUpdate()->firstOrFail();
 
-        if ($attempt->student_id !== $request->user()->id) {
-            return response()->json(['message' => 'Bạn không sở hữu lượt thi này.'], 403);
-        }
+            if ($attempt->student_id !== $request->user()->id) {
+                return response()->json(['message' => 'Bạn không sở hữu lượt thi này.'], 403);
+            }
 
-        if (! $attempt->isInProgress()) {
-            return response()->json($this->gradingService->formatReviewResult($attempt));
-        }
+            if (! $attempt->isInProgress()) {
+                return response()->json($this->gradingService->formatReviewResult($attempt));
+            }
 
-        $finalAnswers = $request->input('answers', []);
-        $gradedAttempt = $this->gradingService->grade($attempt, AttemptStatus::Submitted->value, $finalAnswers);
+            $graceSeconds = (int) SystemSetting::getValue('grace_period_seconds', config('exam.default_grace_period_seconds', 10));
+            if ($attempt->exam->isClosed() || now()->gt($attempt->expires_at->copy()->addSeconds($graceSeconds))) {
+                $gradedAttempt = $this->gradingService->grade($attempt, AttemptStatus::AutoSubmitted->value);
+            } else {
+                $validated = $request->validate([
+                    'answers' => 'sometimes|array',
+                    'answers.*.question_id' => 'required|integer',
+                    'answers.*.selected_option_id' => 'nullable|integer',
+                    'answers.*.is_flagged' => 'nullable|boolean',
+                ]);
+                $gradedAttempt = $this->gradingService->grade($attempt, AttemptStatus::Submitted->value, $validated['answers'] ?? []);
+            }
 
-        $result = $this->gradingService->formatReviewResult($gradedAttempt);
+            $result = $this->gradingService->formatReviewResult($gradedAttempt);
 
-        return response()->json([
-            'message' => 'Nộp bài thi thành công.',
-            'result' => $result,
-        ]);
+            return response()->json([
+                'message' => 'Nộp bài thi thành công.',
+                'result' => $result,
+            ]);
+        });
     }
 
     public function result(Request $request, int $id): JsonResponse
@@ -201,6 +219,13 @@ class AttemptController extends Controller
 
         if ($attempt->student_id !== $request->user()->id && ! $request->user()->isTeacher() && ! $request->user()->isAdmin()) {
             return response()->json(['message' => 'Bạn không có quyền xem kết quả này.'], 403);
+        }
+
+        if ($attempt->isInProgress() && ($attempt->exam->isClosed() || now()->gt($attempt->expires_at))) {
+            $attempt = $this->gradingService->grade($attempt, AttemptStatus::AutoSubmitted->value);
+        }
+        if ($attempt->isInProgress()) {
+            return response()->json(['message' => 'Bài thi đang trong quá trình làm bài, vui lòng nộp bài trước khi xem kết quả.'], 422);
         }
 
         return response()->json($this->gradingService->formatReviewResult($attempt));
