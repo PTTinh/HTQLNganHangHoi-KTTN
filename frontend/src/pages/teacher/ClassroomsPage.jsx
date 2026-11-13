@@ -500,7 +500,7 @@ export default function ClassroomsPage() {
         }
       />
 
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
+      <div className="app-toolbar" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
         <Input
           placeholder="Tìm kiếm lớp học..."
           prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
@@ -605,7 +605,7 @@ export default function ClassroomsPage() {
             ? `Lớp: ${selectedClass.name} (${selectedClass.class_code})`
             : 'Chi tiết lớp'
         }
-        width={960}
+        size="min(960px, 100vw)"
         open={Boolean(selectedClass)}
         onClose={() => {
           setSelectedClass(null);

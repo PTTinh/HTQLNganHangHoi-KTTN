@@ -8,6 +8,7 @@ export default function App() {
   return (
     <ConfigProvider
       locale={viVN}
+      table={{ scroll: { x: 800 } }}
       theme={{
         token: {
           colorPrimary: '#2563eb',

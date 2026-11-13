@@ -1,4 +1,5 @@
 import React from 'react';
+import { FileTextOutlined } from '@ant-design/icons';
 
 export default function BrandLogo({ dark = false, collapsed = false }) {
   const strokeColor = dark ? '#ffffff' : '#2563eb';
@@ -20,12 +21,7 @@ export default function BrandLogo({ dark = false, collapsed = false }) {
           flexShrink: 0,
         }}
       >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <rect x="4" y="3" width="16" height="18" rx="3" stroke={strokeColor} strokeWidth="2" />
-          <path d="M8 8.5H16" stroke={strokeColor} strokeWidth="2" strokeLinecap="round" />
-          <path d="M8 12.5H16" stroke={strokeColor} strokeWidth="2" strokeLinecap="round" />
-          <path d="M8 16.5H12.5" stroke={strokeColor} strokeWidth="2" strokeLinecap="round" />
-        </svg>
+        <FileTextOutlined style={{ fontSize: 18, color: strokeColor }} />
       </div>
       {!collapsed && (
         <span

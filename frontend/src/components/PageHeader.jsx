@@ -11,6 +11,7 @@ export default function PageHeader({
 }) {
   return (
     <div
+      className="page-header"
       style={{
         display: 'flex',
         alignItems: 'flex-start',
@@ -72,7 +73,7 @@ export default function PageHeader({
       </div>
 
       {extra && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <div className="page-header-actions" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           {extra}
         </div>
       )}

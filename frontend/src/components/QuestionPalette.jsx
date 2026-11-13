@@ -1,0 +1,36 @@
+import { FlagOutlined } from '@ant-design/icons';
+
+export default function QuestionPalette({ questions, answers, flags, currentIndex, onSelect }) {
+  const answeredCount = questions.filter((q) => Boolean(answers[q.question_id])).length;
+  const flaggedCount = questions.filter((q) => flags[q.question_id]).length;
+
+  return (
+    <div>
+      <div className="question-palette" aria-label="Chuyển đến câu hỏi">
+        {questions.map((question, index) => {
+          const answered = Boolean(answers[question.question_id]);
+          const flagged = Boolean(flags[question.question_id]);
+          const current = index === currentIndex;
+          return (
+            <button
+              key={question.question_id}
+              type="button"
+              className={`question-palette-item ${answered ? 'is-answered' : ''} ${flagged ? 'is-flagged' : ''} ${current ? 'is-current' : ''}`}
+              aria-label={`Câu ${index + 1}, ${answered ? 'đã trả lời' : 'chưa trả lời'}${flagged ? ', đánh dấu xem lại' : ''}`}
+              aria-current={current ? 'step' : undefined}
+              onClick={() => onSelect(index)}
+            >
+              {index + 1}
+              {flagged && <FlagOutlined className="question-palette-flag" />}
+            </button>
+          );
+        })}
+      </div>
+      <div className="question-palette-legend">
+        <span><i className="palette-dot palette-dot--answered" />Đã trả lời ({answeredCount})</span>
+        <span><FlagOutlined style={{ color: 'var(--warning)' }} />Đánh dấu xem lại ({flaggedCount})</span>
+        <span><i className="palette-dot" />Chưa trả lời ({questions.length - answeredCount})</span>
+      </div>
+    </div>
+  );
+}

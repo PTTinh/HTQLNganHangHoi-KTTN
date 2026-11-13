@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Card,
   Table,
@@ -20,6 +20,7 @@ import {
 } from '@ant-design/icons';
 import api from '../../api/client';
 import PageHeader from '../../components/PageHeader';
+import useDebouncedValue from '../../hooks/useDebouncedValue';
 
 const ROLE_META = {
   admin: { label: 'Quản trị viên', cls: 'app-pill--red' },
@@ -32,6 +33,8 @@ export default function UsersPage() {
   const [loading, setLoading] = useState(false);
   const [pagination, setPagination] = useState({ current: 1, pageSize: 15, total: 0 });
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search);
+  const latestRequestRef = useRef(0);
   const [roleFilter, setRoleFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [selectedRowKeys, setSelectedRowKeys] = useState([]);
@@ -47,17 +50,19 @@ export default function UsersPage() {
 
   const fetchUsers = useCallback(
     async (page = 1) => {
+      const requestId = ++latestRequestRef.current;
       setLoading(true);
       try {
         const res = await api.get('/admin/users', {
           params: {
             page,
             per_page: pagination.pageSize,
-            search: search || undefined,
+            search: debouncedSearch || undefined,
             role: roleFilter || undefined,
             status: statusFilter || undefined,
           },
         });
+        if (requestId !== latestRequestRef.current) return;
         setUsers(res.data.data);
         setPagination({
           current: res.data.current_page,
@@ -66,12 +71,12 @@ export default function UsersPage() {
         });
         setSelectedRowKeys([]);
       } catch {
-        message.error('Không thể tải danh sách người dùng.');
+        if (requestId === latestRequestRef.current) message.error('Không thể tải danh sách người dùng.');
       } finally {
-        setLoading(false);
+        if (requestId === latestRequestRef.current) setLoading(false);
       }
     },
-    [pagination.pageSize, search, roleFilter, statusFilter]
+    [pagination.pageSize, debouncedSearch, roleFilter, statusFilter]
   );
 
   useEffect(() => {
@@ -285,6 +290,7 @@ export default function UsersPage() {
       />
 
       <div
+        className="app-toolbar"
         style={{
           display: 'flex',
           justifyContent: 'space-between',
@@ -388,6 +394,7 @@ export default function UsersPage() {
           }}
           pagination={{
             ...pagination,
+            showSizeChanger: false,
             onChange: (p) => fetchUsers(p),
             showTotal: (total) => `Tổng số ${total} tài khoản`,
             style: { padding: '12px 20px', margin: 0 },

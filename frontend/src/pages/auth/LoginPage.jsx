@@ -236,6 +236,7 @@ export default function LoginPage() {
       <div
         style={{
           flex: 1,
+          minWidth: 0,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
@@ -245,6 +246,7 @@ export default function LoginPage() {
         }}
       >
         <div
+          className="login-form-card"
           style={{
             width: '100%',
             maxWidth: 432,
@@ -312,7 +314,7 @@ export default function LoginPage() {
               ]}
               style={{ marginBottom: 16 }}
             >
-              <Input placeholder="Ví dụ: teacher@demo.vn" size="large" />
+              <Input placeholder="Ví dụ: teacher@demo.vn" size="large" autoComplete="username" inputMode="email" />
             </Form.Item>
 
             <Form.Item
@@ -321,7 +323,7 @@ export default function LoginPage() {
               rules={[{ required: true, message: 'Vui lòng nhập mật khẩu!' }]}
               style={{ marginBottom: 22 }}
             >
-              <Input.Password placeholder="Nhập mật khẩu" size="large" />
+              <Input.Password placeholder="Nhập mật khẩu" size="large" autoComplete="current-password" />
             </Form.Item>
 
             <Button

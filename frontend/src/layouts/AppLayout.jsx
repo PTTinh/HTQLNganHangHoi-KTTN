@@ -184,20 +184,25 @@ export default function AppLayout() {
 
   const renderSidebarContent = (isCompact) => (
     <div className="app-sider-inner">
-      <div
+      <button
+        type="button"
+        aria-label="Về trang tổng quan"
         onClick={() => handleNavClick(`/${role}/dashboard`)}
         style={{
           height: 64,
           display: 'flex',
           alignItems: 'center',
           padding: isCompact ? '0 20px' : '0 20px',
-          borderBottom: '1px solid #f1f5f9',
           cursor: 'pointer',
           flexShrink: 0,
+          background: 'transparent',
+          border: 0,
+          borderBottom: '1px solid #f1f5f9',
+          width: '100%',
         }}
       >
         <BrandLogo collapsed={isCompact} />
-      </div>
+      </button>
 
       <div className="app-sider-nav">
         {navGroups.map((group, idx) => (
@@ -213,6 +218,8 @@ export default function AppLayout() {
                   type="button"
                   onClick={() => handleNavClick(item.key)}
                   className={`app-nav-item ${active ? 'is-active' : ''}`}
+                  aria-label={item.label}
+                  aria-current={active ? 'page' : undefined}
                   title={isCompact ? item.label : undefined}
                   style={{
                     justifyContent: isCompact ? 'center' : 'flex-start',
@@ -265,6 +272,7 @@ export default function AppLayout() {
           onClick={handleLogout}
           className="app-nav-item"
           title={isCompact ? 'Đăng xuất' : undefined}
+          aria-label="Đăng xuất"
           style={{
             justifyContent: isCompact ? 'center' : 'flex-start',
             padding: isCompact ? '10px 0' : '10px 14px',
@@ -305,9 +313,10 @@ export default function AppLayout() {
         placement="left"
         open={isMobile && mobileOpen}
         onClose={() => setMobileOpen(false)}
-        width={260}
+        size="min(280px, 100vw)"
+        title="Điều hướng"
         styles={{ body: { padding: 0 } }}
-        closable={false}
+        closable
       >
         {renderSidebarContent(false)}
       </Drawer>
@@ -361,8 +370,8 @@ export default function AppLayout() {
                 whiteSpace: 'nowrap',
               }}
             >
-              <span>{roleInfo.section}</span>
-              <span style={{ color: '#cbd5e1' }}>/</span>
+              <span className="app-header-section">{roleInfo.section}</span>
+              <span className="app-header-section" style={{ color: '#cbd5e1' }}>/</span>
               <span
                 style={{
                   color: '#334155',
@@ -377,11 +386,12 @@ export default function AppLayout() {
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexShrink: 0 }}>
-            <span className={`app-pill ${roleInfo.pillClass}`}>{roleInfo.label}</span>
+            <span className={`app-pill app-header-role ${roleInfo.pillClass}`}>{roleInfo.label}</span>
 
             <Dropdown menu={{ items: userDropdownItems }} trigger={['click']} placement="bottomRight">
               <button
                 type="button"
+                aria-label={`Tài khoản ${user?.full_name || 'Người dùng'}`}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -412,7 +422,7 @@ export default function AppLayout() {
                   {getInitials(user?.full_name)}
                 </span>
                 {!isMobile && (
-                  <span style={{ fontSize: 13, fontWeight: 600, color: '#0f172a' }}>
+                  <span title={user?.full_name} style={{ fontSize: 13, fontWeight: 600, color: '#0f172a', maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {user?.full_name || 'Người dùng'}
                   </span>
                 )}

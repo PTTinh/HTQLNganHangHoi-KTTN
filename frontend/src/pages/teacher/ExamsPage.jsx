@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Card,
@@ -16,6 +16,7 @@ import { PlusOutlined, SearchOutlined, LockOutlined } from '@ant-design/icons';
 import api from '../../api/client';
 import MathContent from '../../components/MathContent';
 import PageHeader from '../../components/PageHeader';
+import useDebouncedValue from '../../hooks/useDebouncedValue';
 
 const STATUS_META = {
   published: { label: 'Đang mở', cls: 'app-pill--green' },
@@ -25,8 +26,11 @@ const STATUS_META = {
 
 export default function ExamsPage() {
   const [exams, setExams] = useState([]);
+  const [pagination, setPagination] = useState({ current: 1, pageSize: 10, total: 0 });
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search);
+  const latestRequestRef = useRef(0);
   const [statusFilter, setStatusFilter] = useState('');
   const [previewExam, setPreviewExam] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -44,22 +48,27 @@ export default function ExamsPage() {
     }
   };
 
-  const fetchExams = useCallback(async () => {
+  const fetchExams = useCallback(async (page = 1) => {
+    const requestId = ++latestRequestRef.current;
     setLoading(true);
     try {
       const res = await api.get('/teacher/exams', {
         params: {
-          search: search || undefined,
+          page,
+          per_page: 10,
+          search: debouncedSearch || undefined,
           status: statusFilter || undefined,
         },
       });
+      if (requestId !== latestRequestRef.current) return;
       setExams(res.data.data || []);
+      setPagination({ current: res.data.current_page, pageSize: 10, total: res.data.total });
     } catch {
-      message.error('Không thể tải danh sách đề thi.');
+      if (requestId === latestRequestRef.current) message.error('Không thể tải danh sách đề thi.');
     } finally {
-      setLoading(false);
+      if (requestId === latestRequestRef.current) setLoading(false);
     }
-  }, [search, statusFilter]);
+  }, [debouncedSearch, statusFilter]);
 
   useEffect(() => {
     const load = setTimeout(() => {
@@ -299,7 +308,7 @@ export default function ExamsPage() {
         }
       />
 
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
+      <div className="app-toolbar" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
         <Input
           placeholder="Tìm tên kỳ thi hoặc mã phòng..."
           prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
@@ -326,7 +335,7 @@ export default function ExamsPage() {
       <Card
         className="app-card"
         variant="borderless"
-        title={`Danh sách đề thi · ${exams.length} kỳ thi`}
+        title={`Danh sách đề thi · ${pagination.total} kỳ thi`}
         styles={{ body: { padding: 0 } }}
       >
         <Table
@@ -336,7 +345,9 @@ export default function ExamsPage() {
           rowKey="id"
           loading={loading}
           pagination={{
-            pageSize: 10,
+            ...pagination,
+            showSizeChanger: false,
+            onChange: (page) => fetchExams(page),
             style: { padding: '12px 20px', margin: 0 },
           }}
         />

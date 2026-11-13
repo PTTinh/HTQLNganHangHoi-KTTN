@@ -370,7 +370,7 @@ export default function StudentExamsPage() {
             loading={joiningByCode}
             onClick={handleJoinByCode}
             icon={<ArrowRightOutlined />}
-            iconPosition="end"
+            iconPlacement="end"
           >
             Vào thi nhanh
           </Button>

@@ -24,6 +24,7 @@ import {
 import api from '../../api/client';
 import MathContent from '../../components/MathContent';
 import PageHeader from '../../components/PageHeader';
+import DateTimeField from '../../components/DateTimeField';
 
 const STEP_LABELS = [
   '1  Thông tin chung & Giám sát',
@@ -45,8 +46,8 @@ export default function ExamCreateEditPage() {
   const [attemptsCount, setAttemptsCount] = useState(0);
   const [savedExamId, setSavedExamId] = useState(null);
   const [initialDates] = useState(() => ({
-    start_time: new Date().toISOString().slice(0, 16),
-    end_time: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 16),
+    start_time: new Date().toISOString(),
+    end_time: new Date(Date.now() + 7 * 86400000).toISOString(),
   }));
   const structureLocked = isEdit && attemptsCount > 0;
 
@@ -96,8 +97,8 @@ export default function ExamCreateEditPage() {
         subject_id: ex.subject_id,
         exam_type: ex.exam_type,
         duration_minutes: ex.duration_minutes,
-        start_time: ex.start_time?.slice(0, 16),
-        end_time: ex.end_time?.slice(0, 16),
+        start_time: ex.start_time,
+        end_time: ex.end_time,
         max_attempts: ex.max_attempts,
         grading_method: ex.grading_method || 'highest',
         total_score_scale: ex.total_score_scale,
@@ -282,7 +283,7 @@ export default function ExamCreateEditPage() {
 
       {/* Horizontal Stepper Bar matching Figma */}
       <div
-        className="app-card"
+        className="app-card exam-stepper"
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(3, 1fr)',
@@ -434,22 +435,32 @@ export default function ExamCreateEditPage() {
                 </Row>
 
                 <Row gutter={12}>
-                  <Col xs={12}>
+                  <Col xs={24} sm={12}>
                     <Form.Item
                       name="start_time"
                       label="Thời gian mở đề"
                       rules={[{ required: true }]}
                     >
-                      <Input disabled={structureLocked} type="datetime-local" />
+                      <DateTimeField disabled={structureLocked} />
                     </Form.Item>
                   </Col>
-                  <Col xs={12}>
+                  <Col xs={24} sm={12}>
                     <Form.Item
                       name="end_time"
                       label="Thời gian đóng đề"
-                      rules={[{ required: true }]}
+                      dependencies={['start_time']}
+                      rules={[
+                        { required: true, message: 'Vui lòng chọn thời gian đóng đề.' },
+                        ({ getFieldValue }) => ({
+                          validator(_, value) {
+                            return !value || new Date(value) > new Date(getFieldValue('start_time'))
+                              ? Promise.resolve()
+                              : Promise.reject(new Error('Thời gian đóng đề phải sau thời gian mở đề.'));
+                          },
+                        }),
+                      ]}
                     >
-                      <Input type="datetime-local" />
+                      <DateTimeField />
                     </Form.Item>
                   </Col>
                 </Row>

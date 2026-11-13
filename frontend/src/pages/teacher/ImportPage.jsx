@@ -27,11 +27,14 @@ import {
 import api from '../../api/client';
 import { renderAsync } from 'docx-preview';
 import PageHeader from '../../components/PageHeader';
+import MathContent from '../../components/MathContent';
+import DateTimeField from '../../components/DateTimeField';
 
 export default function ImportPage() {
   const [uploading, setUploading] = useState(false);
   const [importResult, setImportResult] = useState(null);
   const [questions, setQuestions] = useState([]);
+  const [onlyErrors, setOnlyErrors] = useState(false);
   const [categories, setCategories] = useState([]);
   const [classrooms, setClassrooms] = useState([]);
   const [subjects, setSubjects] = useState([]);
@@ -105,12 +108,14 @@ export default function ImportPage() {
     if (importResult?.import_id) {
       try {
         await api.delete(`/teacher/imports/${importResult.import_id}`);
-      } catch {
-        // ignore
+      } catch (error) {
+        message.error(error.response?.data?.message || 'Không thể xóa bản nháp. Vui lòng thử lại.');
+        return;
       }
     }
     setImportResult(null);
     setQuestions([]);
+    setOnlyErrors(false);
     fetchHistory();
   };
 
@@ -128,6 +133,7 @@ export default function ImportPage() {
     setUploading(true);
     try {
       const res = await api.get(`/teacher/imports/${id}`);
+      setOnlyErrors(false);
       setImportResult(res.data);
       const firstCatId = categories[0]?.id || null;
       const loadedQs = (res.data.draft_questions || []).map((q) => ({
@@ -167,6 +173,7 @@ export default function ImportPage() {
     formData.append('file', file);
 
     setUploading(true);
+    setOnlyErrors(false);
     setImportResult(null);
     try {
       const res = await api.post('/teacher/imports/parse', formData, {
@@ -195,11 +202,9 @@ export default function ImportPage() {
     }
   };
 
-  const updateQuestion = (index, field, value) => {
-    const updated = [...questions];
-    updated[index][field] = value;
-
-    const q = updated[index];
+  const updateQuestion = (index, field, value, overrides = {}) => {
+    const q = { ...questions[index], ...overrides, [field]: value };
+    const updated = questions.map((question, questionIndex) => questionIndex === index ? q : question);
     const errors = [...(q.answer_key_errors || [])];
     if (!q.content || !q.content.trim()) errors.push('Nội dung câu hỏi bị trống.');
     const labels = (q.options || []).map((o) => o.label);
@@ -230,13 +235,8 @@ export default function ImportPage() {
   };
 
   const handleSelectCorrectOption = (qIndex, optIndex) => {
-    const updated = [...questions];
-    const opts = updated[qIndex].options;
-    opts.forEach((o, i) => {
-      o.is_correct = i === optIndex;
-    });
-    updated[qIndex].answer_key_errors = [];
-    updateQuestion(qIndex, 'options', opts);
+    const opts = questions[qIndex].options.map((option, index) => ({ ...option, is_correct: index === optIndex }));
+    updateQuestion(qIndex, 'options', opts, { answer_key_errors: [] });
   };
 
   const handleApplyBatchCategory = (catId) => {
@@ -415,8 +415,8 @@ export default function ImportPage() {
                     title: importResult.original_filename.replace(/\.(docx|pdf)$/i, ''),
                     subject_id: subjects[0]?.id,
                     duration_minutes: 45,
-                    start_time: new Date().toISOString().slice(0, 16),
-                    end_time: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 16),
+                    start_time: new Date().toISOString(),
+                    end_time: new Date(Date.now() + 7 * 86400000).toISOString(),
                   });
                   setIsExamModalOpen(true);
                 }}
@@ -431,6 +431,7 @@ export default function ImportPage() {
       {!importResult ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
           <div
+            className="import-upload"
             style={{
               background: '#ffffff',
               borderRadius: 14,
@@ -440,6 +441,7 @@ export default function ImportPage() {
             }}
           >
             <Upload.Dragger
+              disabled={uploading}
               accept=".docx,.pdf"
               beforeUpload={(file) => {
                 handleUpload(file);
@@ -491,10 +493,12 @@ export default function ImportPage() {
 
             <div style={{ marginTop: 12 }}>
               <Button
+                disabled={uploading}
                 style={{ minWidth: 260 }}
                 onClick={async () => {
                   try {
                     const response = await fetch('/storage/samples/de_thi_mau.docx');
+                    if (!response.ok) throw new Error('Sample document unavailable');
                     const blob = await response.blob();
                     const file = new File([blob], 'de_thi_mau.docx', { type: blob.type });
                     handleUpload(file);
@@ -549,9 +553,16 @@ export default function ImportPage() {
                     <ExclamationCircleOutlined /> {totalErrors} câu cần sửa lỗi
                   </span>
                 )}
+                <Button
+                  type={onlyErrors ? 'primary' : 'default'}
+                  onClick={() => setOnlyErrors((value) => !value)}
+                  aria-pressed={onlyErrors}
+                >
+                  {onlyErrors ? 'Hiện tất cả câu hỏi' : 'Chỉ hiện câu cần sửa'}
+                </Button>
               </Space>
 
-              <Space wrap>
+              <Space className="app-toolbar" wrap>
                 <span style={{ fontSize: 13, color: '#64748b' }}>Gán danh mục cho tất cả:</span>
                 <Select
                   style={{ width: 240 }}
@@ -559,18 +570,24 @@ export default function ImportPage() {
                   onChange={handleApplyBatchCategory}
                   options={flattenCategories(categories)}
                 />
-                <Button danger onClick={handleCancelDraft}>
-                  Hủy &amp; Xóa nháp
-                </Button>
+                <Popconfirm
+                  title="Xóa bản nháp này?"
+                  description="Các chỉnh sửa trong bản nháp sẽ bị mất."
+                  onConfirm={handleCancelDraft}
+                  okText="Xóa bản nháp"
+                  cancelText="Giữ lại"
+                >
+                  <Button danger>Hủy &amp; Xóa nháp</Button>
+                </Popconfirm>
               </Space>
             </div>
           </Card>
 
           {/* Split-Screen */}
-          <Row gutter={16}>
+          <Row gutter={[16, 16]}>
             <Col xs={24} lg={11}>
               <Card
-                className="app-card"
+                className="app-card import-preview"
                 variant="borderless"
                 title={
                   <Space>
@@ -578,13 +595,12 @@ export default function ImportPage() {
                     <span>Bản xem trước file gốc ({importResult.original_filename})</span>
                   </Space>
                 }
-                style={{ height: 'calc(100vh - 250px)', overflowY: 'auto' }}
               >
                 {importResult.file_type === 'pdf' ? (
                   <iframe
                     src={importResult.file_url}
                     title="PDF Preview"
-                    style={{ width: '100%', height: 'calc(100vh - 320px)', border: 'none' }}
+                    style={{ width: '100%', border: 'none' }}
                   />
                 ) : (
                   <div
@@ -596,8 +612,11 @@ export default function ImportPage() {
             </Col>
 
             <Col xs={24} lg={13}>
-              <div style={{ height: 'calc(100vh - 250px)', overflowY: 'auto', paddingRight: 6 }}>
-                {questions.map((q, qIndex) => (
+              <div className="import-questions">
+                {onlyErrors && totalErrors === 0 && (
+                  <Alert type="success" showIcon title="Không còn câu hỏi cần sửa lỗi." />
+                )}
+                {questions.map((q, qIndex) => (!onlyErrors || q.has_error) && (
                   <Card
                     key={q.temp_id || qIndex}
                     size="small"
@@ -617,7 +636,7 @@ export default function ImportPage() {
                           gap: 8,
                         }}
                       >
-                        <Space size={8}>
+                        <Space size={8} wrap>
                           <strong style={{ color: '#0f172a' }}>Câu {qIndex + 1}</strong>
                           {q.source_page != null && (
                             <span className="app-pill app-pill--blue">Trang {q.source_page}</span>
@@ -628,7 +647,7 @@ export default function ImportPage() {
                             <span className="app-pill app-pill--green">Hợp lệ</span>
                           )}
                         </Space>
-                        <Space size={8}>
+                        <Space className="app-toolbar" size={8} wrap>
                           <Select
                             size="small"
                             style={{ width: 135 }}
@@ -656,7 +675,7 @@ export default function ImportPage() {
                       <Alert
                         type="error"
                         showIcon
-                        message={q.errors.join(' | ')}
+                        title={(q.errors || []).join(' | ')}
                         style={{ marginBottom: 12 }}
                       />
                     )}
@@ -667,6 +686,17 @@ export default function ImportPage() {
                       onChange={(e) => updateQuestion(qIndex, 'content', e.target.value)}
                       style={{ marginBottom: 12 }}
                     />
+
+                    <div className="question-preview">
+                      <div style={{ fontSize: 12, color: '#64748b', marginBottom: 6 }}>Xem trước câu hỏi</div>
+                      <MathContent content={q.content} />
+                      {(q.options || []).map((option, index) => (
+                        <div key={index}>
+                          <strong>{option.label}. </strong><MathContent content={option.content} />
+                        </div>
+                      ))}
+                      {q.explanation && <MathContent content={q.explanation} />}
+                    </div>
 
                     <div style={{ marginBottom: 8, fontSize: 12, color: '#64748b' }}>
                       Chọn nút tròn trước phương án để xác định đáp án đúng:
@@ -695,8 +725,7 @@ export default function ImportPage() {
                           size="small"
                           value={opt.content}
                           onChange={(e) => {
-                            const newOpts = [...q.options];
-                            newOpts[optIndex].content = e.target.value;
+                            const newOpts = q.options.map((option, index) => index === optIndex ? { ...option, content: e.target.value } : option);
                             updateQuestion(qIndex, 'options', newOpts);
                           }}
                         />
@@ -754,6 +783,7 @@ export default function ImportPage() {
       {/* Modal Quick Create Fixed Exam */}
       <Modal
         title="Tạo đề thi cố định từ bộ câu hỏi vừa bóc tách"
+        forceRender
         open={isExamModalOpen}
         onCancel={() => setIsExamModalOpen(false)}
         footer={null}
@@ -804,12 +834,26 @@ export default function ImportPage() {
             </Col>
             <Col xs={24} sm={8}>
               <Form.Item name="start_time" label="Bắt đầu" rules={[{ required: true }]}>
-                <Input type="datetime-local" />
+                <DateTimeField />
               </Form.Item>
             </Col>
             <Col xs={24} sm={8}>
-              <Form.Item name="end_time" label="Kết thúc" rules={[{ required: true }]}>
-                <Input type="datetime-local" />
+              <Form.Item
+                name="end_time"
+                label="Kết thúc"
+                dependencies={['start_time']}
+                rules={[
+                  { required: true, message: 'Vui lòng chọn thời gian kết thúc.' },
+                  ({ getFieldValue }) => ({
+                    validator(_, value) {
+                      return !value || new Date(value) > new Date(getFieldValue('start_time'))
+                        ? Promise.resolve()
+                        : Promise.reject(new Error('Thời gian kết thúc phải sau thời gian bắt đầu.'));
+                    },
+                  }),
+                ]}
+              >
+                <DateTimeField />
               </Form.Item>
             </Col>
           </Row>

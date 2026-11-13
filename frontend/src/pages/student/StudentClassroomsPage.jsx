@@ -324,7 +324,7 @@ export default function StudentClassroomsPage() {
       {/* Drawer Classroom Exams */}
       <Drawer
         title={selectedClass ? `Đề thi lớp: ${selectedClass.name}` : 'Đề thi'}
-        width={740}
+        size="min(740px, 100vw)"
         open={Boolean(selectedClass)}
         onClose={() => setSelectedClass(null)}
       >

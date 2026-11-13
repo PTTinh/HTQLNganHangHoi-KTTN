@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Row,
   Col,
@@ -17,6 +17,7 @@ import {
   message,
   Divider,
   Tabs,
+  Dropdown,
 } from 'antd';
 import {
   PlusOutlined,
@@ -25,10 +26,13 @@ import {
   CloudUploadOutlined,
   DeleteOutlined,
   TagsOutlined,
+  EditOutlined,
+  MoreOutlined,
 } from '@ant-design/icons';
 import api from '../../api/client';
 import MathContent from '../../components/MathContent';
 import PageHeader from '../../components/PageHeader';
+import useDebouncedValue from '../../hooks/useDebouncedValue';
 import { useAuthStore } from '../../stores/authStore';
 
 const DIFFICULTY_META = {
@@ -51,6 +55,7 @@ export default function QuestionBankPage() {
   // Categories
   const [categories, setCategories] = useState([]);
   const [selectedCatId, setSelectedCatId] = useState(null);
+  const [categorySubjectFilter, setCategorySubjectFilter] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [loadingQuestions, setLoadingQuestions] = useState(false);
   const [pagination, setPagination] = useState({ current: 1, pageSize: 10, total: 0 });
@@ -58,9 +63,12 @@ export default function QuestionBankPage() {
 
   // Filters
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search);
+  const latestRequestRef = useRef(0);
   const [difficultyFilter, setDifficultyFilter] = useState('');
   const [scopeFilter, setScopeFilter] = useState('all');
   const [tagFilter, setTagFilter] = useState('');
+  const debouncedTag = useDebouncedValue(tagFilter);
 
   // Category Modal
   const [isCatModalOpen, setIsCatModalOpen] = useState(false);
@@ -110,6 +118,7 @@ export default function QuestionBankPage() {
 
   const fetchQuestions = useCallback(
     async (page = 1) => {
+      const requestId = ++latestRequestRef.current;
       setLoadingQuestions(true);
       try {
         const res = await api.get('/teacher/questions', {
@@ -117,25 +126,28 @@ export default function QuestionBankPage() {
             page,
             per_page: pagination.pageSize,
             category_id: selectedCatId || undefined,
+            subject_id: categorySubjectFilter || undefined,
             difficulty: difficultyFilter || undefined,
-            search: search || undefined,
+            search: debouncedSearch || undefined,
             scope: scopeFilter === 'mine' ? 'mine' : scopeFilter === 'public' ? 'public' : undefined,
-            tag: tagFilter || undefined,
+            tag: debouncedTag || undefined,
           },
         });
+        if (requestId !== latestRequestRef.current) return;
         setQuestions(res.data.data);
+        setSelectedRowKeys([]);
         setPagination({
           current: res.data.current_page,
           pageSize: res.data.per_page,
           total: res.data.total,
         });
       } catch {
-        message.error('Không thể tải danh sách câu hỏi.');
+        if (requestId === latestRequestRef.current) message.error('Không thể tải danh sách câu hỏi.');
       } finally {
-        setLoadingQuestions(false);
+        if (requestId === latestRequestRef.current) setLoadingQuestions(false);
       }
     },
-    [pagination.pageSize, selectedCatId, difficultyFilter, search, scopeFilter, tagFilter]
+    [pagination.pageSize, selectedCatId, categorySubjectFilter, difficultyFilter, debouncedSearch, scopeFilter, debouncedTag]
   );
 
   const fetchFeedbacks = useCallback(async () => {
@@ -191,7 +203,27 @@ export default function QuestionBankPage() {
     return items.map((cat) => {
       const subItems = cat.children_recursive || cat.children || [];
       return {
-        title: `${cat.name} (${cat.questions_count || 0})`,
+        title: (
+          <div className="question-tree-node">
+            <span className="question-tree-label">{cat.name} ({cat.questions_count || 0})</span>
+            <span onClick={(event) => event.stopPropagation()}>
+              <Dropdown
+                trigger={['click']}
+                menu={{
+                  items: [
+                    { key: 'add', label: 'Thêm mục con', icon: <PlusOutlined />, onClick: () => handleOpenCatModal(cat) },
+                    ...((user?.role === 'admin' || cat.created_by === user?.id) ? [
+                      { key: 'edit', label: 'Đổi tên', icon: <EditOutlined />, onClick: () => handleOpenCatModal(null, cat) },
+                      { key: 'delete', label: 'Xóa danh mục', icon: <DeleteOutlined />, danger: true, onClick: () => handleDeleteCategory(cat) },
+                    ] : []),
+                  ],
+                }}
+              >
+                <Button type="text" size="small" icon={<MoreOutlined />} aria-label={`Thao tác với ${cat.name}`} />
+              </Dropdown>
+            </span>
+          </div>
+        ),
         key: cat.id,
         children: subItems.length ? formatTreeData(subItems) : [],
       };
@@ -205,10 +237,32 @@ export default function QuestionBankPage() {
     ]);
 
   const handleOpenCatModal = (parent = null, editing = null) => {
+    setSelectedSubjectId(editing?.subject_id || parent?.subject_id || categorySubjectFilter || subjects[0]?.id);
     setParentCatId(parent?.id || null);
     setEditingCategory(editing);
     setCatName(editing ? editing.name : '');
     setIsCatModalOpen(true);
+  };
+
+  const handleDeleteCategory = (category) => {
+    Modal.confirm({
+      title: `Xóa danh mục "${category.name}"?`,
+      content: 'Chỉ có thể xóa danh mục không chứa câu hỏi hoặc danh mục con.',
+      okText: 'Xóa danh mục',
+      okButtonProps: { danger: true },
+      cancelText: 'Hủy',
+      onOk: async () => {
+        try {
+          await api.delete(`/teacher/categories/${category.id}`);
+          if (selectedCatId === category.id) setSelectedCatId(null);
+          fetchCategories();
+          message.success('Đã xóa danh mục.');
+        } catch (error) {
+          message.error(error.response?.data?.message || 'Không thể xóa danh mục.');
+          throw error;
+        }
+      },
+    });
   };
 
   const handleSaveCategory = async () => {
@@ -669,6 +723,18 @@ export default function QuestionBankPage() {
               style={{ height: '100%' }}
             >
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 14 }}>
+                <Select
+                  aria-label="Lọc danh mục và câu hỏi theo môn học"
+                  placeholder="Tất cả môn học"
+                  allowClear
+                  value={categorySubjectFilter}
+                  options={subjects.map((subject) => ({ label: subject.name, value: subject.id }))}
+                  onChange={(value) => {
+                    setCategorySubjectFilter(value || null);
+                    setSelectedCatId(null);
+                    setSelectedRowKeys([]);
+                  }}
+                />
                 <Button
                   icon={<PlusOutlined />}
                   block
@@ -702,7 +768,7 @@ export default function QuestionBankPage() {
               ) : (
                 <Tree
                   blockNode
-                  treeData={formatTreeData(categories)}
+                  treeData={formatTreeData(categories.filter((category) => !categorySubjectFilter || category.subject_id === categorySubjectFilter))}
                   selectedKeys={selectedCatId ? [selectedCatId] : []}
                   onSelect={(selectedKeys) => {
                     setSelectedCatId(selectedKeys[0] || null);
@@ -842,6 +908,7 @@ export default function QuestionBankPage() {
                 }}
                 pagination={{
                   ...pagination,
+                  showSizeChanger: false,
                   onChange: (p) => fetchQuestions(p),
                   showTotal: (total) => `Tổng số ${total} câu hỏi`,
                   style: { padding: '12px 20px', margin: 0 },
@@ -909,8 +976,9 @@ export default function QuestionBankPage() {
 
       {/* Drawer Create / Edit Question */}
       <Drawer
+        forceRender
         title={editingQuestion ? 'Chỉnh sửa câu hỏi' : 'Tạo câu hỏi trắc nghiệm mới'}
-        width={760}
+        size="min(760px, 100vw)"
         open={isDrawerOpen}
         onClose={() => setIsDrawerOpen(false)}
         footer={
@@ -1012,11 +1080,12 @@ export default function QuestionBankPage() {
                 {fields.map((field, index) => {
                   const label = ['A', 'B', 'C', 'D'][index];
                   const isCorrect = Boolean(watchedOptions?.[index]?.is_correct);
+                  const { key: fieldKey, ...fieldProps } = field;
                   return (
-                    <Row key={field.key} gutter={12} align="middle" style={{ marginBottom: 12 }}>
+                    <Row key={fieldKey} gutter={12} align="middle" style={{ marginBottom: 12 }}>
                       <Col span={3} style={{ textAlign: 'center' }}>
                         <Form.Item
-                          {...field}
+                          {...fieldProps}
                           name={[field.name, 'is_correct']}
                           valuePropName="checked"
                           noStyle
@@ -1037,7 +1106,7 @@ export default function QuestionBankPage() {
                       </Col>
                       <Col span={21}>
                         <Form.Item
-                          {...field}
+                          {...fieldProps}
                           name={[field.name, 'content']}
                           rules={[{ required: true, message: 'Vui lòng nhập nội dung đáp án!' }]}
                           noStyle

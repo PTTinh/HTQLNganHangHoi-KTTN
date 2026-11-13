@@ -1,37 +1,42 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Card, Table, Button, Input, Space, Modal, Form, message, Popconfirm } from 'antd';
 import { PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import api from '../../api/client';
 import PageHeader from '../../components/PageHeader';
+import useDebouncedValue from '../../hooks/useDebouncedValue';
 
 export default function SubjectsPage() {
   const [subjects, setSubjects] = useState([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search);
+  const latestRequestRef = useRef(0);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingSubject, setEditingSubject] = useState(null);
   const [form] = Form.useForm();
 
   const fetchSubjects = useCallback(async () => {
+    const requestId = ++latestRequestRef.current;
     setLoading(true);
     try {
       const res = await api.get('/admin/subjects', {
-        params: { all: true, search: search || undefined },
+        params: { all: true, search: debouncedSearch || undefined },
       });
+      if (requestId !== latestRequestRef.current) return;
       setSubjects(res.data);
     } catch {
-      message.error('Không thể tải danh sách môn học.');
+      if (requestId === latestRequestRef.current) message.error('Không thể tải danh sách môn học.');
     } finally {
-      setLoading(false);
+      if (requestId === latestRequestRef.current) setLoading(false);
     }
-  }, [search]);
+  }, [debouncedSearch]);
 
   useEffect(() => {
     const load = setTimeout(() => {
       fetchSubjects();
     }, 0);
     return () => clearTimeout(load);
-  }, [search, fetchSubjects]);
+  }, [fetchSubjects]);
 
   const handleOpenCreate = () => {
     setEditingSubject(null);
