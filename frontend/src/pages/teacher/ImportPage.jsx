@@ -8,9 +8,10 @@ import {
   Select,
   Input,
   Space,
-  Radio,
   Alert,
   Modal,
+  Drawer,
+  Spin,
   Form,
   Table,
   Empty,
@@ -21,7 +22,9 @@ import {
   CloudUploadOutlined,
   DeleteOutlined,
   ExclamationCircleOutlined,
+  EyeOutlined,
   FilePdfOutlined,
+  FileTextOutlined,
   FileWordOutlined,
   FolderOpenOutlined,
   FormOutlined,
@@ -34,8 +37,15 @@ import {
 import api from '../../api/client';
 import { renderAsync } from 'docx-preview';
 import PageHeader from '../../components/PageHeader';
-import MathContent from '../../components/MathContent';
 import DateTimeField from '../../components/DateTimeField';
+import ExamReviewCard from '../../components/import/ExamReviewCard';
+import ExamTextEditor from '../../components/import/ExamTextEditor';
+import {
+  findQuestionIndexAtOffset,
+  parseTextToQuestions,
+  serializeQuestionsWithRanges,
+  toggleCorrectOptionInText,
+} from '../../utils/examTextParser';
 
 export default function ImportPage() {
   const [uploading, setUploading] = useState(false);
@@ -43,6 +53,9 @@ export default function ImportPage() {
   const [savingDraft, setSavingDraft] = useState(false);
   const [importResult, setImportResult] = useState(null);
   const [questions, setQuestions] = useState([]);
+  const [editorText, setEditorText] = useState('');
+  const [questionRanges, setQuestionRanges] = useState([]);
+  const [activeQuestionIndex, setActiveQuestionIndex] = useState(-1);
   const [onlyErrors, setOnlyErrors] = useState(false);
   const [reviewSearch, setReviewSearch] = useState('');
   const [categories, setCategories] = useState([]);
@@ -52,12 +65,28 @@ export default function ImportPage() {
 
   const [batchCatId, setBatchCatId] = useState(null);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [previewDrawerOpen, setPreviewDrawerOpen] = useState(false);
+  const [docxLoading, setDocxLoading] = useState(false);
+  const [docxError, setDocxError] = useState('');
 
   const [isExamModalOpen, setIsExamModalOpen] = useState(false);
   const [examForm] = Form.useForm();
   const [saving, setSaving] = useState(false);
 
   const docxContainerRef = useRef(null);
+  const docxRenderedUrlRef = useRef(null);
+  const editorHandleRef = useRef(null);
+  const questionCardRefs = useRef({});
+  const questionsRef = useRef(questions);
+  const questionRangesRef = useRef(questionRanges);
+
+  useEffect(() => {
+    questionsRef.current = questions;
+  }, [questions]);
+
+  useEffect(() => {
+    questionRangesRef.current = questionRanges;
+  }, [questionRanges]);
 
   const fetchMeta = useCallback(async () => {
     try {
@@ -71,7 +100,13 @@ export default function ImportPage() {
       setSubjects(subRes.data || []);
 
       if (catRes.data?.length > 0) {
-        setBatchCatId(catRes.data[0].id);
+        const firstId = catRes.data[0].id;
+        setBatchCatId((prev) => prev || firstId);
+        setQuestions((prev) =>
+          prev.some((q) => !q.category_id)
+            ? prev.map((q) => (q.category_id ? q : { ...q, category_id: firstId }))
+            : prev,
+        );
       }
     } catch (err) {
       console.error(err);
@@ -98,24 +133,93 @@ export default function ImportPage() {
     return () => clearTimeout(load);
   }, [fetchMeta, fetchHistory]);
 
-  const flattenCategories = (items, prefix = '') =>
-    items.flatMap((c) => [
-      { label: `${prefix}${c.name}`, value: c.id },
-      ...flattenCategories(c.children_recursive || c.children || [], `${prefix}-- `),
-    ]);
+  const defaultCategoryId = useMemo(
+    () => batchCatId || categories[0]?.id || null,
+    [batchCatId, categories],
+  );
 
-  const loadDocxPreview = async (url) => {
+  const categoryOptions = useMemo(() => {
+    const flatten = (items, prefix = '') =>
+      items.flatMap((c) => [
+        { label: `${prefix}${c.name}`, value: c.id },
+        ...flatten(c.children_recursive || c.children || [], `${prefix}-- `),
+      ]);
+    return flatten(categories);
+  }, [categories]);
+
+  const loadDocxPreview = useCallback(async (url) => {
+    if (!url || docxRenderedUrlRef.current === url) return;
+    setDocxLoading(true);
+    setDocxError('');
     try {
       const res = await fetch(url);
+      if (!res.ok) throw new Error('Không thể tải file Word gốc.');
       const blob = await res.blob();
       if (docxContainerRef.current) {
         docxContainerRef.current.innerHTML = '';
         await renderAsync(blob, docxContainerRef.current);
+        docxRenderedUrlRef.current = url;
       }
     } catch (e) {
       console.error('Docx preview error:', e);
+      setDocxError('Không thể hiển thị xem trước tài liệu Word này.');
+    } finally {
+      setDocxLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (previewDrawerOpen && importResult?.file_type === 'docx' && importResult?.file_url) {
+      const timer = setTimeout(() => {
+        loadDocxPreview(importResult.file_url);
+      }, 60);
+      return () => clearTimeout(timer);
+    }
+    return undefined;
+  }, [previewDrawerOpen, importResult, loadDocxPreview]);
+
+  const resetReviewSession = useCallback(() => {
+    setImportResult(null);
+    setQuestions([]);
+    setEditorText('');
+    setQuestionRanges([]);
+    setActiveQuestionIndex(-1);
+    setOnlyErrors(false);
+    setReviewSearch('');
+    setPreviewDrawerOpen(false);
+    setDocxError('');
+    docxRenderedUrlRef.current = null;
+  }, []);
+
+  const initializeReviewSession = useCallback(
+    (data) => {
+      const fallbackCatId = batchCatId || categories[0]?.id || null;
+      const loadedQs = (data.draft_questions || []).map((q) => ({
+        ...q,
+        category_id: q.category_id || fallbackCatId,
+      }));
+      const serialized = serializeQuestionsWithRanges(loadedQs);
+
+      setImportResult(data);
+      setQuestions(loadedQs);
+      setEditorText(serialized.text);
+      setQuestionRanges(serialized.ranges);
+      setActiveQuestionIndex(loadedQs.length > 0 ? 0 : -1);
+      setOnlyErrors(false);
+      setReviewSearch('');
+      setPreviewDrawerOpen(false);
+      setDocxError('');
+      docxRenderedUrlRef.current = null;
+    },
+    [batchCatId, categories],
+  );
+
+  const scrollLeftCardIntoView = useCallback((qIndex, block = 'nearest') => {
+    const node = questionCardRefs.current[qIndex];
+    if (node) {
+      node.scrollIntoView({ behavior: 'smooth', block });
+    }
+  }, []);
 
   const handleCancelDraft = async () => {
     if (importResult?.import_id) {
@@ -126,10 +230,7 @@ export default function ImportPage() {
         return;
       }
     }
-    setImportResult(null);
-    setQuestions([]);
-    setOnlyErrors(false);
-    setReviewSearch('');
+    resetReviewSession();
     fetchHistory();
   };
 
@@ -147,22 +248,8 @@ export default function ImportPage() {
     setUploading(true);
     try {
       const res = await api.get(`/teacher/imports/${id}`);
-      setOnlyErrors(false);
-      setReviewSearch('');
-      setImportResult(res.data);
-      const firstCatId = categories[0]?.id || null;
-      const loadedQs = (res.data.draft_questions || []).map((q) => ({
-        ...q,
-        category_id: q.category_id || firstCatId,
-      }));
-      setQuestions(loadedQs);
+      initializeReviewSession(res.data);
       message.success(`Đã mở lại bản nháp: ${res.data.original_filename}`);
-
-      if (res.data.file_type === 'docx' && res.data.file_url) {
-        setTimeout(() => {
-          loadDocxPreview(res.data.file_url);
-        }, 300);
-      }
     } catch {
       message.error('Không thể mở bản nháp.');
     } finally {
@@ -191,29 +278,13 @@ export default function ImportPage() {
     formData.append('file', file);
 
     setUploading(true);
-    setOnlyErrors(false);
-    setReviewSearch('');
-    setImportResult(null);
+    resetReviewSession();
     try {
       const res = await api.post('/teacher/imports/parse', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
-      setImportResult(res.data);
-
-      const firstCatId = categories[0]?.id || null;
-      const initialQs = (res.data.draft_questions || []).map((q) => ({
-        ...q,
-        category_id: firstCatId,
-      }));
-      setQuestions(initialQs);
-
+      initializeReviewSession(res.data);
       message.success(`Bóc tách thành công ${res.data.total_parsed} câu hỏi!`);
-
-      if (res.data.file_type === 'docx' && res.data.file_url) {
-        setTimeout(() => {
-          loadDocxPreview(res.data.file_url);
-        }, 150);
-      }
     } catch (err) {
       message.error(err.response?.data?.message || 'Lỗi bóc tách file.');
     } finally {
@@ -221,51 +292,106 @@ export default function ImportPage() {
     }
   };
 
-  const updateQuestion = (index, field, value, overrides = {}) => {
-    const q = { ...questions[index], ...overrides, [field]: value };
-    const updated = questions.map((question, questionIndex) =>
-      questionIndex === index ? q : question
+  const handleEditorChange = useCallback(
+    (nextText, cursorOffset) => {
+      setEditorText(nextText);
+      const parsed = parseTextToQuestions(nextText, questionsRef.current, defaultCategoryId);
+      setQuestions(parsed.questions);
+      setQuestionRanges(parsed.ranges);
+
+      const nextActive = findQuestionIndexAtOffset(cursorOffset, parsed.ranges);
+      if (nextActive >= 0) {
+        setActiveQuestionIndex((prev) => {
+          if (prev !== nextActive) {
+            requestAnimationFrame(() => scrollLeftCardIntoView(nextActive, 'nearest'));
+          }
+          return nextActive;
+        });
+      } else {
+        setActiveQuestionIndex(-1);
+      }
+    },
+    [defaultCategoryId, scrollLeftCardIntoView],
+  );
+
+  const handleEditorCursorChange = useCallback(
+    (cursorOffset) => {
+      const nextActive = findQuestionIndexAtOffset(cursorOffset, questionRangesRef.current);
+      if (nextActive >= 0) {
+        setActiveQuestionIndex((prev) => {
+          if (prev !== nextActive) {
+            requestAnimationFrame(() => scrollLeftCardIntoView(nextActive, 'nearest'));
+          }
+          return nextActive;
+        });
+      }
+    },
+    [scrollLeftCardIntoView],
+  );
+
+  const handleNormalizeEditor = useCallback(() => {
+    const currentQuestions = questionsRef.current;
+    if (currentQuestions.length === 0) return;
+
+    const normalized = serializeQuestionsWithRanges(currentQuestions);
+    const reparsed = parseTextToQuestions(normalized.text, currentQuestions, defaultCategoryId);
+    setEditorText(normalized.text);
+    setQuestions(reparsed.questions);
+    setQuestionRanges(reparsed.ranges);
+    message.success('Đã chuẩn hóa định dạng và đánh số lại câu hỏi!');
+  }, [defaultCategoryId]);
+
+  const handleQuestionMetaChange = useCallback((qIndex, field, value) => {
+    setQuestions((prev) =>
+      prev.map((question, idx) => (idx === qIndex ? { ...question, [field]: value } : question)),
     );
-    const errors = [...(q.answer_key_errors || [])];
-    if (!q.content || !q.content.trim()) errors.push('Nội dung câu hỏi bị trống.');
-    const labels = (q.options || []).map((o) => o.label);
-    const missing = ['A', 'B', 'C', 'D'].filter((label) => !labels.includes(label));
-    if (missing.length) errors.push(`Thiếu phương án: ${missing.join(', ')}.`);
-    [...new Set(labels)].forEach((label) => {
-      const count = labels.filter((valueItem) => valueItem === label).length;
-      if (count > 1) errors.push(`Nhãn phương án ${label} bị trùng (${count} lần).`);
-    });
-    (q.options || []).forEach((option) => {
-      if (!option.content?.trim()) errors.push(`Nội dung phương án ${option.label} bị trống.`);
-    });
-    const correctCount = (q.options || []).filter((o) => o.is_correct).length;
-    if (correctCount === 0) errors.push('Chưa xác định được đáp án đúng.');
-    else if (correctCount > 1) {
-      errors.push(
-        `Đáp án đúng xung đột hoặc có nhiều phương án được đánh dấu: ${q.options
-          .filter((o) => o.is_correct)
-          .map((o) => o.label)
-          .join(', ')}.`
+  }, []);
+
+  const handleSelectCorrectOption = useCallback(
+    (qIndex, optIndex) => {
+      const result = toggleCorrectOptionInText(
+        editorText,
+        qIndex,
+        optIndex,
+        questionsRef.current,
+        defaultCategoryId,
       );
-    }
+      setEditorText(result.text);
+      setQuestions(result.questions);
+      setQuestionRanges(result.ranges);
+      setActiveQuestionIndex(qIndex);
+      requestAnimationFrame(() => {
+        editorHandleRef.current?.scrollToQuestion(qIndex, false);
+      });
+    },
+    [editorText, defaultCategoryId],
+  );
 
-    q.has_error = errors.length > 0;
-    q.errors = errors;
+  const handleJumpToEditor = useCallback((qIndex, shouldFocus = false) => {
+    setActiveQuestionIndex(qIndex);
+    editorHandleRef.current?.scrollToQuestion(qIndex, shouldFocus);
+  }, []);
 
-    setQuestions(updated);
-  };
-
-  const handleSelectCorrectOption = (qIndex, optIndex) => {
-    const opts = questions[qIndex].options.map((option, index) => ({
-      ...option,
-      is_correct: index === optIndex,
-    }));
-    updateQuestion(qIndex, 'options', opts, { answer_key_errors: [] });
-  };
+  const handleSelectPaletteQuestion = useCallback(
+    (qIndex) => {
+      if (onlyErrors && !questionsRef.current[qIndex]?.has_error) {
+        setOnlyErrors(false);
+      }
+      if (reviewSearch.trim()) {
+        setReviewSearch('');
+      }
+      setActiveQuestionIndex(qIndex);
+      requestAnimationFrame(() => {
+        scrollLeftCardIntoView(qIndex, 'start');
+        editorHandleRef.current?.scrollToQuestion(qIndex, false);
+      });
+    },
+    [onlyErrors, reviewSearch, scrollLeftCardIntoView],
+  );
 
   const handleApplyBatchCategory = (catId) => {
     setBatchCatId(catId);
-    setQuestions(questions.map((q) => ({ ...q, category_id: catId })));
+    setQuestions((prev) => prev.map((q) => ({ ...q, category_id: catId })));
     message.success('Đã áp dụng danh mục cho toàn bộ câu hỏi!');
   };
 
@@ -276,10 +402,22 @@ export default function ImportPage() {
     const query = reviewSearch.trim().toLowerCase();
     return questions
       .map((q, idx) => ({ q, idx }))
-      .filter(({ q }) => (!onlyErrors || q.has_error) && (!query || q.content?.toLowerCase().includes(query)));
+      .filter(({ q }) => {
+        if (onlyErrors && !q.has_error) return false;
+        if (!query) return true;
+        const inStem = q.content?.toLowerCase().includes(query);
+        const inOptions = (q.options || []).some((opt) =>
+          opt.content?.toLowerCase().includes(query),
+        );
+        return Boolean(inStem || inOptions);
+      });
   }, [questions, onlyErrors, reviewSearch]);
 
   const handleConfirmSave = async (examData = null) => {
+    if (questions.length === 0) {
+      message.error('Chưa có câu hỏi nào để lưu.');
+      return;
+    }
     if (totalErrors > 0) {
       message.error(`Còn ${totalErrors} câu hỏi bị lỗi cấu trúc. Vui lòng rà soát lại trước khi lưu!`);
       return;
@@ -290,8 +428,8 @@ export default function ImportPage() {
       const payload = {
         questions: questions.map((q) => ({
           content: q.content,
-          difficulty: q.difficulty,
-          category_id: q.category_id,
+          difficulty: q.difficulty || 'remember',
+          category_id: q.category_id || defaultCategoryId,
           explanation: q.explanation || null,
           options: q.options.map((o) => ({
             label: o.label,
@@ -305,8 +443,7 @@ export default function ImportPage() {
       const res = await api.post(`/teacher/imports/${importResult.import_id}/confirm`, payload);
       message.success(res.data.message);
       setIsExamModalOpen(false);
-      setImportResult(null);
-      setQuestions([]);
+      resetReviewSession();
       fetchHistory();
     } catch (err) {
       message.error(err.response?.data?.message || 'Có lỗi khi lưu câu hỏi.');
@@ -422,15 +559,14 @@ export default function ImportPage() {
         title={importResult ? 'Rà soát đề thi sau khi bóc tách' : 'Bóc tách Đề thi từ file Word/PDF'}
         subtitle={
           importResult
-            ? 'Kiểm tra nội dung, sửa các câu hỏi có lỗi và lưu vào ngân hàng câu hỏi hoặc tạo đề thi cố định.'
+            ? 'Đối chiếu và chọn đáp án ở khung trái hoặc chỉnh sửa trực tiếp nội dung đề thi ở khung phải.'
             : 'Tải lên file đề thi để hệ thống tự động nhận dạng và trích xuất câu hỏi.'
         }
         backText={importResult ? 'Quay lại tải file' : undefined}
         onBack={
           importResult
             ? () => {
-                setImportResult(null);
-                setQuestions([]);
+                resetReviewSession();
                 fetchHistory();
               }
             : undefined
@@ -448,7 +584,7 @@ export default function ImportPage() {
               <Button
                 type="primary"
                 icon={<CheckCircleOutlined />}
-                disabled={totalErrors > 0}
+                disabled={totalErrors > 0 || questions.length === 0}
                 loading={saving}
                 onClick={() => handleConfirmSave(null)}
               >
@@ -458,7 +594,7 @@ export default function ImportPage() {
                 type="primary"
                 style={{ background: '#16a34a', borderColor: '#16a34a' }}
                 icon={<FormOutlined />}
-                disabled={totalErrors > 0}
+                disabled={totalErrors > 0 || questions.length === 0}
                 onClick={() => {
                   examForm.setFieldsValue({
                     title: importResult.original_filename.replace(/\.(docx|pdf)$/i, ''),
@@ -590,16 +726,8 @@ export default function ImportPage() {
       ) : (
         <div>
           <Card className="app-card" variant="borderless" style={{ marginBottom: 16 }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: 12,
-              }}
-            >
-              <Space size={12} wrap>
+            <div className="exam-review-summary-bar">
+              <Space size={10} wrap>
                 <span className="app-pill app-pill--slate">
                   Tổng cộng: {questions.length} câu hỏi
                 </span>
@@ -608,10 +736,11 @@ export default function ImportPage() {
                 </span>
                 {totalErrors > 0 && (
                   <span className="app-pill app-pill--red">
-                    <ExclamationCircleOutlined /> {totalErrors} câu cần sửa lỗi
+                    <ExclamationCircleOutlined /> {totalErrors} câu cần sửa
                   </span>
                 )}
                 <Button
+                  size="small"
                   type={onlyErrors ? 'primary' : 'default'}
                   onClick={() => setOnlyErrors((value) => !value)}
                   aria-pressed={onlyErrors}
@@ -620,15 +749,23 @@ export default function ImportPage() {
                 </Button>
               </Space>
 
-              <Space className="app-toolbar" wrap>
+              <Space className="app-toolbar" size={10} wrap>
+                {importResult.file_url && (
+                  <Button
+                    icon={<EyeOutlined />}
+                    onClick={() => setPreviewDrawerOpen(true)}
+                  >
+                    Xem file gốc
+                  </Button>
+                )}
                 <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 500 }}>
                   Gán danh mục cho tất cả:
                 </span>
                 <Select
-                  style={{ width: 230 }}
+                  style={{ width: 220 }}
                   value={batchCatId}
                   onChange={handleApplyBatchCategory}
-                  options={flattenCategories(categories)}
+                  options={categoryOptions}
                 />
                 <Popconfirm
                   title="Xóa bản nháp này?"
@@ -645,42 +782,23 @@ export default function ImportPage() {
             </div>
           </Card>
 
-          <Row className="teacher-import-review" gutter={[16, 16]}>
-            <Col xs={24} lg={11}>
+          <Row className="exam-review-grid" gutter={[16, 16]}>
+            <Col xs={24} lg={12}>
               <Card
-                className="app-card import-preview"
+                className="app-card exam-review-panel-card exam-review-preview-panel"
                 variant="borderless"
                 title={
-                  <Space>
-                    {importResult.file_type === 'docx' ? <FileWordOutlined /> : <FilePdfOutlined />}
-                    <span>Xem trước tài liệu gốc ({importResult.original_filename})</span>
+                  <Space size={8}>
+                    <FileTextOutlined style={{ color: 'var(--brand-primary)' }} />
+                    <span>
+                      Hiển thị câu hỏi trên đề ({filteredQuestionEntries.length}/{questions.length} câu)
+                    </span>
                   </Space>
                 }
-              >
-                {importResult.file_type === 'pdf' ? (
-                  <iframe
-                    src={importResult.file_url}
-                    title="Xem trước tài liệu PDF gốc"
-                    style={{ width: '100%', border: 'none' }}
-                  />
-                ) : (
-                  <div
-                    ref={docxContainerRef}
-                    style={{ background: '#ffffff', padding: 12, minHeight: 400 }}
-                  />
-                )}
-              </Card>
-            </Col>
-
-            <Col xs={24} lg={13}>
-              <Card
-                className="app-card"
-                variant="borderless"
-                title={`Danh sách câu hỏi (${questions.length} câu)`}
                 extra={
                   <Input
                     size="small"
-                    placeholder="Tìm theo nội dung câu hỏi..."
+                    placeholder="Tìm nội dung hoặc đáp án..."
                     prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
                     value={reviewSearch}
                     onChange={(e) => setReviewSearch(e.target.value)}
@@ -688,176 +806,138 @@ export default function ImportPage() {
                     style={{ width: 220 }}
                   />
                 }
-                style={{ marginBottom: 14 }}
               >
-                <div className="import-questions">
-                  {filteredQuestionEntries.length === 0 && (
+                {questions.length > 0 && (
+                  <div
+                    className="exam-review-palette"
+                    role="navigation"
+                    aria-label="Chọn nhanh câu hỏi"
+                  >
+                    {questions.map((q, idx) => {
+                      const isActive = idx === activeQuestionIndex;
+                      return (
+                        <button
+                          key={q.temp_id || idx}
+                          type="button"
+                          className={`exam-review-palette-btn ${q.has_error ? 'has-error' : 'is-valid'}${
+                            isActive ? ' is-active' : ''
+                          }`}
+                          title={
+                            q.has_error
+                              ? `Câu ${idx + 1}: ${(q.errors || []).join(' ')}`
+                              : `Câu ${idx + 1}: Hợp lệ`
+                          }
+                          aria-label={`Đến câu ${idx + 1}${q.has_error ? ' (cần sửa)' : ''}`}
+                          onClick={() => handleSelectPaletteQuestion(idx)}
+                        >
+                          {idx + 1}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="exam-review-questions-scroll">
+                  {editorText.trim() !== '' && questions.length === 0 ? (
+                    <Alert
+                      type="warning"
+                      showIcon
+                      title="Chưa nhận diện được câu hỏi nào từ văn bản trong trình soạn thảo. Hãy bắt đầu mỗi câu bằng 'Câu 1:', 'Câu 1.' hoặc '1.' kèm các phương án A, B, C, D."
+                      style={{ marginBottom: 12 }}
+                    />
+                  ) : filteredQuestionEntries.length === 0 ? (
                     <Empty
                       image={Empty.PRESENTED_IMAGE_SIMPLE}
                       description={
                         onlyErrors && totalErrors === 0
                           ? 'Không còn câu hỏi cần sửa lỗi.'
-                          : 'Không tìm thấy câu hỏi phù hợp.'
+                          : questions.length === 0
+                            ? 'Bấm "+ Thêm câu mới" ở trình soạn thảo bên phải để bắt đầu soạn câu hỏi.'
+                            : 'Không tìm thấy câu hỏi phù hợp.'
                       }
                     />
-                  )}
-                  {filteredQuestionEntries.map(({ q, idx: qIndex }) => (
-                    <Card
-                      key={q.temp_id || qIndex}
-                      size="small"
-                      className="app-card"
-                      style={{
-                        marginBottom: 14,
-                        borderColor: q.has_error ? '#dc2626' : 'var(--border-color)',
-                        borderWidth: q.has_error ? 1.5 : 1,
-                      }}
-                      title={
-                        <div
-                          style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            flexWrap: 'wrap',
-                            gap: 8,
-                          }}
-                        >
-                          <Space size={8} wrap>
-                            <strong style={{ color: 'var(--text-primary)' }}>
-                              Câu {qIndex + 1}
-                            </strong>
-                            {q.source_page != null && (
-                              <span className="app-pill app-pill--blue">
-                                Trang {q.source_page}
-                              </span>
-                            )}
-                            {q.has_error ? (
-                              <span className="app-pill app-pill--red">Lỗi cú pháp</span>
-                            ) : (
-                              <span className="app-pill app-pill--green">Hợp lệ</span>
-                            )}
-                          </Space>
-                          <Space className="app-toolbar" size={8} wrap>
-                            <Select
-                              size="small"
-                              style={{ width: 135 }}
-                              value={q.difficulty}
-                              onChange={(val) => updateQuestion(qIndex, 'difficulty', val)}
-                              options={[
-                                { label: 'Nhận biết', value: 'remember' },
-                                { label: 'Thông hiểu', value: 'understand' },
-                                { label: 'Vận dụng', value: 'apply' },
-                                { label: 'Vận dụng cao', value: 'high_apply' },
-                              ]}
-                            />
-                            <Select
-                              size="small"
-                              style={{ width: 165 }}
-                              value={q.category_id}
-                              onChange={(val) => updateQuestion(qIndex, 'category_id', val)}
-                              options={flattenCategories(categories)}
-                            />
-                          </Space>
-                        </div>
-                      }
-                    >
-                      {q.has_error && (
-                        <Alert
-                          type="error"
-                          showIcon
-                          title={(q.errors || []).join(' | ')}
-                          style={{ marginBottom: 12 }}
-                        />
-                      )}
-
-                      <Input.TextArea
-                        rows={3}
-                        value={q.content}
-                        onChange={(e) => updateQuestion(qIndex, 'content', e.target.value)}
-                        style={{ marginBottom: 10 }}
+                  ) : (
+                    filteredQuestionEntries.map(({ q, idx: qIndex }) => (
+                      <ExamReviewCard
+                        key={q.temp_id || qIndex}
+                        question={q}
+                        qIndex={qIndex}
+                        isActive={qIndex === activeQuestionIndex}
+                        categoryOptions={categoryOptions}
+                        onSelectCorrectOption={handleSelectCorrectOption}
+                        onChangeField={handleQuestionMetaChange}
+                        onJumpToEditor={handleJumpToEditor}
+                        cardRef={(el) => {
+                          if (el) questionCardRefs.current[qIndex] = el;
+                          else delete questionCardRefs.current[qIndex];
+                        }}
                       />
-
-                      <div className="question-preview">
-                        <div
-                          style={{
-                            fontSize: 12,
-                            fontWeight: 600,
-                            color: 'var(--text-muted)',
-                            marginBottom: 6,
-                          }}
-                        >
-                          Xem trước hiển thị
-                        </div>
-                        <MathContent content={q.content} />
-                        {(q.options || []).map((option, index) => (
-                          <div key={index}>
-                            <strong>{option.label}. </strong>
-                            <MathContent content={option.content} />
-                          </div>
-                        ))}
-                        {q.explanation && (
-                          <div className="explanation-box">
-                            <strong>Lời giải: </strong>
-                            <MathContent content={q.explanation} />
-                          </div>
-                        )}
-                      </div>
-
-                      <div style={{ marginBottom: 8, fontSize: 12, color: 'var(--text-muted)' }}>
-                        Chọn nút tròn trước phương án để xác định đáp án đúng:
-                      </div>
-
-                      {(q.options || []).map((opt, optIndex) => (
-                        <div
-                          key={opt.label || optIndex}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            marginBottom: 8,
-                            background: opt.is_correct ? '#ecfdf5' : '#ffffff',
-                            border: opt.is_correct
-                              ? '1px solid #86efac'
-                              : '1px solid var(--border-color)',
-                            padding: '5px 10px',
-                            borderRadius: 8,
-                          }}
-                        >
-                          <Radio
-                            checked={opt.is_correct}
-                            onChange={() => handleSelectCorrectOption(qIndex, optIndex)}
-                            style={{ marginRight: 8 }}
-                          />
-                          <strong style={{ width: 24 }}>{opt.label}.</strong>
-                          <Input
-                            size="small"
-                            value={opt.content}
-                            onChange={(e) => {
-                              const newOpts = q.options.map((option, index) =>
-                                index === optIndex
-                                  ? { ...option, content: e.target.value }
-                                  : option
-                              );
-                              updateQuestion(qIndex, 'options', newOpts);
-                            }}
-                          />
-                        </div>
-                      ))}
-
-                      <div style={{ marginTop: 8 }}>
-                        <Input
-                          size="small"
-                          placeholder="Lời giải / Giải thích chi tiết..."
-                          value={q.explanation || ''}
-                          onChange={(e) => updateQuestion(qIndex, 'explanation', e.target.value)}
-                        />
-                      </div>
-                    </Card>
-                  ))}
+                    ))
+                  )}
                 </div>
+              </Card>
+            </Col>
+
+            <Col xs={24} lg={12}>
+              <Card
+                className="app-card exam-review-panel-card exam-review-editor-panel"
+                variant="borderless"
+                title={
+                  <Space size={8}>
+                    <FormOutlined style={{ color: 'var(--brand-primary)' }} />
+                    <span>Trình soạn thảo đề thi</span>
+                  </Space>
+                }
+                extra={
+                  <span className="exam-editor-sync-hint">
+                    Đồng bộ 2 chiều thời gian thực
+                  </span>
+                }
+              >
+                <ExamTextEditor
+                  ref={editorHandleRef}
+                  value={editorText}
+                  onChange={handleEditorChange}
+                  onCursorChange={handleEditorCursorChange}
+                  onNormalize={handleNormalizeEditor}
+                  questionRanges={questionRanges}
+                  activeQuestionIndex={activeQuestionIndex}
+                  totalQuestions={questions.length}
+                />
               </Card>
             </Col>
           </Row>
         </div>
       )}
+
+      <Drawer
+        title={
+          <Space size={8}>
+            {importResult?.file_type === 'docx' ? <FileWordOutlined /> : <FilePdfOutlined />}
+            <span>Tài liệu gốc: {importResult?.original_filename || ''}</span>
+          </Space>
+        }
+        open={previewDrawerOpen}
+        onClose={() => setPreviewDrawerOpen(false)}
+        size="min(780px, 94vw)"
+        className="exam-review-source-drawer"
+      >
+        {importResult?.file_type === 'pdf' ? (
+          <iframe
+            src={importResult.file_url}
+            title="Xem trước tài liệu PDF gốc"
+            className="exam-review-drawer-pdf"
+          />
+        ) : (
+          <Spin spinning={docxLoading}>
+            {docxError ? (
+              <Alert type="error" showIcon title={docxError} />
+            ) : (
+              <div ref={docxContainerRef} className="exam-review-drawer-docx" />
+            )}
+          </Spin>
+        )}
+      </Drawer>
 
       <Modal
         title="Hướng dẫn định dạng file Word / PDF chuẩn"
