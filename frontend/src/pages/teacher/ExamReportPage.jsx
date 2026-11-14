@@ -421,7 +421,7 @@ export default function ExamReportPage() {
   ];
 
   return (
-    <div>
+    <div className="teacher-page teacher-exam-report">
       <PageHeader
         title={`Báo cáo Thống kê: ${exam?.title || ''}`}
         subtitle={`Môn: ${exam?.subject?.name || '—'} · Mã phòng: ${
@@ -519,6 +519,7 @@ export default function ExamReportPage() {
                   className="app-card"
                   variant="borderless"
                   title="Phân phối điểm số"
+                  classNames={{ body: 'teacher-distribution-layout' }}
                   extra={
                     <span className="app-pill app-pill--blue">
                       {stats?.completed_count || 0} bài đã chấm
@@ -527,7 +528,7 @@ export default function ExamReportPage() {
                   style={{ marginTop: 18 }}
                 >
                   {distribution && distribution.length > 0 ? (
-                    <div style={{ height: 320, width: '100%' }}>
+                    <div role="img" aria-label="Biểu đồ phân bố số thí sinh theo khoảng điểm" style={{ height: 280, width: '100%', minWidth: 0 }}>
                       <ResponsiveContainer width="100%" height="100%">
                         <BarChart
                           data={distribution}
@@ -577,6 +578,16 @@ export default function ExamReportPage() {
                       />
                     </div>
                   )}
+                  <aside className="teacher-score-summary">
+                    <h3>Tổng quan kết quả</h3>
+                    <dl>
+                      <div><dt>Bài đã chấm</dt><dd>{stats?.completed_count || 0}</dd></div>
+                      <div><dt>Điểm trung bình</dt><dd>{Number(stats?.avg_score || 0).toFixed(2)}</dd></div>
+                      <div><dt>Điểm cao nhất</dt><dd>{Number(stats?.max_score || 0).toFixed(2)}</dd></div>
+                      <div><dt>Điểm thấp nhất</dt><dd>{Number(stats?.min_score || 0).toFixed(2)}</dd></div>
+                    </dl>
+                    <p>Chọn các thẻ phía trên để phân tích câu hỏi, xem bảng điểm và giám sát phòng thi.</p>
+                  </aside>
                 </Card>
               </div>
             ),

@@ -7,8 +7,9 @@ import {
   Space,
   Input,
   message,
-  Popconfirm,
   Modal,
+  Dropdown,
+  Drawer,
   Descriptions,
   Empty,
 } from 'antd';
@@ -22,6 +23,7 @@ import {
   ExclamationCircleOutlined,
   EyeOutlined,
   LockOutlined,
+  MoreOutlined,
   PlusOutlined,
   ReloadOutlined,
   SearchOutlined,
@@ -252,97 +254,104 @@ export default function ExamsPage() {
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 280,
-      align: 'right',
+      width: 96,
+      align: 'center',
       render: (_, r) => {
         const isBusy = mutatingId === r.id;
-        return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-end' }}>
-            <Space size={6} wrap>
-              <Button
-                size="small"
-                className="pill-btn pill-btn--blue"
-                icon={<EyeOutlined />}
-                loading={previewLoadingId === r.id}
-                onClick={() => handlePreview(r.id)}
-              >
-                Xem thử
-              </Button>
-              <Button
-                size="small"
-                className="pill-btn pill-btn--blue"
-                icon={<BarChartOutlined />}
-                onClick={() => navigate(`/teacher/exams/${r.id}/report`)}
-              >
-                Thống kê
-              </Button>
-              <Button
-                size="small"
-                className="pill-btn pill-btn--blue"
-                icon={<EditOutlined />}
-                onClick={() => navigate(`/teacher/exams/${r.id}/edit`)}
-              >
-                Sửa
-              </Button>
-            </Space>
+        const isPreviewLoading = previewLoadingId === r.id;
+        const items = [
+          {
+            key: 'preview',
+            label: 'Xem thử đề thi',
+            icon: <EyeOutlined />,
+            disabled: isPreviewLoading,
+            onClick: () => handlePreview(r.id),
+          },
+          {
+            key: 'report',
+            label: 'Thống kê & Báo cáo',
+            icon: <BarChartOutlined />,
+            onClick: () => navigate(`/teacher/exams/${r.id}/report`),
+          },
+          {
+            key: 'edit',
+            label: 'Chỉnh sửa',
+            icon: <EditOutlined />,
+            onClick: () => navigate(`/teacher/exams/${r.id}/edit`),
+          },
+          {
+            key: 'duplicate',
+            label: 'Nhân bản đề thi',
+            icon: <CopyOutlined />,
+            disabled: isBusy,
+            onClick: () => handleDuplicate(r.id),
+          },
+          { type: 'divider' },
+          ...(r.status === 'draft' || r.status === 'closed'
+            ? [
+                {
+                  key: 'publish',
+                  label: 'Phát hành đề thi',
+                  icon: <SendOutlined />,
+                  disabled: isBusy,
+                  onClick: () => handlePublish(r.id),
+                },
+              ]
+            : []),
+          ...(r.status === 'published'
+            ? [
+                {
+                  key: 'close',
+                  label: 'Đóng đề thi',
+                  icon: <CloseCircleOutlined />,
+                  disabled: isBusy,
+                  onClick: () => handleClose(r.id),
+                },
+              ]
+            : []),
+          ...(r.attempts_count === 0
+            ? [
+                { type: 'divider' },
+                {
+                  key: 'delete',
+                  label: 'Xóa kỳ thi',
+                  icon: <DeleteOutlined />,
+                  danger: true,
+                  disabled: isBusy,
+                  onClick: () =>
+                    Modal.confirm({
+                      title: 'Xóa đề thi này?',
+                      content: `Kỳ thi "${r.title}" sẽ bị xóa vĩnh viễn.`,
+                      okText: 'Xóa',
+                      okButtonProps: { danger: true },
+                      cancelText: 'Hủy',
+                      onOk: () => handleDelete(r.id),
+                    }),
+                },
+              ]
+            : []),
+        ];
 
-            <Space size={6} wrap>
-              <Button
-                size="small"
-                className="pill-btn pill-btn--blue"
-                icon={<CopyOutlined />}
-                loading={isBusy}
-                onClick={() => handleDuplicate(r.id)}
-              >
-                Nhân bản
-              </Button>
-              {(r.status === 'draft' || r.status === 'closed') && (
-                <Button
-                  size="small"
-                  className="pill-btn pill-btn--green"
-                  icon={<SendOutlined />}
-                  loading={isBusy}
-                  onClick={() => handlePublish(r.id)}
-                >
-                  Phát hành
-                </Button>
-              )}
-              {r.status === 'published' && (
-                <Button
-                  size="small"
-                  className="pill-btn pill-btn--amber"
-                  icon={<CloseCircleOutlined />}
-                  loading={isBusy}
-                  onClick={() => handleClose(r.id)}
-                >
-                  Đóng đề
-                </Button>
-              )}
-              {r.attempts_count === 0 && (
-                <Popconfirm
-                  title="Xóa đề thi này?"
-                  onConfirm={() => handleDelete(r.id)}
-                  okText="Xóa"
-                  cancelText="Hủy"
-                >
-                  <Button
-                    size="small"
-                    className="pill-btn pill-btn--red"
-                    icon={<DeleteOutlined />}
-                    disabled={isBusy}
-                    aria-label="Xóa kỳ thi"
-                  />
-                </Popconfirm>
-              )}
-            </Space>
-          </div>
+        return (
+          <Dropdown
+            trigger={['click']}
+            placement="bottomRight"
+            menu={{ items, className: 'table-action-menu' }}
+          >
+            <Button
+              className="table-action-trigger"
+              icon={<MoreOutlined />}
+              loading={isBusy || isPreviewLoading}
+              aria-label={`Thao tác với ${r.title}`}
+            />
+          </Dropdown>
         );
       },
     },
   ];
 
   return (
-    <div>
+    <div className={`teacher-page teacher-exams${previewExam ? ' has-sidepanel' : ''}`}>
       <PageHeader
         title="Quản lý Đề thi & Kỳ thi"
         subtitle="Tạo, chỉnh sửa và quản lý các kỳ thi trắc nghiệm trực tuyến."
@@ -383,6 +392,7 @@ export default function ExamsPage() {
         style={{ justifyContent: 'space-between', marginBottom: 16 }}
       >
         <Input
+          aria-label="Tìm kiếm theo tên kỳ thi, mã phòng"
           placeholder="Tìm kiếm theo tên kỳ thi, mã phòng..."
           prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
           value={search}
@@ -436,11 +446,14 @@ export default function ExamsPage() {
         />
       </Card>
 
-      <Modal
+      <Drawer
+        rootClassName="teacher-docked-panel exam-preview-panel"
+        getContainer={false}
+        mask={false}
         title={`Xem thử đề thi: ${previewExam?.exam?.title || ''}`}
         open={Boolean(previewExam)}
-        onCancel={() => setPreviewExam(null)}
-        width={880}
+        onClose={() => setPreviewExam(null)}
+        size="min(520px, 100vw)"
         footer={[
           <Button key="close" type="primary" onClick={() => setPreviewExam(null)}>
             Đóng
@@ -452,7 +465,7 @@ export default function ExamsPage() {
             <Descriptions
               bordered
               size="small"
-              column={{ xs: 1, sm: 2, md: 3 }}
+              column={2}
               style={{ marginBottom: 18 }}
             >
               <Descriptions.Item label="Mã đề">
@@ -479,7 +492,8 @@ export default function ExamsPage() {
               <Descriptions.Item label="Môn">{previewExam.exam.subject?.name}</Descriptions.Item>
             </Descriptions>
 
-            <div style={{ maxHeight: 520, overflowY: 'auto', paddingRight: 6 }}>
+            <h3 className="teacher-panel-section-heading">Danh sách câu hỏi</h3>
+            <div className="teacher-preview-questions">
               {previewExam.questions.map((q) => (
                 <div
                   key={q.question_id || q.order}
@@ -542,7 +556,7 @@ export default function ExamsPage() {
             </div>
           </div>
         )}
-      </Modal>
+      </Drawer>
     </div>
   );
 }

@@ -35,7 +35,7 @@ const ATTEMPT_STATUS_MAP = {
 
 function StatProgressRow({ label, rightText, rightColor, percent, barColor }) {
   return (
-    <div style={{ marginBottom: 16 }}>
+    <div className="admin-status-row">
       <div
         style={{
           display: 'flex',
@@ -49,6 +49,12 @@ function StatProgressRow({ label, rightText, rightColor, percent, barColor }) {
         <span style={{ fontWeight: 700, color: rightColor }}>{rightText}</span>
       </div>
       <div
+        role="progressbar"
+        aria-label={label}
+        aria-valuenow={Math.min(100, Math.max(0, percent))}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuetext={rightText}
         style={{
           width: '100%',
           height: 8,
@@ -218,9 +224,9 @@ export default function AdminDashboardPage() {
   ];
 
   return (
-    <div>
+    <div className="admin-page admin-dashboard">
       <PageHeader
-        title="Tổng Quan Hệ Thống"
+        title="Tổng quan hệ thống"
         subtitle="Thống kê ca thi thời gian thực, lưu lượng làm bài và chỉ số vận hành toàn trường."
         extra={
           <>
@@ -235,7 +241,7 @@ export default function AdminDashboardPage() {
       />
 
       {error && (
-        <div className="soft-banner soft-banner--red" style={{ marginBottom: 18 }}>
+        <div role="alert" className="soft-banner soft-banner--red" style={{ marginBottom: 18 }}>
           <span>{error}</span>
           <Button size="small" onClick={fetchStats}>
             Thử lại
@@ -264,7 +270,7 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
-      <Row gutter={[16, 16]}>
+      <Row className="admin-summary-grid" gutter={[16, 16]}>
         <Col xs={24} sm={12} xl={6}>
           <StatCard
             icon={<TeamOutlined />}
@@ -315,11 +321,12 @@ export default function AdminDashboardPage() {
           <Card
             className="app-card"
             variant="borderless"
-            title="Số lượt thi trong 7 ngày gần nhất"
+            title={<span><span className="admin-section-icon"><CalendarOutlined /></span>Số lượt thi trong 7 ngày gần nhất</span>}
+            extra={<span className="admin-period-label">7 ngày gần nhất</span>}
             style={{ height: '100%' }}
           >
             {attempt_trends && attempt_trends.length > 0 ? (
-              <ResponsiveContainer width="100%" height={260}>
+              <ResponsiveContainer width="100%" height={220}>
                 <BarChart data={attempt_trends} margin={{ top: 10, right: 16, left: -14, bottom: 0 }} barSize={32}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
                   <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 11.5 }} />
@@ -347,7 +354,7 @@ export default function AdminDashboardPage() {
           <Card
             className="app-card"
             variant="borderless"
-            title="Tình trạng làm bài"
+            title={<span><span className="admin-section-icon"><CheckCircleOutlined /></span>Tình trạng làm bài</span>}
             style={{ height: '100%' }}
           >
             <div style={{ paddingTop: 4 }}>
@@ -372,14 +379,9 @@ export default function AdminDashboardPage() {
                 percent={calcPct(status_distribution?.violated)}
                 barColor="#ef4444"
               />
-              <div style={{ marginBottom: 0 }}>
-                <StatProgressRow
-                  label="Đang trong phòng thi (Live)"
-                  rightText={`${status_distribution?.in_progress || 0} lượt`}
-                  rightColor="#d97706"
-                  percent={status_distribution?.in_progress > 0 ? 60 : 0}
-                  barColor="#f59e0b"
-                />
+              <div className="admin-live-summary">
+                <span className="app-pill app-pill--amber"><span className="app-pill-dot" />Đang trong phòng thi</span>
+                <strong>{status_distribution?.in_progress || 0}<small> lượt</small></strong>
               </div>
             </div>
           </Card>
@@ -394,11 +396,11 @@ export default function AdminDashboardPage() {
             style={{ height: '100%' }}
             title={
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                <span>Các ca thi đang mở</span>
-                <span className="app-pill app-pill--red">
+                <span><span className="admin-section-icon"><CalendarOutlined /></span>Các ca thi đang mở</span>
+                {!!live_exams?.length && <span className="app-pill app-pill--red">
                   <span className="app-pill-dot" />
                   LIVE
-                </span>
+                </span>}
               </span>
             }
             extra={
@@ -428,7 +430,7 @@ export default function AdminDashboardPage() {
           <Card
             className="app-card"
             variant="borderless"
-            title="Lượt thi gần đây"
+            title={<span><span className="admin-section-icon"><FileSearchOutlined /></span>Lượt thi gần đây</span>}
             style={{ height: '100%' }}
             extra={
               <Button type="link" size="small" onClick={() => navigate('/admin/system')}>

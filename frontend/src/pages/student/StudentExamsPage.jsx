@@ -364,7 +364,7 @@ export default function StudentExamsPage() {
   ];
 
   return (
-    <div>
+    <div className="student-page student-exams">
       <PageHeader
         title="Kỳ thi Trắc nghiệm Trực tuyến"
         subtitle="Tham gia phòng thi nhanh bằng mã hoặc theo dõi các kỳ thi được giao."
@@ -375,58 +375,29 @@ export default function StudentExamsPage() {
         }
       />
 
-      <div
-        className="app-card"
-        style={{
-          padding: '18px 22px',
-          marginBottom: 18,
-          background: 'linear-gradient(135deg, #f3f7ff 0%, #ffffff 70%)',
-          borderColor: '#cfe0fc',
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 16,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            <div className="kpi-icon kpi-icon--blue" style={{ width: 44, height: 44, fontSize: 20 }}>
-              <KeyOutlined />
-            </div>
-            <div>
-              <div style={{ fontWeight: 700, color: 'var(--text-primary)', fontSize: 15 }}>
-                Bạn có mã phòng thi?
-              </div>
-              <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 2 }}>
-                Nhập mã phòng thi do giáo viên cung cấp để vào làm bài ngay lập tức.
-              </div>
-            </div>
+      <section className="student-exams-hero" aria-label="Tham gia kỳ thi">
+        <div className="student-exams-intro">
+          <span className="student-eyebrow">SẴN SÀNG CHINH PHỤC TRI THỨC</span>
+          <h2>Mỗi kỳ thi, một bước tiến.</h2>
+          <p>Theo dõi lịch thi và tham gia các kỳ thi được giao từ lớp học của bạn.</p>
+          <div className="student-exams-books" aria-hidden="true">
+            <span>KNOWLEDGE</span><span>PRACTICE</span><span>BETTER FUTURE</span>
           </div>
-
-          <Space size={8} wrap>
-            <Input
-              placeholder="Nhập mã phòng (VD: EXAMFIX01)"
-              value={examCodeInput}
-              onChange={(e) => setExamCodeInput(e.target.value.toUpperCase())}
-              onPressEnter={handleJoinByCode}
-              style={{ width: 240, maxWidth: '100%', fontWeight: 600 }}
-            />
-            <Button
-              type="primary"
-              loading={joiningByCode}
-              onClick={handleJoinByCode}
-              icon={<ArrowRightOutlined />}
-              iconPlacement="end"
-            >
-              Vào thi nhanh
-            </Button>
-          </Space>
         </div>
-      </div>
+        <div className="student-quick-entry">
+          <div className="student-quick-entry-heading"><span className="kpi-icon kpi-icon--blue"><KeyOutlined /></span><div><h2>Vào thi nhanh</h2><p>Nhập mã phòng do giáo viên cung cấp để tham gia kỳ thi ngay lập tức.</p></div></div>
+          <label htmlFor="student-exam-code">Mã phòng thi</label>
+          <Input
+            id="student-exam-code"
+            prefix={<KeyOutlined />}
+            placeholder="Ví dụ: EXAMFIX01"
+            value={examCodeInput}
+            onChange={(e) => setExamCodeInput(e.target.value.toUpperCase())}
+            onPressEnter={handleJoinByCode}
+          />
+          <Button type="primary" block loading={joiningByCode} onClick={handleJoinByCode} icon={<ArrowRightOutlined />} iconPlacement="end">Vào thi nhanh</Button>
+        </div>
+      </section>
 
       {error ? (
         <div
@@ -447,13 +418,14 @@ export default function StudentExamsPage() {
         </div>
       ) : null}
 
-      <Card className="app-card" styles={{ body: { padding: 0 } }}>
+      <Card className="app-card student-exams-list" title="Danh sách kỳ thi" styles={{ body: { padding: 0 } }}>
         <div style={{ padding: '16px 20px', borderBottom: '1px solid #eef2f7' }}>
           <div className="app-toolbar" style={{ marginBottom: 0 }}>
             <div className="app-toolbar-filters">
               <Input
                 allowClear
                 prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+                aria-label="Tìm kỳ thi"
                 placeholder="Tìm tên kỳ thi, lớp học, mã phòng..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
@@ -472,6 +444,7 @@ export default function StudentExamsPage() {
                   key={item.key}
                   type="button"
                   className={`filter-pill-btn${statusFilter === item.key ? ' is-active' : ''}`}
+                  aria-pressed={statusFilter === item.key}
                   onClick={() => setStatusFilter(item.key)}
                 >
                   {item.label}

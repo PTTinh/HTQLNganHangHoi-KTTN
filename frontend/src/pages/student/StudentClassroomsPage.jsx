@@ -15,8 +15,11 @@ import {
 } from 'antd';
 import {
   ArrowRightOutlined,
-  BookOutlined,
   CopyOutlined,
+  DesktopOutlined,
+  DatabaseOutlined,
+  CodeOutlined,
+  ExperimentOutlined,
   PlusOutlined,
   ReloadOutlined,
   SearchOutlined,
@@ -26,6 +29,7 @@ import PageHeader from '../../components/PageHeader';
 import { getAvatarColor, getInitials } from '../../utils/ui';
 
 const CARD_ACCENTS = ['#2269eb', '#7c3aed', '#059669', '#d97706'];
+const CLASS_ICONS = [DesktopOutlined, DatabaseOutlined, CodeOutlined, ExperimentOutlined];
 
 export default function StudentClassroomsPage() {
   const [memberships, setMemberships] = useState([]);
@@ -236,7 +240,7 @@ export default function StudentClassroomsPage() {
   ];
 
   return (
-    <div>
+    <div className="student-page student-classrooms">
       <PageHeader
         title="Lớp học của tôi"
         subtitle="Theo dõi các lớp học đã tham gia và danh sách bài thi được giảng viên giao."
@@ -283,6 +287,7 @@ export default function StudentClassroomsPage() {
           <div className="app-toolbar-filters">
             <Input
               allowClear
+              aria-label="Tìm lớp học"
               prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
               placeholder="Tìm tên lớp, mã lớp, môn học, giảng viên..."
               value={searchTerm}
@@ -300,6 +305,7 @@ export default function StudentClassroomsPage() {
                 key={item.key}
                 type="button"
                 className={`filter-pill-btn${statusFilter === item.key ? ' is-active' : ''}`}
+                aria-pressed={statusFilter === item.key}
                 onClick={() => setStatusFilter(item.key)}
               >
                 {item.label}
@@ -344,53 +350,22 @@ export default function StudentClassroomsPage() {
                 ? CARD_ACCENTS[idx % CARD_ACCENTS.length]
                 : '#d97706';
               const teacherName = c.teacher?.full_name || 'Giảng viên';
+              const ClassIcon = CLASS_ICONS[idx % CLASS_ICONS.length];
 
               return (
                 <Col xs={24} md={12} xl={8} key={m.id}>
-                  <div className="classroom-card">
-                    <div style={{ height: 4, background: accentColor }} />
+                  <div className="classroom-card" style={{ '--class-accent': accentColor }}>
 
                     <div className="classroom-card-body">
-                      <div
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          gap: 8,
-                          marginBottom: 12,
-                          flexWrap: 'wrap',
-                        }}
-                      >
-                        <button
-                          type="button"
-                          className="classroom-code-pill"
-                          onClick={() => handleCopyCode(c.class_code)}
-                          title="Nhấn để sao chép mã lớp"
-                          style={{ border: '1px solid #bfdbfe', cursor: 'pointer' }}
-                        >
-                          <BookOutlined />
-                          <span>{c.class_code || 'LỚP'}</span>
-                          <CopyOutlined style={{ fontSize: 11 }} />
-                        </button>
-
-                        <span className={`app-pill ${isApproved ? 'app-pill--green' : 'app-pill--amber'}`}>
-                          <span className="app-pill-dot" />
-                          {isApproved ? 'Đã duyệt' : 'Chờ duyệt'}
-                        </span>
+                      <div className="student-class-heading">
+                        <span className="student-class-icon" aria-hidden="true"><ClassIcon /></span>
+                        <div>
+                          <h2>{c.name}</h2>
+                          <span className={`app-pill ${isApproved ? 'app-pill--green' : 'app-pill--amber'}`}>
+                            <span className="app-pill-dot" />{isApproved ? 'Đã duyệt' : 'Chờ duyệt'}
+                          </span>
+                        </div>
                       </div>
-
-                      <h3
-                        style={{
-                          margin: '0 0 10px',
-                          fontSize: 17,
-                          fontWeight: 700,
-                          color: 'var(--text-primary)',
-                          lineHeight: 1.35,
-                        }}
-                      >
-                        {c.name}
-                      </h3>
-
                       <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 14 }}>
                         Môn học:{' '}
                         <strong style={{ color: 'var(--text-primary)' }}>
@@ -412,6 +387,12 @@ export default function StudentClassroomsPage() {
                             {teacherName}
                           </div>
                         </div>
+                      </div>
+                      <div className="student-class-code">
+                        <span>Mã lớp</span>
+                        <button type="button" onClick={() => handleCopyCode(c.class_code)} aria-label={`Sao chép mã lớp ${c.class_code || ''}`}>
+                          {c.class_code || '—'} <CopyOutlined />
+                        </button>
                       </div>
                     </div>
 
@@ -457,7 +438,9 @@ export default function StudentClassroomsPage() {
             {joinError}
           </div>
         ) : null}
+        <label className="student-field-label" htmlFor="join-class-code">Mã lớp</label>
         <Input
+          id="join-class-code"
           placeholder="Ví dụ: MMT001"
           size="large"
           value={classCode}

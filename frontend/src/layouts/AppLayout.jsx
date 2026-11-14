@@ -19,6 +19,7 @@ import {
 import { useAuthStore } from '../stores/authStore';
 import api from '../api/client';
 import BrandLogo, { ExamCapSvg } from '../components/BrandLogo';
+import booksIllustration from '../assets/illustrations/books.svg';
 
 const { Header, Sider, Content, Footer } = Layout;
 
@@ -240,7 +241,7 @@ export default function AppLayout() {
         )}
       </div>
 
-      <div className="app-sider-nav">
+      <nav className="app-sider-nav" aria-label="Điều hướng chính">
         {navGroups.map((group, idx) => (
           <div key={group.label || idx} style={{ marginBottom: 8 }}>
             {group.label && !isCompact && (
@@ -269,13 +270,21 @@ export default function AppLayout() {
             })}
           </div>
         ))}
-      </div>
+        <button type="button" onClick={() => handleNavClick('/profile')}
+          className={`app-nav-item ${location.pathname === '/profile' ? 'is-active' : ''}`}
+          aria-label="Hồ sơ cá nhân" aria-current={location.pathname === '/profile' ? 'page' : undefined}
+          title={isCompact ? 'Hồ sơ cá nhân' : undefined}
+          style={{ justifyContent: isCompact ? 'center' : 'flex-start' }}>
+          <span className="app-nav-icon"><UserOutlined /></span>
+          {!isCompact && <span className="app-nav-label">Hồ sơ cá nhân</span>}
+        </button>
+      </nav>
 
       <div className="app-sider-footer">
         {!isCompact && (
-          <div className="app-sider-term">
-            <div className="app-sider-term-label">HỌC KỲ HIỆN HÀNH</div>
-            <div className="app-sider-term-value">Học kỳ 1 · 2026 – 2027</div>
+          <div className="app-sider-learning" aria-hidden="true">
+            <img src={booksIllustration} alt="" width="200" height="150" />
+            <p>Tri thức hôm nay.<br /><strong>Tương lai ngày mai.</strong></p>
           </div>
         )}
 
@@ -303,9 +312,10 @@ export default function AppLayout() {
 
   return (
     <Layout className="app-shell">
+      <a className="skip-link" href="#main-content">Chuyển đến nội dung chính</a>
       {!isMobile && (
         <Sider
-          width={256}
+          width={232}
           collapsedWidth={76}
           collapsed={collapsed}
           theme="dark"
@@ -339,6 +349,7 @@ export default function AppLayout() {
               type="button"
               onClick={() => (isMobile ? setMobileOpen(true) : setCollapsed((prev) => !prev))}
               aria-label="Mở hoặc thu gọn thanh điều hướng"
+              aria-expanded={isMobile ? mobileOpen : !collapsed}
               className="app-header-toggle"
             >
               <MenuOutlined style={{ fontSize: 16 }} />
@@ -373,7 +384,7 @@ export default function AppLayout() {
           </div>
         </Header>
 
-        <Content className="app-content">
+        <Content className="app-content" id="main-content" role="main" tabIndex={-1}>
           <Outlet />
         </Content>
 

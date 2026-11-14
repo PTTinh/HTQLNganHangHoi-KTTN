@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Card, Table, Button, Input, Space, Modal, Form, message, Popconfirm, Empty } from 'antd';
-import { DeleteOutlined, EditOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
+import { DeleteOutlined, EditOutlined, PlusOutlined, ReadOutlined, SearchOutlined } from '@ant-design/icons';
 import api from '../../api/client';
 import PageHeader from '../../components/PageHeader';
 import useDebouncedValue from '../../hooks/useDebouncedValue';
@@ -150,23 +150,19 @@ export default function SubjectsPage() {
   ];
 
   return (
-    <div>
+    <div className="admin-page admin-subjects">
       <PageHeader
-        title="Danh mục Môn học"
+        title="Danh mục môn học"
         subtitle="Tổ chức môn học, chuyên mục và nội dung giảng dạy toàn trường."
-        extra={
-          <Button type="primary" icon={<PlusOutlined />} onClick={handleOpenCreate}>
-            Thêm môn học
-          </Button>
-        }
       />
 
-      <Card className="app-card" variant="borderless" style={{ marginBottom: 16 }} styles={{ body: { padding: 16 } }}>
+      <div className="admin-filter-bar admin-subjects-toolbar">
         <div
           className="app-toolbar"
           style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}
         >
           <Input
+            aria-label="Tìm kiếm môn học theo tên hoặc mã"
             placeholder="Tìm kiếm môn học theo tên hoặc mã..."
             prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
             value={search}
@@ -174,16 +170,17 @@ export default function SubjectsPage() {
             style={{ width: 340, maxWidth: '100%' }}
             allowClear
           />
-          <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 500 }}>
-            Tổng cộng: <strong style={{ color: 'var(--text-primary)' }}>{subjects.length}</strong> môn học
-          </span>
+          <Button type="primary" icon={<PlusOutlined />} onClick={handleOpenCreate}>
+            Thêm môn học
+          </Button>
         </div>
-      </Card>
+      </div>
 
       <Card
         className="app-card"
         variant="borderless"
-        title={`Danh mục môn học (${subjects.length} môn)`}
+        title={<span><ReadOutlined className="admin-section-icon" />Danh mục môn học</span>}
+        extra={<span className="admin-record-count">{subjects.length} môn học</span>}
         styles={{ body: { padding: 0 } }}
       >
         <Table
@@ -209,6 +206,8 @@ export default function SubjectsPage() {
         onCancel={() => setIsModalOpen(false)}
         footer={null}
         destroyOnHidden
+        width={480}
+        className="admin-edit-modal"
       >
         <Form form={form} layout="vertical" requiredMark={false} onFinish={handleSave}>
           <Form.Item

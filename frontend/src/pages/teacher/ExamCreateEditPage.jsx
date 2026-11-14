@@ -318,7 +318,7 @@ export default function ExamCreateEditPage() {
   }
 
   return (
-    <div>
+    <div className="teacher-page teacher-exam-builder">
       <PageHeader
         title={isEdit ? 'Chỉnh sửa Kỳ thi' : 'Tạo mới Kỳ thi'}
         subtitle="Thiết lập thông tin chung, cấu hình câu hỏi hoặc ma trận đề và giao bài cho lớp học."
@@ -362,6 +362,7 @@ export default function ExamCreateEditPage() {
               key={label}
               type="button"
               disabled={isDisabled}
+              aria-current={isActive ? 'step' : undefined}
               onClick={() => {
                 if (isDisabled) return;
                 if (idx > 0 && currentStep === 0) {
@@ -421,8 +422,9 @@ export default function ExamCreateEditPage() {
         })}
       </div>
 
+      <div className="teacher-builder-columns">
       {/* Step 0: General & Anti-Cheat */}
-      <div style={{ display: currentStep === 0 ? 'block' : 'none' }}>
+      <section className="teacher-builder-column teacher-builder-general" aria-label="Thông tin chung và giám sát" style={{ display: currentStep === 0 ? 'block' : 'none' }}>
         <Form
           form={form}
           layout="vertical"
@@ -445,7 +447,7 @@ export default function ExamCreateEditPage() {
               <Card
                 className="app-card"
                 variant="borderless"
-                title="1. Thông tin cơ bản"
+                title="1. Thông tin chung & Giám sát"
                 style={{ height: '100%' }}
               >
                 <Form.Item
@@ -715,10 +717,10 @@ export default function ExamCreateEditPage() {
             </Button>
           </div>
         </Form>
-      </div>
+      </section>
 
       {/* Step 1: Questions or Matrix */}
-      <div style={{ display: currentStep === 1 ? 'block' : 'none' }}>
+      <section className="teacher-builder-column teacher-builder-questions" aria-label="Cấu hình câu hỏi và ma trận" style={{ display: currentStep === 1 ? 'block' : 'none' }}>
         {examType === 'fixed' ? (
           <Card
             className="app-card"
@@ -981,16 +983,16 @@ export default function ExamCreateEditPage() {
             Tiếp tục: Giao bài cho lớp
           </Button>
         </div>
-      </div>
+      </section>
 
       {/* Step 2: Classroom Assignment */}
-      <div style={{ display: currentStep === 2 ? 'block' : 'none' }}>
+      <section className="teacher-builder-column teacher-builder-assignment" aria-label="Giao bài và hoàn tất" style={{ display: currentStep === 2 ? 'block' : 'none' }}>
         <Row gutter={[20, 20]}>
           <Col xs={24} lg={15}>
             <Card
               className="app-card"
               variant="borderless"
-              title="Giao đề thi cho các lớp học"
+              title="3. Giao bài & Hoàn tất"
               style={{ height: '100%' }}
             >
               <Form form={form} layout="vertical" requiredMark={false}>
@@ -1086,6 +1088,7 @@ export default function ExamCreateEditPage() {
             {isEdit ? 'Lưu toàn bộ thay đổi' : 'Hoàn tất & Lưu kỳ thi'}
           </Button>
         </div>
+      </section>
       </div>
     </div>
   );

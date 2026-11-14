@@ -17,6 +17,7 @@ import {
   message,
 } from 'antd';
 import {
+  ArrowRightOutlined,
   BookOutlined,
   CheckCircleOutlined,
   DeleteOutlined,
@@ -443,7 +444,7 @@ export default function StudentPracticePage() {
   ];
 
   return (
-    <div>
+    <div className="student-page student-practice">
       <PageHeader
         title="Trung Tâm Tự Ôn Tập & Sổ Tay Câu Sai"
         subtitle="Tải lên đề thi cá nhân để tự luyện hoặc làm lại các câu hỏi từng trả lời sai."
@@ -487,8 +488,8 @@ export default function StudentPracticePage() {
               </Space>
             ),
             children: (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-                <Card className="app-card">
+              <div className="student-practice-decks">
+                <Card className={`app-card student-practice-upload${parsedData ? ' is-reviewing' : ''}`} title="Tạo bộ đề ôn tập từ tài liệu">
                   {!parsedData ? (
                     <div className="upload-dropzone">
                       <Upload.Dragger
@@ -560,10 +561,11 @@ export default function StudentPracticePage() {
 
                       <Row gutter={[16, 12]} style={{ marginBottom: 16 }}>
                         <Col xs={24} md={14}>
-                          <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 6 }}>
+                          <label htmlFor="practice-deck-title" className="student-field-label">
                             Tiêu đề bộ đề ôn tập <span style={{ color: '#dc2626' }}>*</span>
-                          </div>
+                          </label>
                           <Input
+                            id="practice-deck-title"
                             placeholder="Nhập tiêu đề bộ đề ôn tập..."
                             value={deckTitle}
                             status={deckTitleError ? 'error' : ''}
@@ -577,10 +579,11 @@ export default function StudentPracticePage() {
                           ) : null}
                         </Col>
                         <Col xs={24} md={10}>
-                          <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 6 }}>
+                          <label htmlFor="practice-deck-description" className="student-field-label">
                             Ghi chú thêm (tùy chọn)
-                          </div>
+                          </label>
                           <Input
+                            id="practice-deck-description"
                             placeholder="Ghi chú ngắn..."
                             value={deckDescription}
                             onChange={(e) => setDeckDescription(e.target.value)}
@@ -628,6 +631,16 @@ export default function StudentPracticePage() {
                   )}
                 </Card>
 
+                {!parsedData && (
+                  <Card className="app-card student-practice-notebook" title={<Space><BookOutlined /> Sổ tay câu sai</Space>}>
+                    <span className="student-notebook-count">{mistakes.length}</span>
+                    <h3>Câu hỏi cần ôn lại</h3>
+                    <p>Xem lại lời giải và luyện tập các câu hỏi bạn từng trả lời sai để củng cố kiến thức.</p>
+                    <Button block icon={<ArrowRightOutlined />} onClick={() => setActiveTab('mistakes')}>Mở sổ tay câu sai</Button>
+                    <div className="student-practice-hint"><CheckCircleOutlined /> Ôn tập từng chút, tiến bộ mỗi ngày.</div>
+                  </Card>
+                )}
+
                 {decksError ? (
                   <div
                     className="soft-banner soft-banner--red"
@@ -646,12 +659,13 @@ export default function StudentPracticePage() {
                 ) : null}
 
                 <Card
-                  className="app-card"
+                  className="app-card student-practice-saved"
                   title="Danh sách các bộ đề ôn tập đã lưu"
                   extra={
                     <Input
                       allowClear
                       prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+                      aria-label="Tìm bộ đề ôn tập"
                       placeholder="Tìm bộ đề..."
                       value={deckSearch}
                       onChange={(e) => setDeckSearch(e.target.value)}
@@ -728,12 +742,14 @@ export default function StudentPracticePage() {
                         <Input
                           allowClear
                           prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+                          aria-label="Tìm câu hỏi sai"
                           placeholder="Tìm nội dung câu hỏi..."
                           value={mistakeSearch}
                           onChange={(e) => setMistakeSearch(e.target.value)}
                           style={{ width: 250 }}
                         />
                         <Select
+                          aria-label="Lọc môn học"
                           value={subjectFilter}
                           onChange={setSubjectFilter}
                           options={subjectOptions}

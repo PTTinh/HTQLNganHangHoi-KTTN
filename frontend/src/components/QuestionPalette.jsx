@@ -6,8 +6,13 @@ export default function QuestionPalette({ questions, answers, flags, currentInde
   const unansweredCount = Math.max(0, questions.length - answeredCount);
 
   return (
-    <div>
-      <div className="question-palette" aria-label="Chuyển đến câu hỏi">
+    <div className="question-palette-wrapper">
+      <div className="question-palette-legend">
+        <span><i className="palette-dot palette-dot--answered" />Đã làm ({answeredCount})</span>
+        <span><i className="palette-dot palette-dot--flagged" />Cần xem lại ({flaggedCount})</span>
+        <span><i className="palette-dot" />Chưa làm ({unansweredCount})</span>
+      </div>
+      <div className="question-palette" role="group" aria-label="Chuyển đến câu hỏi">
         {questions.map((question, index) => {
           const answered = Boolean(answers[question.question_id]);
           const flagged = Boolean(flags[question.question_id]);
@@ -26,11 +31,6 @@ export default function QuestionPalette({ questions, answers, flags, currentInde
             </button>
           );
         })}
-      </div>
-      <div className="question-palette-legend">
-        <span><i className="palette-dot palette-dot--answered" />Đã làm ({answeredCount})</span>
-        <span><i className="palette-dot palette-dot--flagged" />Cần xem lại ({flaggedCount})</span>
-        <span><i className="palette-dot" />Chưa làm ({unansweredCount})</span>
       </div>
     </div>
   );

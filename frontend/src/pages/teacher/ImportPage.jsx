@@ -417,7 +417,7 @@ export default function ImportPage() {
   ];
 
   return (
-    <div>
+    <div className={`teacher-page teacher-import${importResult ? ' is-reviewing' : ''}`}>
       <PageHeader
         title={importResult ? 'Rà soát đề thi sau khi bóc tách' : 'Bóc tách Đề thi từ file Word/PDF'}
         subtitle={
@@ -479,6 +479,7 @@ export default function ImportPage() {
 
       {!importResult ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <div className="teacher-upload-layout">
           <Card className="app-card upload-dropzone" variant="borderless">
             <Upload.Dragger
               disabled={uploading}
@@ -540,6 +541,16 @@ export default function ImportPage() {
               </Button>
             </div>
           </Card>
+          <aside className="teacher-import-art" aria-hidden="true">
+            <div className="teacher-document-art">
+              <span className="teacher-document-format">DOCX / PDF</span>
+              <i /><i /><i /><i />
+              <span className="teacher-document-check"><CheckCircleOutlined /></span>
+            </div>
+            <div className="teacher-art-book">KNOWLEDGE</div>
+            <div className="teacher-art-book teacher-art-book--second">PRACTICE</div>
+          </aside>
+          </div>
 
           <Card
             className="app-card"
@@ -634,7 +645,7 @@ export default function ImportPage() {
             </div>
           </Card>
 
-          <Row gutter={[16, 16]}>
+          <Row className="teacher-import-review" gutter={[16, 16]}>
             <Col xs={24} lg={11}>
               <Card
                 className="app-card import-preview"
@@ -649,7 +660,7 @@ export default function ImportPage() {
                 {importResult.file_type === 'pdf' ? (
                   <iframe
                     src={importResult.file_url}
-                    title="PDF Preview"
+                    title="Xem trước tài liệu PDF gốc"
                     style={{ width: '100%', border: 'none' }}
                   />
                 ) : (

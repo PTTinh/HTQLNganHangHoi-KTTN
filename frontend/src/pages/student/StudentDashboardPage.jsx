@@ -152,10 +152,10 @@ export default function StudentDashboardPage() {
   ];
 
   return (
-    <div>
+    <div className="student-page student-dashboard">
       <PageHeader
-        title="Góc Học Tập & Ôn Luyện"
-        subtitle={`Chào ${user?.full_name || 'bạn'}, tiếp tục hành trình chinh phục tri thức của bạn.`}
+        title={`Xin chào, ${user?.full_name || 'bạn'}!`}
+        subtitle="Hãy tiếp tục ôn luyện để chinh phục mục tiêu của bạn nhé!"
         extra={
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
             <Button icon={<ReloadOutlined />} loading={loading} onClick={fetchDashboard}>
@@ -229,10 +229,11 @@ export default function StudentDashboardPage() {
         </Col>
       </Row>
 
+      <div className="student-dashboard-grid">
       <Card
-        className="app-card"
+        className="app-card student-dashboard-progress"
         variant="borderless"
-        title="Biểu đồ tiến độ điểm số qua các kỳ thi"
+        title="Tiến độ điểm số qua các kỳ thi"
         extra={
           score_progression?.length ? (
             <span className="app-pill app-pill--blue">
@@ -244,7 +245,7 @@ export default function StudentDashboardPage() {
         style={{ marginTop: 18 }}
       >
         {score_progression && score_progression.length > 0 ? (
-          <ResponsiveContainer width="100%" height={248}>
+          <ResponsiveContainer width="100%" height={218}>
             <AreaChart
               data={score_progression}
               margin={{ top: 24, right: 24, left: -14, bottom: 4 }}
@@ -306,8 +307,8 @@ export default function StudentDashboardPage() {
         )}
       </Card>
 
-      <Row gutter={[16, 16]} style={{ marginTop: 18 }}>
-        <Col xs={24} lg={15}>
+      <Row className="student-dashboard-detail" gutter={[16, 16]}>
+        <Col xs={24} lg={15} className="student-dashboard-exams">
           <Card
             className="app-card"
             variant="borderless"
@@ -343,11 +344,11 @@ export default function StudentDashboardPage() {
           </Card>
         </Col>
 
-        <Col xs={24} lg={9}>
+        <Col xs={24} lg={9} className="student-dashboard-feedback">
           <Card
             className="app-card"
             variant="borderless"
-            title="Thắc mắc câu hỏi của bạn"
+            title="Danh sách thắc mắc"
             style={{ height: '100%' }}
           >
             {recent_feedbacks && recent_feedbacks.length > 0 ? (
@@ -425,6 +426,7 @@ export default function StudentDashboardPage() {
           </Card>
         </Col>
       </Row>
+      </div>
     </div>
   );
 }

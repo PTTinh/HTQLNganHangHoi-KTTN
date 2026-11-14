@@ -14,7 +14,6 @@ import {
   message,
 } from 'antd';
 import {
-  ArrowLeftOutlined,
   CheckCircleOutlined,
   CloseCircleOutlined,
   CommentOutlined,
@@ -24,6 +23,7 @@ import {
 } from '@ant-design/icons';
 import api from '../../api/client';
 import MathContent from '../../components/MathContent';
+import PageHeader from '../../components/PageHeader';
 
 export default function ExamResultPage() {
   const { attemptId } = useParams();
@@ -129,20 +129,16 @@ export default function ExamResultPage() {
   const wrongCount = Math.max(0, (result.total_questions || 0) - (result.correct_count || 0));
 
   return (
-    <div style={{ maxWidth: 920, margin: '0 auto', paddingBottom: 40 }}>
-      <div style={{ marginBottom: 16 }}>
-        <Button
-          type="link"
-          icon={<ArrowLeftOutlined />}
-          onClick={() => navigate('/student/exams')}
-          style={{ padding: 0, fontWeight: 600, color: 'var(--text-secondary)' }}
-        >
-          Quay về danh sách bài thi
-        </Button>
-      </div>
+    <div className="student-page student-result">
+      <PageHeader
+        title="Kết quả bài thi"
+        subtitle="Xem kết quả đã ghi nhận và ôn lại kiến thức sau mỗi kỳ thi."
+        backText="Quay về danh sách bài thi"
+        onBack={() => navigate('/student/exams')}
+      />
 
       <Card
-        className="app-card"
+        className="app-card student-result-summary"
         styles={{ body: { padding: 0 } }}
         style={{ marginBottom: 24, overflow: 'hidden' }}
       >
@@ -346,6 +342,7 @@ export default function ExamResultPage() {
                   key={item.key}
                   type="button"
                   className={`filter-pill-btn${questionFilter === item.key ? ' is-active' : ''}`}
+                  aria-pressed={questionFilter === item.key}
                   onClick={() => setQuestionFilter(item.key)}
                 >
                   {item.label}
@@ -516,6 +513,7 @@ export default function ExamResultPage() {
           Nội dung báo lỗi / Thắc mắc <span style={{ color: '#dc2626' }}>*</span>
         </div>
         <Input.TextArea
+          aria-label="Nội dung báo lỗi hoặc thắc mắc"
           rows={5}
           placeholder="Mô tả vấn đề bạn gặp hoặc câu hỏi cần giáo viên giải đáp..."
           value={feedbackModal.content}

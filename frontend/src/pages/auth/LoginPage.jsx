@@ -16,6 +16,8 @@ import {
 import api from '../../api/client';
 import { useAuthStore } from '../../stores/authStore';
 import BrandLogo, { ExamCapSvg } from '../../components/BrandLogo';
+import workspaceIllustration from '../../assets/illustrations/workspace.svg';
+import NoticeBanner from '../../components/ui/NoticeBanner';
 
 const FEATURES = [
   {
@@ -93,7 +95,8 @@ export default function LoginPage() {
 
   return (
     <div className="login-shell">
-      <div className="login-hero login-dot-grid">
+      <div className="login-hero">
+        <img className="login-workspace" src={workspaceIllustration} alt="" aria-hidden="true" width="640" height="400" />
         <div
           aria-hidden="true"
           style={{
@@ -112,17 +115,8 @@ export default function LoginPage() {
           <BrandLogo dark size="lg" />
         </div>
 
-        <div style={{ position: 'relative', zIndex: 1, margin: 'auto 0', paddingBlock: 28 }}>
-          <h1
-            style={{
-              fontSize: 38,
-              fontWeight: 700,
-              lineHeight: 1.24,
-              letterSpacing: '-0.025em',
-              margin: '0 0 28px',
-              color: '#ffffff',
-            }}
-          >
+        <div className="login-hero-copy">
+          <h1 className="login-hero-title">
             Hệ Thống Quản Lý
             <br />
             <span style={{ color: '#60a5fa' }}>Ngân Hàng Câu Hỏi &amp;</span>
@@ -130,7 +124,7 @@ export default function LoginPage() {
             Thi Trắc Nghiệm Trực Tuyến
           </h1>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 520 }}>
+          <div className="login-hero-features">
             {FEATURES.map((item) => (
               <div key={item.title} className="login-hero-feature">
                 <span className="login-hero-feature-icon">{item.icon}</span>
@@ -188,11 +182,8 @@ export default function LoginPage() {
           </div>
 
           {errorMsg && (
-            <div role="alert" className="soft-banner soft-banner--red" style={{ marginBottom: 18, padding: '10px 14px' }}>
-              <div className="soft-banner-content">
-                <ExclamationCircleOutlined />
-                <span style={{ fontSize: 13 }}>{errorMsg}</span>
-              </div>
+            <div style={{ marginBottom: 18 }}>
+              <NoticeBanner tone="red" icon={<ExclamationCircleOutlined />} title={errorMsg} />
             </div>
           )}
 

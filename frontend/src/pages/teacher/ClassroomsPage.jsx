@@ -594,7 +594,7 @@ export default function ClassroomsPage() {
   };
 
   return (
-    <div>
+    <div className={`teacher-page teacher-classrooms${selectedClass ? ' has-sidepanel' : ''}`}>
       <PageHeader
         title="Quản lý Lớp học & Sổ điểm"
         subtitle="Tạo và quản lý lớp học, theo dõi thành viên và kết quả học tập."
@@ -622,8 +622,9 @@ export default function ClassroomsPage() {
         </div>
       )}
 
-      <div className="app-toolbar" style={{ marginBottom: 16 }}>
+      <div className="app-toolbar teacher-filterbar" style={{ marginBottom: 16 }}>
         <Input
+          aria-label="Tìm kiếm lớp học, mã lớp, môn học"
           placeholder="Tìm kiếm lớp học, mã lớp, môn học..."
           prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
           value={search}
@@ -658,6 +659,7 @@ export default function ClassroomsPage() {
           dataSource={filteredClassrooms}
           columns={columns}
           rowKey="id"
+          rowClassName={(record) => record.id === selectedClass?.id ? 'teacher-selected-row' : ''}
           loading={loading}
           scroll={{ x: 'max-content' }}
           locale={{
@@ -732,6 +734,9 @@ export default function ClassroomsPage() {
       </Modal>
 
       <Drawer
+        rootClassName="teacher-docked-panel classroom-detail-panel"
+        getContainer={false}
+        mask={false}
         title={
           selectedClass ? (
             <div>
@@ -758,7 +763,7 @@ export default function ClassroomsPage() {
             'Chi tiết lớp học'
           )
         }
-        size="min(960px, 100vw)"
+        size="min(520px, 100vw)"
         open={Boolean(selectedClass)}
         onClose={() => {
           setSelectedClass(null);
@@ -831,7 +836,8 @@ export default function ClassroomsPage() {
                     <div>
                       <div className="app-toolbar" style={{ marginBottom: 12 }}>
                         <Input
-                          placeholder="Tìm kiếm học sinh theo tên, email hoặc MSSV..."
+                          aria-label="Tìm kiếm học sinh theo tên, email hoặc MSSV"
+          placeholder="Tìm kiếm học sinh theo tên, email hoặc MSSV..."
                           prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
                           value={memberSearch}
                           onChange={(e) => setMemberSearch(e.target.value)}

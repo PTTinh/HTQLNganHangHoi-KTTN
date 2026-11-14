@@ -575,14 +575,14 @@ export default function ExamRoomPage() {
   };
 
   return (
-    <div className="exam-room">
+    <div className="exam-room student-exam-room">
       <Card
         className="app-card exam-topbar"
         styles={{ body: { padding: '14px 20px' } }}
         style={{
           marginBottom: 18,
           position: 'sticky',
-          top: 12,
+          top: 0,
           zIndex: 100,
           boxShadow: '0 6px 20px rgba(16, 34, 61, 0.08)',
         }}
@@ -615,6 +615,7 @@ export default function ExamRoomPage() {
 
           <Space className="exam-topbar-actions" size={10} wrap>
             <span
+              role="status"
               className={`app-pill ${
                 syncStatus === 'synced'
                   ? 'app-pill--green'
@@ -644,6 +645,8 @@ export default function ExamRoomPage() {
             </span>
 
             <div
+              role="timer"
+              aria-label="Thời gian làm bài còn lại"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -667,7 +670,7 @@ export default function ExamRoomPage() {
               size="large"
               icon={<SendOutlined />}
               onClick={() => setSubmitModalOpen(true)}
-              style={{ background: '#059669', borderColor: '#059669', fontWeight: 700 }}
+              className="student-exam-submit"
             >
               Nộp bài <span className="exam-submit-count">({answeredCount}/{totalQ})</span>
             </Button>
@@ -695,7 +698,7 @@ export default function ExamRoomPage() {
       ) : null}
 
       <Row gutter={[20, 20]}>
-        <Col xs={24} lg={17}>
+        <Col xs={24} lg={16}>
           {currentQ ? (
             <Card className="app-card exam-question-card" styles={{ body: { padding: 24 } }}>
               <div
@@ -722,6 +725,7 @@ export default function ExamRoomPage() {
 
                 <Button
                   icon={<FlagOutlined />}
+                  aria-pressed={Boolean(flags[currentQ.question_id])}
                   type={flags[currentQ.question_id] ? 'primary' : 'default'}
                   style={
                     flags[currentQ.question_id]
@@ -807,9 +811,9 @@ export default function ExamRoomPage() {
           </div>
         </Col>
 
-        <Col xs={24} lg={7} className="exam-palette-desktop">
+        <Col xs={24} lg={8} className="exam-palette-desktop">
           <Card
-            className="app-card"
+            className="app-card student-exam-palette"
             title="Danh sách câu hỏi"
             extra={
               <span style={{ fontSize: 12.5, color: 'var(--text-secondary)', fontWeight: 600 }}>

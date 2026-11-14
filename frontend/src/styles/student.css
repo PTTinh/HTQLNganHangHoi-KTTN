@@ -1,0 +1,423 @@
+/* Canva pages 15–19: learning workspace and focused examination. */
+.student-page {
+  min-width: 0;
+}
+
+.student-dashboard-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 18px;
+  margin-top: 18px;
+  align-items: start;
+}
+
+.student-dashboard-grid > .student-dashboard-progress {
+  grid-column: 1;
+  grid-row: 1;
+  margin-top: 0 !important;
+}
+
+.student-dashboard-detail.ant-row {
+  display: contents;
+}
+
+.student-dashboard-detail > .ant-col {
+  max-width: none;
+  padding: 0 !important;
+  min-width: 0;
+}
+
+.student-dashboard-exams {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.student-dashboard-feedback {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: stretch;
+}
+
+.student-dashboard-feedback .explanation-box {
+  background: #f0f7ff;
+  border-left: 3px solid var(--brand-border);
+}
+
+.student-dashboard .kpi-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.student-exams-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(300px, 0.85fr);
+  gap: 24px;
+  padding: 24px;
+  margin-bottom: 20px;
+  border-radius: 14px;
+  background: linear-gradient(115deg, #eaf3ff, #f8fbff 58%, #edf5ff);
+  border: 1px solid var(--border-color);
+  overflow: hidden;
+}
+
+.student-exams-intro {
+  position: relative;
+  padding: 12px 0 76px;
+}
+
+.student-eyebrow {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  font-weight: 700;
+  color: var(--brand-primary-hover);
+  margin-bottom: 12px;
+}
+
+.student-exams-intro h2 {
+  font-size: clamp(22px, 2.1vw, 30px);
+  line-height: 1.35;
+  letter-spacing: -0.035em;
+  margin-bottom: 12px;
+  color: var(--text-primary);
+}
+
+.student-exams-intro p {
+  font-size: 14px;
+  max-width: 330px;
+  line-height: 1.7;
+  color: var(--text-secondary);
+}
+
+.student-exams-books {
+  position: absolute;
+  bottom: -12px;
+  right: 20px;
+  width: 172px;
+  transform: rotate(-6deg);
+  opacity: 0.88;
+}
+
+.student-exams-books span {
+  display: block;
+  border-radius: 3px 9px 9px 3px;
+  border-bottom: 5px solid #bed2e9;
+  padding: 7px 14px;
+  background: #174675;
+  color: #dbeafe;
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  box-shadow: 0 7px 15px #153b5c18;
+}
+
+.student-exams-books span:nth-child(2) {
+  margin-left: -12px;
+  background: #266ba7;
+}
+
+.student-exams-books span:nth-child(3) {
+  margin-left: 4px;
+  background: #103556;
+}
+
+.student-quick-entry {
+  background: var(--bg-surface);
+  padding: 20px;
+  border-radius: 12px;
+  border: 1px solid #e5edf8;
+  box-shadow: var(--shadow-card);
+}
+
+.student-quick-entry-heading {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.student-quick-entry-heading .kpi-icon {
+  width: 40px;
+  height: 40px;
+  font-size: 19px;
+  flex-shrink: 0;
+}
+
+.student-quick-entry h2 {
+  font-size: 17px;
+  margin: 0 0 5px;
+}
+
+.student-quick-entry p {
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--text-secondary);
+}
+
+.student-quick-entry label,
+.student-field-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 6px;
+}
+
+.student-quick-entry > .ant-btn {
+  margin-top: 10px;
+}
+
+.student-classrooms .classroom-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-card);
+}
+
+.student-classrooms .classroom-card-body {
+  flex: 1;
+}
+
+.student-class-heading {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 20px;
+  align-items: flex-start;
+}
+
+.student-class-heading h2 {
+  font-size: 15px;
+  line-height: 1.5;
+  margin: 0 0 6px;
+  color: var(--text-primary);
+}
+
+.student-class-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  font-size: 25px;
+  color: var(--class-accent);
+  background: color-mix(in srgb, var(--class-accent) 10%, white);
+}
+
+.student-class-code {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 16px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.student-class-code button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  border-radius: 6px;
+  padding: 8px;
+  color: var(--brand-primary-hover);
+  background: var(--brand-soft);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.student-classrooms .classroom-card-footer {
+  background: var(--brand-soft);
+  padding: 10px 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.student-classrooms .classroom-card-footer > .ant-btn {
+  width: 100%;
+}
+
+.student-practice-decks {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: stretch;
+}
+
+.student-practice-decks > .soft-banner,
+.student-practice-saved,
+.student-practice-upload.is-reviewing {
+  grid-column: 1 / -1;
+}
+
+.student-practice .upload-dropzone {
+  padding: 8px;
+}
+
+.student-practice .upload-dropzone .ant-upload-drag {
+  min-height: 236px;
+}
+
+.student-practice-notebook p {
+  line-height: 1.75;
+  color: var(--text-secondary);
+  font-size: 14px;
+  margin: 10px 0 20px;
+}
+
+.student-practice-notebook h3 {
+  font-size: 15px;
+  color: var(--text-primary);
+  margin-top: 4px;
+}
+
+.student-notebook-count {
+  display: block;
+  font-size: 42px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  color: var(--brand-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.student-practice-hint {
+  display: flex;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 18px;
+}
+
+.student-exam-room {
+  padding-top: 0;
+  scroll-padding-block: 100px;
+}
+
+.student-exam-room .exam-topbar {
+  margin-inline: -24px;
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+
+.student-exam-submit {
+  background: var(--brand-primary);
+  font-weight: 700;
+}
+
+.student-exam-room .exam-question-card > .ant-card-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 565px;
+}
+
+.student-exam-room .exam-question-navigation {
+  margin-top: auto !important;
+  padding-top: 28px !important;
+  border-top: 0 !important;
+}
+
+.student-exam-room .exam-question-heading {
+  border-bottom: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+.student-exam-room .exam-question-heading .ant-btn-primary {
+  color: var(--text-primary);
+}
+
+.student-exam-room .exam-option {
+  background: linear-gradient(100deg, #f8fafc, #f4f7fb);
+  border-radius: 8px;
+  min-height: 54px;
+}
+
+.student-exam-room .exam-option.is-selected {
+  background: var(--brand-soft);
+}
+
+.student-exam-palette {
+  min-height: 565px;
+}
+
+.student-exam-palette .question-palette-legend {
+  flex-direction: column;
+}
+
+.student-result {
+  max-width: 1040px;
+  margin-inline: auto;
+  padding-bottom: 32px;
+}
+
+.student-result-summary {
+  box-shadow: var(--shadow-card);
+}
+
+@media (max-width: 1199px) {
+  .student-dashboard-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .student-dashboard-grid > .student-dashboard-progress,
+  .student-dashboard-exams,
+  .student-dashboard-feedback {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+
+@media (max-width: 1023px) {
+  .student-exam-room > .ant-row > .ant-col {
+    flex: 0 0 100%;
+    max-width: 100%;
+  }
+
+  .student-exam-room .exam-topbar {
+    margin-inline: -14px;
+  }
+
+  .student-exam-room .exam-question-card > .ant-card-body {
+    min-height: 520px;
+  }
+}
+
+@media (max-width: 767px) {
+  .student-exams-hero,
+  .student-practice-decks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .student-exams-hero {
+    padding: 16px;
+    gap: 18px;
+  }
+
+  .student-exams-intro {
+    padding-bottom: 10px;
+  }
+
+  .student-exams-books {
+    display: none;
+  }
+
+  .student-quick-entry {
+    padding: 16px;
+  }
+
+  .student-class-code button,
+  .student-classrooms .classroom-card-footer > .ant-btn {
+    min-height: 44px;
+  }
+
+  .student-exam-room .exam-question-card > .ant-card-body {
+    min-height: 530px;
+  }
+
+  .student-exam-room .exam-question-heading > .ant-btn {
+    min-height: 44px;
+  }
+
+  .student-exam-room .exam-topbar-actions .app-pill {
+    min-height: 36px;
+    justify-content: center;
+  }
+}

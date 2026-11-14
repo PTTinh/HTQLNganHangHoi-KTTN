@@ -11,6 +11,7 @@ import {
   message,
   Upload,
   Popconfirm,
+  Dropdown,
   Empty,
 } from 'antd';
 import {
@@ -22,6 +23,7 @@ import {
   KeyOutlined,
   LockOutlined,
   UnlockOutlined,
+  MoreOutlined,
 } from '@ant-design/icons';
 import api from '../../api/client';
 import PageHeader from '../../components/PageHeader';
@@ -236,12 +238,17 @@ export default function UsersPage() {
           >
             {getInitials(name)}
           </span>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{name}</div>
-            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 1 }}>{r.email}</div>
-          </div>
+          <div style={{ minWidth: 0, fontWeight: 600, color: 'var(--text-primary)' }}>{name}</div>
         </div>
       ),
+    },
+    {
+      title: 'Email',
+      dataIndex: 'email',
+      key: 'email',
+      ellipsis: true,
+      width: 200,
+      render: (email) => <span style={{ color: 'var(--text-secondary)' }}>{email}</span>,
     },
     {
       title: 'MSSV',
@@ -275,49 +282,62 @@ export default function UsersPage() {
     {
       title: 'Hành động',
       key: 'actions',
-      width: 245,
-      align: 'right',
-      render: (_, r) => (
-        <Space size={6}>
-          <Button
-            size="small"
-            className="pill-btn pill-btn--blue"
-            icon={<EditOutlined />}
-            onClick={() => handleOpenEdit(r)}
-          >
-            Sửa
-          </Button>
-          <Button
-            size="small"
-            className="pill-btn pill-btn--amber"
-            icon={<KeyOutlined />}
-            onClick={() => setResetModal({ visible: true, user: r, newPassword: '123456' })}
-          >
-            Đổi MK
-          </Button>
-          <Popconfirm
-            title={r.status === 'active' ? 'Bạn có chắc muốn khóa tài khoản này?' : 'Mở khóa tài khoản này?'}
-            onConfirm={() => handleToggleStatus(r)}
-            okText="Đồng ý"
-            cancelText="Hủy"
+      width: 100,
+      align: 'center',
+      render: (_, r) => {
+        const isActive = r.status === 'active';
+        const items = [
+          {
+            key: 'edit',
+            label: 'Sửa thông tin',
+            icon: <EditOutlined />,
+            onClick: () => handleOpenEdit(r),
+          },
+          {
+            key: 'reset-password',
+            label: 'Đổi mật khẩu',
+            icon: <KeyOutlined />,
+            onClick: () => setResetModal({ visible: true, user: r, newPassword: '123456' }),
+          },
+          { type: 'divider' },
+          {
+            key: 'toggle-status',
+            label: isActive ? 'Khóa tài khoản' : 'Mở khóa tài khoản',
+            icon: isActive ? <LockOutlined /> : <UnlockOutlined />,
+            danger: isActive,
+            onClick: () =>
+              Modal.confirm({
+                title: isActive ? 'Khóa tài khoản này?' : 'Mở khóa tài khoản này?',
+                content: `${r.full_name} (${r.email})`,
+                okText: isActive ? 'Khóa tài khoản' : 'Mở khóa',
+                okButtonProps: isActive ? { danger: true } : undefined,
+                cancelText: 'Hủy',
+                onOk: () => handleToggleStatus(r),
+              }),
+          },
+        ];
+
+        return (
+          <Dropdown
+            trigger={['click']}
+            placement="bottomRight"
+            menu={{ items, className: 'table-action-menu' }}
           >
             <Button
-              size="small"
-              className={`pill-btn ${r.status === 'active' ? 'pill-btn--red' : 'pill-btn--green'}`}
-              icon={r.status === 'active' ? <LockOutlined /> : <UnlockOutlined />}
-            >
-              {r.status === 'active' ? 'Khóa' : 'Mở'}
-            </Button>
-          </Popconfirm>
-        </Space>
-      ),
+              className="table-action-trigger"
+              icon={<MoreOutlined />}
+              aria-label={`Thao tác với ${r.full_name}`}
+            />
+          </Dropdown>
+        );
+      },
     },
   ];
 
   return (
-    <div>
+    <div className="admin-page admin-users">
       <PageHeader
-        title="Quản lý Người dùng"
+        title="Quản lý người dùng"
         subtitle="Quản lý tài khoản, vai trò và quyền truy cập trong toàn trường."
         extra={
           <>
@@ -334,7 +354,7 @@ export default function UsersPage() {
         }
       />
 
-      <Card className="app-card" variant="borderless" style={{ marginBottom: 16 }} styles={{ body: { padding: 16 } }}>
+      <div className="admin-filter-bar">
         <div
           className="app-toolbar"
           style={{
@@ -347,6 +367,7 @@ export default function UsersPage() {
         >
           <Space wrap size={10} style={{ flex: 1 }}>
             <Input
+              aria-label="Tìm tài khoản theo tên, email hoặc mã học sinh"
               placeholder="Tìm theo tên, email, MSSV..."
               prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
               value={search}
@@ -355,6 +376,7 @@ export default function UsersPage() {
               allowClear
             />
             <Select
+              aria-label="Lọc tài khoản theo vai trò"
               placeholder="Tất cả vai trò"
               value={roleFilter || undefined}
               onChange={(v) => setRoleFilter(v || '')}
@@ -368,6 +390,7 @@ export default function UsersPage() {
               ]}
             />
             <Select
+              aria-label="Lọc tài khoản theo trạng thái"
               placeholder="Tất cả trạng thái"
               value={statusFilter || undefined}
               onChange={(v) => setStatusFilter(v || '')}
@@ -379,13 +402,13 @@ export default function UsersPage() {
                 { label: 'Đã khóa', value: 'locked' },
               ]}
             />
+            <Button onClick={() => { setSearch(''); setRoleFilter(''); setStatusFilter(''); }}>
+              Xóa bộ lọc
+            </Button>
           </Space>
 
-          <div style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 500 }}>
-            Tổng cộng: <strong style={{ color: 'var(--text-primary)' }}>{pagination.total}</strong> tài khoản
-          </div>
         </div>
-      </Card>
+      </div>
 
       {selectedRowKeys.length > 0 && (
         <div className="soft-banner soft-banner--blue" style={{ marginBottom: 14 }}>
@@ -414,6 +437,7 @@ export default function UsersPage() {
         className="app-card"
         variant="borderless"
         title="Danh sách tài khoản"
+        extra={<span className="admin-record-count">{pagination.total} tài khoản</span>}
         styles={{ body: { padding: 0 } }}
       >
         <Table
@@ -422,7 +446,7 @@ export default function UsersPage() {
           columns={columns}
           rowKey="id"
           loading={loading}
-          scroll={{ x: 820 }}
+          scroll={{ x: 860 }}
           rowSelection={{
             selectedRowKeys,
             onChange: setSelectedRowKeys,
@@ -447,8 +471,9 @@ export default function UsersPage() {
         onCancel={() => setIsModalOpen(false)}
         footer={null}
         destroyOnHidden
+        className="admin-edit-modal"
       >
-        <Form form={form} layout="vertical" requiredMark={false} onFinish={handleSaveUser}>
+        <Form className="admin-account-form" form={form} layout="vertical" requiredMark={false} onFinish={handleSaveUser}>
           <Form.Item
             name="full_name"
             label="Họ và tên"
@@ -513,7 +538,7 @@ export default function UsersPage() {
             </Form.Item>
           )}
 
-          <div style={{ textAlign: 'right', marginTop: 18 }}>
+          <div className="admin-form-actions" style={{ textAlign: 'right', marginTop: 18 }}>
             <Space>
               <Button onClick={() => setIsModalOpen(false)}>Hủy</Button>
               <Button type="primary" htmlType="submit" loading={savingUser}>
@@ -526,6 +551,7 @@ export default function UsersPage() {
 
       <Modal
         title={`Đặt lại mật khẩu: ${resetModal.user?.full_name || ''}`}
+        className="admin-edit-modal"
         open={resetModal.visible}
         onCancel={() => setResetModal({ visible: false, user: null, newPassword: '' })}
         onOk={handleResetPassword}
@@ -549,6 +575,7 @@ export default function UsersPage() {
 
       <Modal
         title="Import danh sách người dùng từ file Excel"
+        className="admin-edit-modal"
         open={isImportOpen}
         onCancel={() => {
           setIsImportOpen(false);
@@ -577,7 +604,7 @@ export default function UsersPage() {
             <code>password</code>.
           </p>
         </div>
-        <Upload
+        <Upload.Dragger
           beforeUpload={(file) => {
             setImportFile(file);
             return false;
@@ -586,8 +613,10 @@ export default function UsersPage() {
           accept=".xlsx,.xls,.csv"
           onRemove={() => setImportFile(null)}
         >
-          <Button icon={<UploadOutlined />}>Chọn file từ máy tính</Button>
-        </Upload>
+          <UploadOutlined className="admin-upload-icon" />
+          <p className="admin-upload-title">Kéo thả file Excel vào đây</p>
+          <p className="admin-upload-hint">hoặc nhấn để chọn từ máy tính · XLSX, XLS, CSV</p>
+        </Upload.Dragger>
       </Modal>
     </div>
   );

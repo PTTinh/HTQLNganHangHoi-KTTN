@@ -26,6 +26,9 @@ import {
   FileTextOutlined,
   ReloadOutlined,
   SaveOutlined,
+  SettingOutlined,
+  TeamOutlined,
+  SafetyCertificateOutlined,
   SwapOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
@@ -431,9 +434,9 @@ export default function AdminSystemPage() {
   ];
 
   return (
-    <div>
+    <div className="admin-page admin-system">
       <PageHeader
-        title="Kiểm duyệt & Cấu hình Hệ thống"
+        title="Quản trị hệ thống & Kiểm duyệt"
         subtitle="Quản lý kho câu hỏi chung, điều phối lớp học và thiết lập tham số vận hành."
         extra={
           <Button type="primary" icon={<ReloadOutlined />} onClick={refreshAll}>
@@ -443,13 +446,13 @@ export default function AdminSystemPage() {
       />
 
       <Tabs
-        className="app-tabs"
+        className="app-tabs admin-system-tabs"
         activeKey={activeTab}
         onChange={setActiveTab}
         items={[
           {
             key: 'questions',
-            label: `Kiểm duyệt Kho chung (${questionPagination.total})`,
+            label: <span className="admin-tab-label"><CheckCircleOutlined /><span>Kiểm duyệt kho chung</span><span className="admin-tab-count">{questionPagination.total}</span></span>,
             children: (
               <div>
                 <div className="soft-banner soft-banner--blue" style={{ marginBottom: 16 }}>
@@ -466,7 +469,8 @@ export default function AdminSystemPage() {
                 <Card
                   className="app-card"
                   variant="borderless"
-                  title="Câu hỏi giáo viên đề xuất"
+                  title="Danh sách câu hỏi chờ kiểm duyệt"
+                  extra={<span className="admin-record-count">{questionPagination.total} câu hỏi</span>}
                   styles={{ body: { padding: 0 } }}
                 >
                   <Table
@@ -493,7 +497,7 @@ export default function AdminSystemPage() {
           },
           {
             key: 'classrooms',
-            label: `Lớp học Toàn trường (${classrooms.length})`,
+            label: <span className="admin-tab-label"><TeamOutlined /><span>Lớp học toàn trường</span><span className="admin-tab-count">{classrooms.length}</span></span>,
             children: (
               <Card
                 className="app-card"
@@ -518,7 +522,7 @@ export default function AdminSystemPage() {
           },
           {
             key: 'audit',
-            label: 'Nhật ký Hoạt động & Vi phạm',
+            label: <span className="admin-tab-label"><SafetyCertificateOutlined /><span>Nhật ký & Vi phạm</span></span>,
             children: (
               <div>
                 <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
@@ -554,6 +558,7 @@ export default function AdminSystemPage() {
                 <Card className="app-card" variant="borderless" style={{ marginBottom: 16 }} styles={{ body: { padding: 14 } }}>
                   <div className="app-toolbar">
                     <Select
+                      aria-label="Lọc nhật ký theo loại hoạt động"
                       value={logType}
                       onChange={(val) => {
                         setLogType(val);
@@ -594,7 +599,7 @@ export default function AdminSystemPage() {
           },
           {
             key: 'settings',
-            label: 'Cấu hình Tham số',
+            label: <span className="admin-tab-label"><SettingOutlined /><span>Cấu hình hệ thống</span></span>,
             children: (
               <Card
                 className="app-card"
@@ -671,6 +676,7 @@ export default function AdminSystemPage() {
 
       <Modal
         title="Chi tiết câu hỏi đề xuất"
+        className="admin-question-preview"
         open={!!previewQuestion}
         onCancel={() => setPreviewQuestion(null)}
         width={720}

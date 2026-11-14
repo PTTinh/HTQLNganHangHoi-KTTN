@@ -17,6 +17,8 @@ import {
 } from 'antd';
 import {
   ArrowRightOutlined,
+  ClockCircleOutlined,
+  BarChartOutlined,
   BookOutlined,
   CheckOutlined,
   CloseOutlined,
@@ -271,7 +273,7 @@ export default function TeacherDashboardPage() {
   ];
 
   return (
-    <div>
+    <div className="teacher-page teacher-dashboard">
       <PageHeader
         title={`Xin chào, Thầy/Cô ${user?.full_name || ''}!`}
         subtitle="Theo dõi lớp học, quản lý kỳ thi và đồng hành cùng học sinh."
@@ -369,11 +371,11 @@ export default function TeacherDashboardPage() {
       </Row>
 
       <Row gutter={[16, 16]} style={{ marginTop: 18 }}>
-        <Col xs={24} lg={13}>
+        <Col xs={24} lg={12}>
           <Card
             className="app-card"
             variant="borderless"
-            title="Các ca thi đang diễn ra hôm nay"
+            title={<span className="teacher-section-title"><ClockCircleOutlined /> Ca thi đang diễn ra</span>}
             extra={
               <span className="app-pill app-pill--green">
                 <span className="app-pill-dot" />
@@ -402,11 +404,11 @@ export default function TeacherDashboardPage() {
           </Card>
         </Col>
 
-        <Col xs={24} lg={11}>
+        <Col xs={24} lg={12}>
           <Card
             className="app-card"
             variant="borderless"
-            title="Học sinh chờ duyệt vào lớp"
+            title={<span className="teacher-section-title"><TeamOutlined /> Học sinh chờ duyệt</span>}
             extra={
               <span className="app-pill app-pill--amber">
                 {pending_members?.length || 0} yêu cầu
@@ -436,11 +438,11 @@ export default function TeacherDashboardPage() {
       </Row>
 
       <Row gutter={[16, 16]} style={{ marginTop: 18 }}>
-        <Col xs={24} lg={13}>
+        <Col xs={24} lg={12}>
           <Card
             className="app-card"
             variant="borderless"
-            title="Điểm trung bình theo từng lớp học (Thang 10)"
+            title={<span className="teacher-section-title"><BarChartOutlined /> Điểm trung bình theo lớp</span>}
             style={{ height: '100%' }}
           >
             {class_averages && class_averages.length > 0 ? (
@@ -496,7 +498,7 @@ export default function TeacherDashboardPage() {
           </Card>
         </Col>
 
-        <Col xs={24} lg={11}>
+        <Col xs={24} lg={12}>
           <Card
             className="app-card"
             variant="borderless"

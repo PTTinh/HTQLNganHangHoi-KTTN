@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Card, Form, Input, Button, Row, Col, message } from 'antd';
+import { Form, Input, Button, Row, Col, message } from 'antd';
 import {
   IdcardOutlined,
   LockOutlined,
@@ -11,7 +11,8 @@ import {
 import api from '../../api/client';
 import { useAuthStore } from '../../stores/authStore';
 import PageHeader from '../../components/PageHeader';
-import { getAvatarColor, getInitials } from '../../utils/ui';
+import SectionCard from '../../components/ui/SectionCard';
+import InitialsAvatar from '../../components/ui/InitialsAvatar';
 
 const ROLE_BADGE = {
   admin: { label: 'Quản trị viên', cls: 'app-pill--red' },
@@ -58,7 +59,7 @@ export default function ProfilePage() {
   };
 
   return (
-    <div>
+    <div className="profile-page">
       <PageHeader
         title="Hồ sơ cá nhân"
         subtitle="Quản lý thông tin tài khoản và bảo mật mật khẩu của bạn."
@@ -76,7 +77,7 @@ export default function ProfilePage() {
 
       <Row gutter={[20, 20]}>
         <Col xs={24} lg={12}>
-          <Card className="app-card" variant="borderless" styles={{ body: { padding: 24 } }}>
+          <SectionCard className="profile-card" styles={{ body: { padding: 24 } }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 20 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <span className="kpi-icon kpi-icon--blue" style={{ width: 42, height: 42, fontSize: 18 }}>
@@ -92,17 +93,7 @@ export default function ProfilePage() {
                 </div>
               </div>
 
-              <span
-                className="user-avatar-chip"
-                style={{
-                  width: 42,
-                  height: 42,
-                  fontSize: 14,
-                  background: getAvatarColor(user?.email || user?.full_name),
-                }}
-              >
-                {getInitials(user?.full_name)}
-              </span>
+              <InitialsAvatar name={user?.full_name} seed={user?.email || user?.full_name} />
             </div>
 
             <Form
@@ -158,15 +149,15 @@ export default function ProfilePage() {
                 <Input prefix={<UserOutlined style={{ color: '#94a3b8' }} />} placeholder="Nhập họ và tên" />
               </Form.Item>
 
-              <Button type="primary" htmlType="submit" icon={<SaveOutlined />} loading={profileLoading}>
+              <Button type="primary" htmlType="submit" block icon={<SaveOutlined />} loading={profileLoading}>
                 Lưu thay đổi
               </Button>
             </Form>
-          </Card>
+          </SectionCard>
         </Col>
 
         <Col xs={24} lg={12}>
-          <Card className="app-card" variant="borderless" styles={{ body: { padding: 24 } }}>
+          <SectionCard className="profile-card" styles={{ body: { padding: 24 } }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
               <span className="kpi-icon kpi-icon--red" style={{ width: 42, height: 42, fontSize: 18 }}>
                 <LockOutlined />
@@ -230,11 +221,11 @@ export default function ProfilePage() {
                 <span>Hãy sử dụng mật khẩu mạnh kết hợp chữ hoa, chữ thường và chữ số để bảo vệ tài khoản.</span>
               </div>
 
-              <Button type="primary" htmlType="submit" danger icon={<LockOutlined />} loading={passLoading}>
+              <Button type="primary" htmlType="submit" block icon={<LockOutlined />} loading={passLoading}>
                 Đổi mật khẩu
               </Button>
             </Form>
-          </Card>
+          </SectionCard>
         </Col>
       </Row>
     </div>
