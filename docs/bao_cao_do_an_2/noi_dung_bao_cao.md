@@ -40,20 +40,20 @@ Các phiên bản dưới đây được ghi theo manifests của dự án, nh�
 
 | Tầng | Thành phần theo mã nguồn | Vai trò |
 | --- | --- | --- |
-| Giao diện | React 19, Vite 8, Ant Design 6, React Router 7 | SPA, giao diện theo vai trò, form và điều hướng |
-| Trạng thái và HTTP | Zustand, Axios | Hồ sơ/token phía trình duyệt, gọi REST API |
-| Nội dung | DOMPurify, KaTeX, docx-preview | Lọc HTML, hiển thị công thức, xem trước Word |
+| Giao diện | React 19, Vite 8, Ant Design 6, React Router 7, Design System (`antdTheme.js`, `styles/*.css`) | SPA, giao diện chuẩn hóa theo vai trò, form và điều hướng đáp ứng đa thiết bị |
+| Trạng thái và HTTP | Zustand, Axios, Day.js | Hồ sơ/token phía trình duyệt, gọi REST API, xử lý thời gian |
+| Nội dung & Soạn thảo | DOMPurify, KaTeX, docx-preview, CodeMirror 6 (`@uiw/react-codemirror`) | Lọc HTML, hiển thị công thức, xem trước Word, soạn thảo & đồng bộ đề thi 2 chiều |
 | Trực quan dữ liệu | Recharts | Phổ điểm, xu hướng và tổng quan |
 | Backend | PHP từ 8.2, Laravel 12, Sanctum 4 | REST API, bearer token, middleware và ORM |
 | Cơ sở dữ liệu | MySQL, Eloquent migrations | Ràng buộc quan hệ, lưu lượt thi và kết quả |
-| Tài liệu/Excel | Smalot PdfParser, ZIP/DOM/XML, Maatwebsite Excel | Bóc tách PDF, DOCX, nhập tài khoản và xuất XLSX |
+| Tài liệu/Excel | Smalot PdfParser, ZIP/DOM/XML, OmmlToLatexConverter, Maatwebsite Excel | Bóc tách PDF, DOCX (kèm công thức OMML sang LaTeX), nhập tài khoản và xuất XLSX |
 | Nhiệm vụ định kỳ | Laravel Scheduler | Quét và thu lượt thi quá hạn mỗi phút |
 
 Phiên bản ở đây lấy từ manifests và môi trường build của repository, không phải tuyên bố về phiên bản mới nhất trên thị trường. Backend có khai báo PHPWord nhưng extractor DOCX hiện dùng ZIP/DOM trực tiếp. Sanctum đang dùng personal access token, không phải JWT.
 
 ## 2.3 PHƯƠNG PHÁP NGHIÊN CỨU
 Đề tài sử dụng phương pháp phân tích tài liệu và mã nguồn: đọc yêu cầu thiết kế, đối chiếu các route, controller, dịch vụ, migrations và giao diện; từ đó xây dựng đặc tả chức năng và mô hình dữ liệu. Những chức năng mới chỉ nêu trong tài liệu định hướng được phân biệt với chức năng đã hiện thực.
-Phương pháp kiểm chứng dựa trên bộ kiểm thử tự động và hồ sơ rà soát của dự án. Các kết quả 87 kiểm thử và 651 assertions được dẫn lại từ hồ sơ cập nhật ngày 09/11/2026; đây không phải kết quả chạy mới trong lần biên soạn báo cáo ngày 11/11/2026. Các kịch bản cần bổ sung được nêu riêng tại Chương 6.
+Phương pháp kiểm chứng dựa trên bộ kiểm thử tự động và hồ sơ rà soát của dự án. Các kết quả **90 kiểm thử và 670 assertions** ở Backend (`composer test`), cùng kiểm tra `npm run lint` (0 lỗi, 0 cảnh báo trên 46 tệp nguồn) và `npm run build` (3.606 modules) ở Frontend được ghi nhận từ kết quả chạy thực tế ngày 14/11/2026 (nâng cấp từ mốc 87 kiểm thử / 651 assertions ngày 09/11/2026). Các kịch bản cần bổ sung được nêu riêng tại Chương 6.
 Về hình thức, báo cáo áp dụng quy cách của Trường Đại học Nam Cần Thơ (2016), kết hợp bố cục chuyên ngành trong báo cáo đồ án cơ sở 1 của Phạm Trọng Tính (2026a). Nội dung nghiệp vụ được viết lại cho hệ thống ngân hàng câu hỏi và thi trực tuyến.
 
 # CHƯƠNG 3
@@ -88,7 +88,7 @@ UC08 hiện là màn hình tổng hợp từ ba nguồn, không có bảng audit
 | UC10 | Quản lý lớp và thành viên | Tạo mã lớp, sửa/đóng/xóa lớp đủ điều kiện; bật duyệt; thêm bằng email/MSSV; duyệt/chặn/xóa thành viên | `ClassroomsPage`, Teacher `ClassroomController` |
 | UC11 | Quản lý danh mục câu hỏi | Cây môn/chương/bài, thêm/sửa/xóa; không xóa danh mục còn câu hỏi hoặc danh mục con | `QuestionBankPage`, `QuestionCategoryController` |
 | UC12 | Quản lý ngân hàng câu hỏi | Tạo/sửa/xem, lọc nội dung/mức độ/tag/danh mục/phạm vi, nhân bản, đề xuất/rút đề xuất kho chung, cập nhật/xóa hàng loạt; ẩn câu đã sử dụng khi xóa | `QuestionBankPage`, `QuestionController` |
-| UC13 | Nhập ngân hàng từ tài liệu | Upload DOCX/PDF, bóc tách, xem nguồn và lỗi, sửa/lưu/mở lại bản nháp, xác nhận nhập, xóa bản nhập | `ImportPage`, `ImportController`, DocumentParser |
+| UC13 | Nhập ngân hàng từ tài liệu | Upload DOCX/PDF, bóc tách (kèm công thức OMML sang LaTeX, bảng đáp án và ngữ cảnh dùng chung), rà soát đồng bộ 2 chiều thời gian thực giữa thẻ câu hỏi (`ExamReviewCard`) và trình soạn thảo CodeMirror 6 (`ExamTextEditor`), mở `Drawer` xem file gốc, lưu/mở lại bản nháp, xác nhận nhập, xóa bản nhập | `ImportPage`, `ExamReviewCard`, `ExamTextEditor`, `examTextParser.js`, `ImportController`, DocumentParser |
 | UC14 | Tạo kỳ thi từ bản nhập | Khi xác nhận nhập, tùy chọn tạo ngay đề fixed, gắn lớp tùy chọn và phát hành | `ImportPage`, `ImportController::confirm` |
 | UC15 | Thiết lập và phát hành kỳ thi | Tạo/sửa/xóa/nhân bản; chọn câu fixed hoặc cấu hình matrix; kiểm tra đủ câu; xem thử; phát hành/đóng; cấu hình lịch, thời lượng, mật khẩu, lượt thi, đảo đề, review và lấy điểm | `ExamsPage`, `ExamCreateEditPage`, `ExamController` |
 | UC16 | Giám sát và can thiệp lượt thi | Xem tiến độ/số đáp án/số vi phạm; cộng 1–60 phút; thu bài thường hoặc do vi phạm; xóa lượt thi lỗi và đánh lại số lượt | `ExamReportPage`, `ExamReportController` |
@@ -387,7 +387,7 @@ Mỗi đặc tả ghi rõ tác nhân, điều kiện thực hiện, luồng chí
 | Sự kiện kích hoạt | Người dùng chọn tài liệu để nhập. |
 | Tiền điều kiện | Có quyền; file DOCX/PDF trong giới hạn; danh mục tồn tại khi xác nhận. |
 | Hậu điều kiện | Khi thành công: Bản nháp được lưu hoặc câu/options được tạo và import thành completed.<br>Bảo đảm tối thiểu: Lỗi parse được ghi failed; chưa tạo câu. Lỗi transaction confirm rollback DB. Kiểm tra draft dưới lock và đúng một đáp án đúng/câu; confirm lặp trả 422. |
-| Luồng chính | 1. Upload. 2. Extract blocks và parse. 3. Xem nguồn cùng lỗi. 4. Sửa và gán danh mục/mức độ. 5. Xác nhận. 6. Lưu câu/options trong transaction. |
+| Luồng chính | 1. Upload. 2. Extract blocks (kèm OMML sang LaTeX, bảng đáp án, dời ảnh neo đầu dòng tiêu đề) và parse (tách câu, đáp án, lời giải, ngữ cảnh dùng chung). 3. Rà soát trên giao diện Split-Screen đồng bộ 2 chiều (thẻ câu hỏi `ExamReviewCard` bên trái + trình soạn thảo văn bản cấu trúc CodeMirror 6 `ExamTextEditor` bên phải + `Drawer` xem file gốc). 4. Sửa nội dung/chuẩn hóa số thứ tự, click chọn đáp án đúng và gán danh mục/mức độ. 5. Xác nhận. 6. Lưu câu/options trong transaction. |
 | Luồng thay thế | 3a. Lưu nháp và mở lại; xóa bản nhập; UC14 mở rộng khi chọn tạo kỳ thi tại điểm Xác nhận bản nhập. |
 | Luồng ngoại lệ | 3e. File hỏng, PDF không text, sai định dạng, thiếu dữ liệu xác nhận, không sở hữu bản nhập. |
 
@@ -894,7 +894,7 @@ Trang quản trị tập hợp chức năng kiểm duyệt câu hỏi, điều p
 ### 6.3.1 Lớp học và ngân hàng câu hỏi
 Trang lớp học cung cấp thao tác tạo mã tham gia, quản lý thành viên, duyệt yêu cầu và xem sổ điểm. Trang ngân hàng câu hỏi hỗ trợ lọc theo nội dung, danh mục, mức độ, thẻ và phạm vi; người dùng mở biểu mẫu câu hỏi để chỉnh nội dung, phương án và lời giải, đồng thời theo dõi phản hồi.
 ### 6.3.2 Nhập tài liệu và tạo kỳ thi
-Trang nhập tài liệu tổ chức quá trình tải tệp, xem nguồn, kiểm tra câu phân tích được, sửa lỗi và xác nhận. Bản nháp có thể lưu lại trước khi nhập chính thức. Luồng này cần giữ cảnh báo câu thiếu hoặc xung đột đáp án để giáo viên thẩm định.
+Trang nhập tài liệu (`ImportPage.jsx`) tổ chức quá trình tải tệp `.docx`/`.pdf`, bóc tách câu hỏi (hỗ trợ công thức toán OMML sang LaTeX, bảng đáp án Word ngang/dọc, xử lý ảnh neo đầu dòng tiêu đề và tách đoạn dẫn ngữ cảnh dùng chung) và rà soát trên giao diện **Split-Screen đồng bộ hai chiều thời gian thực**: cột trái hiển thị danh sách thẻ câu hỏi tương tác (`ExamReviewCard.jsx`) kèm bảng nút số câu điều hướng nhanh, bộ lọc câu lỗi và cho phép click trực tiếp phương án A/B/C/D để đổi đáp án đúng; cột phải là trình soạn thảo văn bản cấu trúc trực tiếp trên nền CodeMirror 6 (`ExamTextEditor.jsx`) với tô màu cú pháp đề thi, tìm/thay thế, chèn nhanh mẫu công thức LaTeX, thêm câu mới và chuẩn hóa đánh lại số thứ tự `Câu 1..N` thông qua bộ đồng bộ `examTextParser.js`. Tài liệu `.docx`/`.pdf` gốc có thể mở đối chiếu bất cứ lúc nào qua ngăn kéo (`Drawer`). Bản nháp có thể lưu lại trước khi nhập chính thức, đồng thời giữ cảnh báo câu thiếu hoặc xung đột đáp án để giáo viên thẩm định.
 Trang tạo/sửa kỳ thi cho phép chọn loại fixed hoặc matrix, cấu hình lịch, thời lượng, số lượt, đảo câu/phương án, chính sách xem lại và cách tổng hợp điểm. Với ma trận, kết quả kiểm tra số câu khả dụng giúp người dùng điều chỉnh yêu cầu trước khi phát hành.
 ### 6.3.3 Báo cáo kỳ thi
 Trang báo cáo hiển thị lượt thi, tiến độ, vi phạm và các thống kê kết quả. Giáo viên có thể can thiệp theo quyền, xem chi tiết lượt thi và xuất Excel. Dữ liệu giám sát được tải lại khi người dùng làm mới hoặc thao tác; không mô tả giao diện này là hệ thống giám sát WebSocket theo thời gian thực.
@@ -906,15 +906,15 @@ Phòng thi hiển thị nội dung, các phương án, điều hướng câu, g�
 ### 6.4.3 Kết quả và tự luyện
 Trang kết quả hiển thị điểm và chi tiết theo review_mode. Đáp án đúng, lời giải và chức năng phản hồi chỉ xuất hiện khi API cho phép dữ liệu tương ứng. Trang tự luyện cung cấp sổ tay câu sai và các bộ đề cá nhân nhập từ tài liệu, cùng số lượt và kết quả tự luyện đã lưu.
 ## 6.5 KIỂM THỬ VÀ ĐÁNH GIÁ
-Kết quả dưới đây được dẫn từ hồ sơ kiểm chứng cập nhật 09/11/2026 (Phạm Trọng Tính, 2026b). Lần biên soạn này đọc lại các luồng chấm điểm, ma trận, phân quyền và điều hướng liên quan; không chạy lại bộ kiểm thử ứng dụng và không sửa mã nguồn.
+Kết quả dưới đây được cập nhật từ kết quả chạy kiểm thử thực tế ngày 14/11/2026 (nâng cấp từ hồ sơ ngày 09/11/2026) và đối chiếu toàn bộ luồng chấm điểm, ma trận, phân quyền, điều hướng giao diện cũng như bộ bóc tách tài liệu.
 
 ### 6.5.1 Phạm vi bộ kiểm thử
 | Nhóm | Số tests | Nội dung chính |
 | --- | --- | --- |
-| DocxExtractorTest | 9 | Thứ tự đoạn/bảng, style, ảnh, đáp án định dạng, bảng đáp án, công thức |
+| DocxExtractorTest | 10 | Thứ tự đoạn/bảng, style, ảnh, dời ảnh nổi neo đầu tiêu đề câu hỏi (`relocateLeadingHeadingImages`), đáp án định dạng, bảng đáp án, công thức |
 | OmmlToLatexConverterTest | 3 | Mũ/chỉ số, căn, phân số, hàm, ngoặc, ký hiệu |
 | PdfExtractorTest | 3 | Trang PDF, trang rỗng, không có text, tệp lỗi |
-| QuestionTextParserTest | 21 | Mẫu câu, đáp án cuối, in đậm, xung đột, lỗi, source_page |
+| QuestionTextParserTest | 23 | Mẫu câu, đáp án cuối, 3 quy cách in đậm, bảng đáp án Word ngang/dọc, tách ảnh đầu dòng & đoạn dẫn ngữ cảnh dùng chung, trùng số câu, xung đột, lỗi, source_page |
 | AttemptFlowTest | 4 | Bắt đầu, resume, autosave/nộp, thu do vi phạm |
 | AuthRbacTest | 5 | Đăng nhập, tài khoản khóa, quyền role, tham gia lớp |
 | ImportConfirmTest | 1 | Xác nhận nhập tạo câu và options |
@@ -924,7 +924,7 @@ Kết quả dưới đây được dẫn từ hồ sơ kiểm chứng cập nh�
 | SystemRegressionTest | 10 | Quyền câu riêng, feedback, đóng đề, no_review, tự luyện, ma trận, gia hạn, sổ tay sai, mật khẩu, ảnh |
 | ExampleTest của Unit và Feature | 2 | Kiểm tra mẫu của framework; giá trị bao phủ nghiệp vụ hạn chế |
 | BusinessRulesRegressionTest | 18 | Chặn review sớm/tiêm option/nộp muộn; bảo toàn ID; confirm lặp; deck; sổ tay; cảnh báo; thống kê distinct/matrix |
-| **Tổng** | **87** | Không có số liệu coverage dòng/nhánh; frontend chưa có test script |
+| **Tổng** | **90** | Không có số liệu coverage dòng/nhánh; frontend chưa có test script |
 
 ### 6.5.2 Truy vết kịch bản và giới hạn kiểm chứng
 Đã có 18 regression cho review cả bốn chế độ, thu bài quá hạn/đóng kỳ thi, tiêm option và dữ liệu tham chiếu sai, hạn grace, gửi lại submit, giữ ID/thứ tự options với và không có ID trong request, cấm đổi số lượng options đã dùng, confirm lặp và 0/2 đáp án đúng, deck, lọc môn/review policy, ngưỡng vi phạm và thống kê distinct/matrix. Bảng dưới ghi phần đã có và các biên cần bổ sung; chưa kiểm chứng tải đồng thời thực tế.
@@ -943,16 +943,16 @@ Kết quả dưới đây được dẫn từ hồ sơ kiểm chứng cập nh�
 | UI phòng thi | Mất mạng, F5, nhiều tab, đổi đáp án khi request đang bay, cộng giờ, thu cưỡng chế | Phục hồi đúng thứ tự và lựa chọn; trạng thái khớp server |
 
 ### 6.5.3 Đánh giá kết quả
-Hồ sơ dự án ghi nhận backend đạt 87 kiểm thử với 651 assertions; kiểm tra lint và build frontend hoàn tất, còn cảnh báo kích thước gói build. Các lỗi liên quan xem đáp án trước khi nộp, phương án của câu khác, nộp quá hạn, bảo toàn ID phương án và xác nhận nhập lặp đã được bổ sung kiểm thử hồi quy trong đợt trước.
-Chưa có số liệu độ phủ dòng/nhánh, kiểm thử tải đồng thời quy mô lớn hoặc kiểm thử xuyên suốt với backend thật. Vì vậy, kết quả hiện có chứng minh các kịch bản đã thực hiện trong phạm vi kiểm thử, chưa đủ để kết luận hệ thống đáp ứng mọi yêu cầu của một kỳ thi chính thức.
+Hồ sơ dự án ghi nhận backend đạt **90 kiểm thử với 670 assertions**; kiểm tra `npm run lint` (0 lỗi, 0 cảnh báo trên 46 tệp nguồn) và `npm run build` (`3.606` modules) ở frontend hoàn tất, cùng kiểm tra giao diện trên 15 route ở 3 kích thước màn hình (`1366×768`, `1024×768`, `390×768`). Các lỗi liên quan xem đáp án trước khi nộp, phương án của câu khác, nộp quá hạn, bảo toàn ID phương án, xác nhận nhập lặp, cũng như bóc tách ảnh đầu tiêu đề câu hỏi và đoạn dẫn ngữ cảnh dùng chung đã có kiểm thử tự động bảo vệ.
+Chưa có số liệu độ phủ dòng/nhánh hoặc kiểm thử tải đồng thời quy mô lớn. Vì vậy, kết quả hiện có chứng minh các kịch bản đã thực hiện trong phạm vi kiểm thử, chưa đủ để kết luận hệ thống đáp ứng mọi yêu cầu của một kỳ thi chính thức.
 
 # CHƯƠNG 7
 KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN
 ## 7.1 KẾT QUẢ ĐẠT ĐƯỢC
-Đồ án hiện thực chuỗi nghiệp vụ từ quản lý tài khoản, môn học và lớp học đến xây dựng ngân hàng câu hỏi, nhập tài liệu, tạo đề cố định hoặc ma trận, tổ chức làm bài, chấm điểm và báo cáo. Cấu trúc dữ liệu tách kỳ thi, lượt thi và câu trả lời, đồng thời giữ thứ tự đề cho từng lượt. Giao diện theo vai trò giúp tập trung chức năng theo đối tượng sử dụng.
-Các dịch vụ tách xử lý nhập tài liệu, sinh đề, chấm điểm và thống kê giúp làm rõ trách nhiệm trong mã nguồn. Bộ kiểm thử hiện có và hồ sơ rà soát tạo cơ sở kiểm tra khi sửa đổi các nghiệp vụ quan trọng. Báo cáo đã tổng hợp đặc tả chức năng, sơ đồ, cấu trúc dữ liệu và các giới hạn của triển khai.
+Đồ án hiện thực chuỗi nghiệp vụ từ quản lý tài khoản, môn học và lớp học đến xây dựng ngân hàng câu hỏi, nhập tài liệu, tạo đề cố định hoặc ma trận, tổ chức làm bài, chấm điểm và báo cáo. Cấu trúc dữ liệu tách kỳ thi, lượt thi và câu trả lời, đồng thời giữ thứ tự đề cho từng lượt. Hệ thống giao diện theo vai trò đã được chuẩn hóa theo Design System (`design-system/exam-system/`) kết hợp trình soạn thảo đề thi đồng bộ hai chiều thời gian thực (`ExamReviewCard` + CodeMirror 6 `ExamTextEditor`) giúp tập trung chức năng và nâng cao tốc độ biên tập đề.
+Các dịch vụ tách xử lý nhập tài liệu, sinh đề, chấm điểm và thống kê giúp làm rõ trách nhiệm trong mã nguồn. Bộ kiểm thử hiện có (90 bài kiểm thử, 670 assertions) và hồ sơ rà soát tạo cơ sở kiểm tra khi sửa đổi các nghiệp vụ quan trọng. Báo cáo đã tổng hợp đặc tả chức năng, sơ đồ, cấu trúc dữ liệu và các giới hạn của triển khai.
 ## 7.2 ƯU ĐIỂM
-Hệ thống hỗ trợ tái sử dụng câu hỏi và kiểm duyệt kho chung; nhập DOCX có xử lý một số dạng công thức; đề ma trận loại trùng câu; việc lưu bài và chấm điểm dựa trên trạng thái máy chủ. Báo cáo kết quả, sổ điểm và tự luyện tạo sự liên kết giữa tổ chức đánh giá và ôn tập.
+Hệ thống hỗ trợ tái sử dụng câu hỏi và kiểm duyệt kho chung; nhập DOCX hỗ trợ chuyển đổi công thức toán OMML sang LaTeX, đọc bảng đáp án Word ngang/dọc, xử lý ảnh neo đầu tiêu đề câu hỏi, tách đoạn dẫn ngữ cảnh dùng chung và chỉnh sửa đồng bộ hai chiều trực tiếp trên trình duyệt; đề ma trận loại trùng câu; việc lưu bài và chấm điểm dựa trên trạng thái máy chủ. Báo cáo kết quả, sổ điểm và tự luyện tạo sự liên kết giữa tổ chức đánh giá và ôn tập.
 ## 7.3 HẠN CHẾ
 Nội dung câu hỏi và đáp án chưa có bản chụp theo lượt thi. Luồng bắt đầu đồng thời, quyền giao đề cho lớp, tính hợp lệ của cây danh mục và cách bảo vệ tệp nguồn đề cần tiếp tục hoàn thiện theo hồ sơ rà soát. Các ghi nhận vi phạm trình duyệt chỉ là tín hiệu hỗ trợ, không đủ để kết luận gian lận.
 PDF quét ảnh cần OCR bên ngoài; hệ thống chưa hỗ trợ tự luận/chấm tay, giám sát đẩy hoặc sinh đề bằng AI. Thống kê mẫu nhỏ và việc suy mức nhận thức từ tỷ lệ đúng cần được diễn giải thận trọng. Kết quả thử nghiệm hiện tại chưa bao gồm tải lớn và vận hành thực tế dài hạn.
@@ -962,8 +962,8 @@ Giai đoạn tiếp theo có thể bổ sung kiểm thử giao diện với máy
 
 # TÀI LIỆU THAM KHẢO
 Phạm Trọng Tính (2026a), Báo cáo đồ án cơ sở 1: Hệ thống quản lý khóa học tích hợp đặt phòng trực tuyến cho trung tâm đào tạo, Trường Đại học Nam Cần Thơ, tài liệu Word do sinh viên cung cấp.
-Phạm Trọng Tính (2026b), Báo cáo đồ án 2: Hệ thống quản lý ngân hàng câu hỏi và tổ chức thi trắc nghiệm trực tuyến, hồ sơ rà soát ngày 06/11/2026, cập nhật 09/11/2026; tệp bao_cao_du_an_ra_soat_2026_11_06.md và bộ sơ đồ trong docs/bao_cao_ra_soat_2026_11_06.
-Phạm Trọng Tính (2026c), Mã nguồn dự án DoAn2, bản làm việc được đối chiếu ngày 11/11/2026; các thư mục backend/app, backend/routes, backend/database, backend/tests và frontend/src; manifests backend/composer.json, frontend/package.json.
+Phạm Trọng Tính (2026b), Báo cáo đồ án 2: Hệ thống quản lý ngân hàng câu hỏi và tổ chức thi trắc nghiệm trực tuyến, hồ sơ rà soát ngày 06/11/2026, cập nhật 09/11/2026 và 14/11/2026; tệp bao_cao_du_an_ra_soat_2026_11_06.md và bộ tài liệu trong docs/bao_cao_ra_soat_2026_11_06.
+Phạm Trọng Tính (2026c), Mã nguồn dự án DoAn2, bản làm việc được đối chiếu ngày 14/11/2026; các thư mục backend/app, backend/routes, backend/database, backend/tests, frontend/src và design-system/exam-system; manifests backend/composer.json, frontend/package.json.
 Trường Đại học Nam Cần Thơ (2016), Quy định tạm thời về cách trình bày chuyên đề, tiểu luận, khóa luận tốt nghiệp, đồ án tốt nghiệp, ban hành kèm Quyết định số 309/QĐ-ĐHNCT ngày 08/12/2016, Cần Thơ, bản PDF do sinh viên cung cấp.
 
 # PHỤ LỤC A

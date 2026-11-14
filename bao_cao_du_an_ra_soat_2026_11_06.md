@@ -10,13 +10,13 @@
 | Nguồn quy tắc UML | *Ngôn ngữ mô hình hóa UML*, ThS. Đặng Mạnh Huy, tệp `C:/Users/phamt/Downloads/UML.pdf`, 185 trang |
 | Cách đánh số trang tham chiếu | Trang vật lý trong PDF, bắt đầu từ 1 |
 | Cơ sở mô tả | Mã trong working tree tại thời điểm rà soát, bao gồm thay đổi cục bộ chưa commit |
-| Cập nhật khắc phục | 09/11/2026; giữ tên tệp theo mốc rà soát 06/11/2026, kiểm thử lại sau sửa lỗi |
-| Sản phẩm | Báo cáo Markdown, bản Word có hình, mã nguồn PlantUML và hình PNG/SVG |
+| Cập nhật khắc phục | 09/11/2026 & 14/11/2026; giữ tên tệp theo mốc rà soát 06/11/2026, cập nhật đồng bộ sau khi nâng cấp UI/UX, trình soạn thảo đề thi 2 chiều và bộ bóc tách tài liệu |
+| Sản phẩm | Báo cáo Markdown, bản Word có hình (`bao_cao_du_an_ra_soat_2026_11_06.docx`, `docs/bao_cao_do_an_2/BAO_CAO_DO_AN_2_PHAM_TRONG_TINH.docx`) và bộ tài liệu Design System (`design-system/exam-system/`) |
 | Sinh viên, mã sinh viên, lớp, giảng viên hướng dẫn | Người thực hiện đồ án bổ sung trước khi nộp |
 
 Tài liệu này là bản mới, không thay thế hoặc chỉnh sửa hai tài liệu thiết kế đang có. Các ví dụ định danh trong sơ đồ là dữ liệu giả. Không đưa mật khẩu, token, cấu hình `.env` hay tài liệu tải lên của người dùng vào báo cáo.
 
-**Kết quả chính:** dự án có 3 vai trò, 26 nhóm Use Case, 18 bảng nghiệp vụ, 8 bảng hạ tầng được khai báo trong migrations, 104 mục route API và 19 thành phần trang giao diện. Bộ kiểm thử sau khắc phục đạt 87 tests/651 assertions, gồm 18 test hồi quy mới. Đã chặn xem kết quả khi đang làm, tiêm phương án của câu khác và nhận đáp án gửi quá hạn; sửa câu hỏi giữ nguyên ID phương án đã dùng. Xác nhận import, thống kê nhiều lượt/ma trận, lọc sổ tay và ghi nhận vi phạm cũng đã được sửa theo phạm vi đợt này. Vì vậy, “có triển khai” trong báo cáo không đồng nghĩa đã sẵn sàng sử dụng cho kỳ thi chính thức.
+**Kết quả chính:** dự án có 3 vai trò, 26 nhóm Use Case, 18 bảng nghiệp vụ, 8 bảng hạ tầng được khai báo trong migrations, 104 mục route API và 19 thành phần trang giao diện (đã được thiết kế lại đồng bộ theo Design System `design-system/exam-system/`). Bộ kiểm thử hiện tại đạt **90 tests/670 assertions** (tăng từ 87 tests/651 assertions ở mốc 09/11/2026), gồm 18 test hồi quy nghiệp vụ và các test mới cho bộ bóc tách ảnh đầu tiêu đề câu hỏi, đoạn dẫn ngữ cảnh dùng chung và công thức OMML. Giao diện nhập đề (`ImportPage`) đã được nâng cấp thành màn hình Split-Screen đồng bộ hai chiều thời gian thực giữa danh sách thẻ câu hỏi tương tác (`ExamReviewCard`) và trình soạn thảo văn bản cấu trúc CodeMirror 6 (`ExamTextEditor`), kèm ngăn kéo (`Drawer`) xem file `.docx`/`.pdf` gốc. Đã chặn xem kết quả khi đang làm, tiêm phương án của câu khác và nhận đáp án gửi quá hạn; sửa câu hỏi giữ nguyên ID phương án đã dùng. Xác nhận import, thống kê nhiều lượt/ma trận, lọc sổ tay và ghi nhận vi phạm cũng đã được sửa theo phạm vi đợt này. Vì vậy, “có triển khai” trong báo cáo không đồng nghĩa đã sẵn sàng sử dụng cho kỳ thi chính thức.
 
 ### Mục lục
 
@@ -55,19 +55,19 @@ Không thấy triển khai tự đăng ký tài khoản, quên mật khẩu qua 
 | Dữ liệu | Toàn bộ 19 migration và 18 model | Hợp nhất migration gốc với migration nâng cấp; phân biệt SQL và Eloquent casts |
 | Nghiệp vụ | `AttemptService`, `GradingService`, `MatrixGeneratorService`, `StatisticsService`, `GradebookService` | Đọc luồng điều kiện, transaction, tính điểm và thống kê |
 | Nhập tài liệu | `Services/DocumentParser/`, `ImportController`, `PracticeController` | Kiểm tra DOCX, PDF, OMML, đáp án định dạng và bản nháp |
-| Giao diện | Router, layout, 19 trang, HTTP client, store, `MathContent` | Đối chiếu thao tác UI với API; đọc luồng lưu đáp án và hiển thị công thức |
-| Chất lượng | Tests sản phẩm, 18 regression mới, lint, build; 4 probe cũ là bằng chứng lịch sử | Ghi kết quả chạy thực tế; không suy diễn độ phủ phần trăm |
+| Giao diện | Router, layout, 19 trang, `components/ui/`, `components/import/`, `antdTheme.js`, `styles/*.css`, HTTP client, store, `MathContent` | Đối chiếu thao tác UI với API; đọc luồng lưu đáp án, đồng bộ soạn thảo đề 2 chiều và hiển thị công thức |
+| Chất lượng | Tests sản phẩm (90 tests/670 assertions), 18 regression nghiệp vụ, lint (46 tệp), build (3.606 modules); 4 probe cũ là bằng chứng lịch sử | Ghi kết quả chạy thực tế; không suy diễn độ phủ phần trăm |
 | UML | Toàn bộ phần văn bản của PDF và kiểm tra hình minh họa tại các trang liên quan | Áp dụng quy tắc vào bộ sơ đồ mới, không xem ví dụ trong PDF là yêu cầu chức năng của đồ án |
 
-Đã kiểm tra `git status` trước khi làm việc. Các sửa đổi sẵn có tập trung ở bộ phân tích tài liệu và tests, gồm `OmmlToLatexConverter.php` chưa được theo dõi trong Git; báo cáo phản ánh cả các sửa đổi này. Đợt 06/11 tập trung biên soạn; ngày 09/11 đã sửa mã trong phạm vi kế hoạch, thêm regression và chạy kiểm tra trình duyệt với API giả lập. Chưa kiểm tra tải đồng thời quy mô lớn, trình duyệt xuyên suốt với backend thật hay hạ tầng production; danh sách bảng là cấu trúc suy ra từ migrations, không phải bản chụp dữ liệu ứng dụng đang vận hành.
+Đã kiểm tra `git status` trước khi làm việc. Đợt 06/11 tập trung biên soạn; ngày 09/11 đã sửa mã trong phạm vi kế hoạch và thêm 18 bài kiểm thử hồi quy; đến ngày 14/11 đã hoàn thiện hệ thống giao diện theo Design System (`design-system/exam-system/`), nâng cấp trình soạn thảo đề thi 2 chiều bằng CodeMirror 6 (`ExamTextEditor`, `ExamReviewCard`, `examTextParser.js`) và bổ sung xử lý ảnh neo đầu dòng tiêu đề câu hỏi cùng đoạn dẫn ngữ cảnh dùng chung trong `DocxExtractor`/`QuestionTextParser`. Chưa kiểm tra tải đồng thời quy mô lớn hay hạ tầng production; danh sách bảng là cấu trúc suy ra từ migrations, không phải bản chụp dữ liệu ứng dụng đang vận hành.
 
 ### 1.4. Nền tảng công nghệ
 
 | Tầng | Thành phần theo mã nguồn | Vai trò |
 | --- | --- | --- |
-| Giao diện | React 19, Vite 8, Ant Design 6, React Router 7 | SPA, giao diện theo vai trò, form và điều hướng |
-| Trạng thái và HTTP | Zustand, Axios | Hồ sơ/token phía trình duyệt, gọi REST API |
-| Nội dung | DOMPurify, KaTeX, docx-preview | Lọc HTML, hiển thị công thức, xem trước Word |
+| Giao diện | React 19, Vite 8, Ant Design 6, React Router 7, Design System (`antdTheme.js`, `styles/*.css`) | SPA, giao diện chuẩn hóa theo vai trò, form và điều hướng đáp ứng đa thiết bị |
+| Trạng thái và HTTP | Zustand, Axios, Day.js | Hồ sơ/token phía trình duyệt, gọi REST API, xử lý thời gian |
+| Nội dung & Soạn thảo | DOMPurify, KaTeX, docx-preview, CodeMirror 6 (`@uiw/react-codemirror`) | Lọc HTML, hiển thị công thức, xem trước Word, soạn thảo & đồng bộ đề thi 2 chiều |
 | Trực quan dữ liệu | Recharts | Phổ điểm, xu hướng và tổng quan |
 | Backend | PHP từ 8.2, Laravel 12, Sanctum 4 | REST API, bearer token, middleware và ORM |
 | Cơ sở dữ liệu | MySQL, Eloquent migrations | Ràng buộc quan hệ, lưu lượt thi và kết quả |
@@ -107,7 +107,7 @@ UC08 hiện là màn hình tổng hợp từ ba nguồn, không có bảng audit
 | UC10 | Quản lý lớp và thành viên | Tạo mã lớp, sửa/đóng/xóa lớp đủ điều kiện; bật duyệt; thêm bằng email/MSSV; duyệt/chặn/xóa thành viên | `ClassroomsPage`, Teacher `ClassroomController` |
 | UC11 | Quản lý danh mục câu hỏi | Cây môn/chương/bài, thêm/sửa/xóa; không xóa danh mục còn câu hỏi hoặc danh mục con | `QuestionBankPage`, `QuestionCategoryController` |
 | UC12 | Quản lý ngân hàng câu hỏi | Tạo/sửa/xem, lọc nội dung/mức độ/tag/danh mục/phạm vi, nhân bản, đề xuất/rút đề xuất kho chung, cập nhật/xóa hàng loạt; ẩn câu đã sử dụng khi xóa | `QuestionBankPage`, `QuestionController` |
-| UC13 | Nhập ngân hàng từ tài liệu | Upload DOCX/PDF, bóc tách, xem nguồn và lỗi, sửa/lưu/mở lại bản nháp, xác nhận nhập, xóa bản nhập | `ImportPage`, `ImportController`, DocumentParser |
+| UC13 | Nhập ngân hàng từ tài liệu | Upload DOCX/PDF, bóc tách (kèm công thức OMML sang LaTeX, bảng đáp án và ngữ cảnh dùng chung), rà soát đồng bộ 2 chiều thời gian thực giữa thẻ câu hỏi (`ExamReviewCard`) và trình soạn thảo CodeMirror 6 (`ExamTextEditor`), mở `Drawer` xem file gốc, lưu/mở lại bản nháp, xác nhận nhập, xóa bản nhập | `ImportPage`, `ExamReviewCard`, `ExamTextEditor`, `examTextParser.js`, `ImportController`, DocumentParser |
 | UC14 | Tạo kỳ thi từ bản nhập | Khi xác nhận nhập, tùy chọn tạo ngay đề fixed, gắn lớp tùy chọn và phát hành | `ImportPage`, `ImportController::confirm` |
 | UC15 | Thiết lập và phát hành kỳ thi | Tạo/sửa/xóa/nhân bản; chọn câu fixed hoặc cấu hình matrix; kiểm tra đủ câu; xem thử; phát hành/đóng; cấu hình lịch, thời lượng, mật khẩu, lượt thi, đảo đề, review và lấy điểm | `ExamsPage`, `ExamCreateEditPage`, `ExamController` |
 | UC16 | Giám sát và can thiệp lượt thi | Xem tiến độ/số đáp án/số vi phạm; cộng 1–60 phút; thu bài thường hoặc do vi phạm; xóa lượt thi lỗi và đánh lại số lượt | `ExamReportPage`, `ExamReportController` |
@@ -390,13 +390,13 @@ Mẫu giữ đủ 10 thành phần trên slide 43–44 của `UML.pdf`; bổ sun
 | Trigger | Người dùng chọn tài liệu để nhập. |
 | Precondition(s) | Có quyền; file DOCX/PDF trong giới hạn; danh mục tồn tại khi xác nhận. |
 | Postcondition(s) | Success guarantee: Bản nháp được lưu hoặc câu/options được tạo và import thành completed.<br>Minimal guarantee: Lỗi parse được ghi failed; chưa tạo câu. Lỗi transaction confirm rollback DB. Kiểm tra draft dưới lock và đúng một đáp án đúng/câu; confirm lặp trả 422. |
-| Basic Flow | 1. Upload. 2. Extract blocks và parse. 3. Xem nguồn cùng lỗi. 4. Sửa và gán danh mục/mức độ. 5. Xác nhận. 6. Lưu câu/options trong transaction. |
+| Basic Flow | 1. Upload. 2. Extract blocks (kèm OMML sang LaTeX, bảng đáp án, dời ảnh neo đầu dòng tiêu đề) và parse (tách câu, đáp án, lời giải, ngữ cảnh dùng chung). 3. Rà soát trên giao diện Split-Screen đồng bộ 2 chiều (thẻ câu hỏi `ExamReviewCard` bên trái + trình soạn thảo văn bản cấu trúc CodeMirror 6 `ExamTextEditor` bên phải + `Drawer` xem file gốc). 4. Sửa nội dung/chuẩn hóa số thứ tự, click chọn đáp án đúng và gán danh mục/mức độ. 5. Xác nhận. 6. Lưu câu/options trong transaction. |
 | Alternative Flow(s) | 3a. Lưu nháp và mở lại; xóa bản nhập; UC14 mở rộng khi chọn tạo kỳ thi tại điểm Xác nhận bản nhập. |
 | Exception Flow(s) | 3e. File hỏng, PDF không text, sai định dạng, thiếu dữ liệu xác nhận, không sở hữu bản nhập. |
  File hỏng, PDF không text, sai định dạng, thiếu dữ liệu xác nhận, không sở hữu bản nhập. |
  Lỗi parse được ghi failed; chưa tạo câu. Lỗi transaction confirm rollback DB. Kiểm tra draft dưới lock và đúng một đáp án đúng/câu; confirm lặp trả 422. |
 
-**Truy vết:** ImportController; DocxExtractor/PdfExtractor/QuestionTextParser; ImportPage; ImportParsingTest/ImportConfirmTest; Hình 10.
+**Truy vết:** ImportController; DocxExtractor/OmmlToLatexConverter/PdfExtractor/QuestionTextParser; ImportPage (`ExamReviewCard`, `ExamTextEditor`, `examTextParser.js`); ImportParsingTest/ImportConfirmTest; Hình 10.
 
 ### UC14. Tạo kỳ thi từ bản nhập
 
@@ -954,13 +954,15 @@ Sanctum lưu token đã băm trong `personal_access_tokens`; token rõ được 
 
 `MathContent` chuyển LaTeX bằng KaTeX rồi gọi DOMPurify trước `dangerouslySetInnerHTML`. Phải duy trì khâu lọc này khi mở rộng cách hiển thị câu nhập từ tệp. Token trong localStorage khiến chất lượng chống XSS của toàn bộ giao diện đặc biệt quan trọng; đây là hệ quả thiết kế, không phải kết luận đã phát hiện XSS.
 
-### 6.2. Bóc tách DOCX/PDF và công thức
+### 6.2. Bóc tách DOCX/PDF, công thức và trình soạn thảo đồng bộ hai chiều
 
-DOCX được đọc như ZIP; các XML tài liệu/styles/relationships được phân tích, lần lượt duyệt đoạn và bảng để giữ thứ tự. Extractor lấy hình nhúng, nhận tín hiệu gạch chân/màu/highlight, theo dõi vùng in đậm và chuyển các cấu trúc OMML được hỗ trợ sang LaTeX. Bộ chuyển OMML hiện có xử lý phân số, mũ/chỉ số, căn, ngoặc và hàm cùng một số ký hiệu Unicode; không chứng minh bao phủ toàn bộ đặc tả công thức Word.
+DOCX được đọc như ZIP; các XML tài liệu/styles/relationships được phân tích, lần lượt duyệt đoạn và bảng (`w:tbl`, kèm metadata ô bảng `table.id`, `row`, `cell`, `cell_count`) để giữ thứ tự đọc. Extractor lấy hình nhúng, nhận tín hiệu gạch chân/màu/highlight, theo dõi vùng in đậm (`bold_ranges` từ run, character style, paragraph style, docDefaults) và chuyển các cấu trúc OMML (`m:oMath`) sang LaTeX qua `OmmlToLatexConverter`. Khi ảnh nổi (`<w:drawing>`) được neo ở đầu đoạn văn tiêu đề `Câu X:`, phương thức `relocateLeadingHeadingImages()` tự động dịch chuyển thẻ `<img ...>` ra sau nhãn tiêu đề câu hỏi để câu mới không bị gộp nhầm vào phương án D của câu liền trước. Bộ chuyển OMML hiện có xử lý phân số, mũ/chỉ số, căn, ngoặc, ma trận, dấu mũ và hàm cùng một số ký hiệu Unicode; không chứng minh bao phủ toàn bộ đặc tả công thức Word.
 
 PDF được đọc theo trang qua Smalot, trả các block có `source_page`. PDF không có lớp văn bản trả lỗi yêu cầu OCR bên ngoài. Không có pipeline OCR ảnh scan, nhận dạng hình học trang hay trích xuất công thức PDF tương đương OMML từ Word.
 
-`QuestionTextParser` nhận dạng tiêu đề câu, các phương án, đáp án đánh dấu và bảng đáp án; báo thiếu/trùng/rỗng/xung đột để người dùng sửa. Bộ nhận diện có thể cấu hình qua `config/document_parser.php`. `source_page` nằm trong dữ liệu bản nháp; khi confirm, bảng `questions` không có cột source_page nên không bảo toàn riêng metadata này ở ngân hàng đã nhập.
+`QuestionTextParser` nhận dạng tiêu đề câu, các phương án, đáp án đánh dấu tường minh (`*A.`, `[Đáp án: A]`), 3 quy cách đáp án in đậm (chỉ in đậm nhãn `**A**.`, chỉ in đậm nội dung `A. **nội dung**`, hoặc in đậm toàn bộ `**A. nội dung**`), cùng bảng đáp án cuối bài dạng văn bản hoặc dạng bảng Word ngang/dọc (`extractTableKeys`). Ngoài ra, `stripLeadingLineImages()` và `detachTrailingNextQuestionPrefix()` tự động tách các dòng ảnh đứng riêng hoặc lời dẫn ngữ cảnh dùng chung (`Dùng ngữ liệu...`, `Đọc đoạn văn...`, `Quan sát hình... trả lời các câu hỏi...`) ở cuối khối câu trước để gắn vào phần dẫn của câu kế tiếp; đồng thời báo lỗi thiếu/trùng/rỗng/xung đột hoặc trùng số thứ tự câu (`duplicate_number`). Bộ nhận diện có thể cấu hình qua `config/document_parser.php`. `source_page` nằm trong dữ liệu bản nháp; khi confirm, bảng `questions` không có cột source_page nên không bảo toàn riêng metadata này ở ngân hàng đã nhập.
+
+Trên giao diện `ImportPage`, kết quả bóc tách được hiển thị trên bố cục **Split-Screen đồng bộ hai chiều thời gian thực**: cột trái là danh sách thẻ câu hỏi `ExamReviewCard` (có bảng nút nhảy câu `exam-review-palette`, lọc câu lỗi, chọn Chương/Độ khó và click trực tiếp phương án để đổi đáp án đúng), cột phải là trình soạn thảo văn bản cấu trúc `ExamTextEditor` dùng CodeMirror 6 (có tô màu cú pháp đề thi, tìm/thay thế, chèn nhanh mẫu LaTeX, thêm câu mới và chuẩn hóa đánh lại số thứ tự `Câu 1..N`), được đồng bộ tức thì qua `frontend/src/utils/examTextParser.js` mà vẫn giữ nguyên `temp_id`, `difficulty`, `category_id`, `source_page`. File `.docx`/`.pdf` gốc được mở đối chiếu qua ngăn kéo `Drawer`.
 
 File gốc của luồng giáo viên đang lưu trên public disk, trả `file_url` để xem trước. Cần chuyển nguồn đề có đáp án sang cơ chế tải có kiểm tra quyền nếu dùng trong thi thật (R13). Nút xác nhận phía UI không thay thế validation server: confirm kiểm tra draft dưới khóa và yêu cầu mỗi câu có đúng một đáp án đúng; gửi lặp trả 422 (R06 đã sửa).
 
@@ -1046,24 +1048,24 @@ Ngoài các mã trên, đã bọc cheatLog trong transaction với khóa exam/at
 | Kiểm tra | Kết quả thực tế | Phạm vi và giới hạn |
 | --- | --- | --- |
 | Kiểm tra DB trước test | Connection mysql và `SELECT DATABASE()` đều xác nhận `doan2_exam_test` | Đặt biến môi trường theo phpunit.xml; không chạy migration/test vào DB ứng dụng |
-| `composer test` | **87 tests đạt, 651 assertions, 136,02 giây** (09/11/2026) | Toàn bộ bộ test hiện có trên working tree; không phải đánh giá đầy đủ mọi rủi ro |
+| `composer test` | **90 tests đạt, 670 assertions, 144,74 giây** (14/11/2026; mốc 09/11 là 87 tests / 651 assertions) | Toàn bộ bộ test hiện có trên working tree; không phải đánh giá đầy đủ mọi rủi ro |
 | 4 probe review riêng qua PHPUnit | **Dữ liệu lịch sử 06/11: 4 probe, 19 assertions** | Probe cũ cố ý mong hành vi lỗi, không chạy như bộ test nghiệm thu; kỳ vọng an toàn đã tích hợp vào BusinessRulesRegressionTest |
-| `npm run lint` | **0 errors, 0 warnings**, exit code 0 | Đã xử lý imports/variables, hook dependencies, React và fast refresh; không tắt các rule |
-| `npm run build -- --outDir <temp>` | Thành công, 3.563 modules; bundle JS khoảng 2,44 MB | Cảnh báo chunk lớn hơn 500 kB; output để thư mục tạm, không ghi đè dist dự án |
+| `npm run lint` | **0 errors, 0 warnings** trên 46 tệp nguồn, exit code 0 | Đã xử lý imports/variables, hook dependencies, React và fast refresh; không tắt các rule |
+| `npm run build` | Thành công, **3.606 modules**; bundle CSS ~89,56 kB, JS ~2,99 MB | Cảnh báo chunk lớn hơn 500 kB; bao gồm cả CodeMirror 6, KaTeX, Ant Design và Recharts |
 | `php artisan route:list --path=api --json` | 104 mục route | GET/HEAD là một mục route; resource update PUT/PATCH có thể cùng mục |
-| Trình duyệt với API giả lập | 3 kịch bản đạt: sửa đề có lượt, lọc môn/thử lưu lại, HTML/LaTeX sổ tay | Không thay thế E2E với backend thật; còn cảnh báo deprecation Ant Design đã có trước |
-| Kết xuất sơ đồ | 20 mã `.puml`, 20 PNG và 20 SVG; render cục bộ | Kiểm tra cú pháp/render không thay thế kiểm tra ý nghĩa nghiệp vụ |
+| Trình duyệt (Chrome/Playwright) | Kiểm tra 15 route ở 3 kích thước (`1366×768`, `1024×768`, `390×768` — 45 lượt xem) + 3 kịch bản API giả lập | Ảnh chụp đối chiếu lưu tại `design-system/exam-system/previews/` và `VERIFICATION.md` |
+| Kết xuất sơ đồ | 20 sơ đồ PlantUML đã nhúng vào báo cáo Word | Tệp `.puml`/`.png`/`.svg` trung gian đã được dọn khỏi nhánh chính ở commit `b2a337b` sau khi đóng gói `.docx` |
 
-Các phép kiểm chứng riêng dùng dữ liệu giả: (1) đọc result khi in_progress, (2) submit option đúng của câu khác, (3) submit sau hạn 5 phút, (4) sửa câu đã có lượt nộp và kiểm tra tham chiếu options. Probe cũ được giữ làm bằng chứng lịch sử; 18 bài kiểm thử với kỳ vọng an toàn nằm trong backend/tests/Feature/BusinessRulesRegressionTest.php, không cộng probe cũ vào tổng 87 test.
+Các phép kiểm chứng riêng dùng dữ liệu giả: (1) đọc result khi in_progress, (2) submit option đúng của câu khác, (3) submit sau hạn 5 phút, (4) sửa câu đã có lượt nộp và kiểm tra tham chiếu options. Probe cũ được giữ làm bằng chứng lịch sử; 18 bài kiểm thử với kỳ vọng an toàn nằm trong backend/tests/Feature/BusinessRulesRegressionTest.php, không cộng probe cũ vào tổng 90 test.
 
 ### 8.2. Bộ kiểm thử hiện có
 
 | Nhóm | Số tests | Nội dung chính |
 | --- | --- | --- |
-| DocxExtractorTest | 9 | Thứ tự đoạn/bảng, style, ảnh, đáp án định dạng, bảng đáp án, công thức |
+| DocxExtractorTest | 10 | Thứ tự đoạn/bảng, style, ảnh, dời ảnh nổi neo đầu tiêu đề câu hỏi (`relocateLeadingHeadingImages`), đáp án định dạng, bảng đáp án, công thức |
 | OmmlToLatexConverterTest | 3 | Mũ/chỉ số, căn, phân số, hàm, ngoặc, ký hiệu |
 | PdfExtractorTest | 3 | Trang PDF, trang rỗng, không có text, tệp lỗi |
-| QuestionTextParserTest | 21 | Mẫu câu, đáp án cuối, in đậm, xung đột, lỗi, source_page |
+| QuestionTextParserTest | 23 | Mẫu câu, đáp án cuối, 3 quy cách in đậm, bảng đáp án Word ngang/dọc, tách ảnh đầu dòng & đoạn dẫn ngữ cảnh dùng chung, trùng số câu, xung đột, lỗi, source_page |
 | AttemptFlowTest | 4 | Bắt đầu, resume, autosave/nộp, thu do vi phạm |
 | AuthRbacTest | 5 | Đăng nhập, tài khoản khóa, quyền role, tham gia lớp |
 | ImportConfirmTest | 1 | Xác nhận nhập tạo câu và options |
@@ -1073,7 +1075,7 @@ Các phép kiểm chứng riêng dùng dữ liệu giả: (1) đọc result khi 
 | SystemRegressionTest | 10 | Quyền câu riêng, feedback, đóng đề, no_review, tự luyện, ma trận, gia hạn, sổ tay sai, mật khẩu, ảnh |
 | ExampleTest của Unit và Feature | 2 | Kiểm tra mẫu của framework; giá trị bao phủ nghiệp vụ hạn chế |
 | BusinessRulesRegressionTest | 18 | Chặn review sớm/tiêm option/nộp muộn; bảo toàn ID; confirm lặp; deck; sổ tay; cảnh báo; thống kê distinct/matrix |
-| **Tổng** | **87** | Không có số liệu coverage dòng/nhánh; frontend chưa có test script |
+| **Tổng** | **90** | Không có số liệu coverage dòng/nhánh; frontend chưa có test script |
 
 ### 8.3. Truy vết kiểm thử hồi quy và phần cần bổ sung
 
@@ -1747,16 +1749,16 @@ Có 19 component trang nhưng nhiều đường dẫn dùng chung một trang, v
 3. `backend/routes/api.php`, `backend/bootstrap/app.php`, `backend/routes/console.php`: route, middleware và scheduler.
 4. `backend/database/migrations/`, `backend/app/Models/`, `backend/app/Enums/`: cấu trúc dữ liệu, casts và miền giá trị.
 5. `backend/app/Http/Controllers/Api/` và `backend/app/Services/`: hành vi hiện thực hóa các Use Case.
-6. `frontend/src/router.jsx`, `frontend/src/pages/`, `frontend/src/components/MathContent.jsx`, `frontend/src/api/client.js`, `frontend/src/stores/authStore.js`: giao diện, điều hướng và kết nối.
-7. `backend/tests/`, `backend/phpunit.xml`, kết quả chạy test ngày 06/11/2026: bằng chứng kiểm thử.
+6. `frontend/src/router.jsx`, `frontend/src/pages/`, `frontend/src/components/ui/`, `frontend/src/components/import/`, `frontend/src/utils/examTextParser.js`, `frontend/src/theme/antdTheme.js`, `frontend/src/styles/`, `frontend/src/components/MathContent.jsx`, `frontend/src/api/client.js`, `frontend/src/stores/authStore.js`: giao diện, Design System, trình soạn thảo đề thi 2 chiều, điều hướng và kết nối.
+7. `backend/tests/`, `backend/phpunit.xml`, kết quả chạy test ngày 06/11, 09/11 và 14/11/2026 (`90 tests, 670 assertions`): bằng chứng kiểm thử.
 8. `backend/composer.json`, `frontend/package.json`, `frontend/vite.config.js`: công nghệ và cấu hình chạy.
-9. Hai tài liệu cũ `t_i_li_u_thi_t_k_h_th_ng_thi_tr_c_nghi_m.md` và `tai_lieu_thiet_ke_he_thong_cap_nhat.md`: tham khảo ý định thiết kế; mọi khẳng định chức năng được đối chiếu lại với mã nguồn.
+9. Hai tài liệu thiết kế `t_i_li_u_thi_t_k_h_th_ng_thi_tr_c_nghi_m.md` và `tai_lieu_thiet_ke_he_thong_cap_nhat.md`, cùng bộ đặc tả giao diện `design-system/exam-system/`: tham khảo thiết kế và kiểm chứng UI; mọi khẳng định chức năng được đối chiếu lại với mã nguồn.
 
 ### C.3. Tệp đi kèm và cách sử dụng
 
 - `bao_cao_du_an_ra_soat_2026_11_06.md`: bản nguồn báo cáo, xem trong Markdown preview.
-- `bao_cao_du_an_ra_soat_2026_11_06.docx`: bản Word có hình sơ đồ, có thể bổ sung thông tin bìa và chỉnh định dạng theo mẫu trường.
-- `docs/bao_cao_ra_soat_2026_11_06/uml/`: `.puml` để sửa sơ đồ, `.svg` để phóng lớn/in, `.png` dùng nhúng Word.
-- `docs/bao_cao_ra_soat_2026_11_06/kiem_chung/`: probe và kết quả kiểm chứng được tách rõ khỏi regression tests của sản phẩm.
+- `bao_cao_du_an_ra_soat_2026_11_06.docx` và `docs/bao_cao_do_an_2/BAO_CAO_DO_AN_2_PHAM_TRONG_TINH.docx`: các bản Word có hình sơ đồ, có thể bổ sung thông tin bìa và chỉnh định dạng theo mẫu trường.
+- `design-system/exam-system/`: đặc tả Design System (`MASTER.md`), tài liệu phòng thi (`pages/exam-room.md`), kết quả kiểm tra (`VERIFICATION.md`) và 22 ảnh chụp giao diện thực tế (`previews/`).
+- `docs/bao_cao_ra_soat_2026_11_06/kiem_chung/`: script chạy hồi quy và kết quả kiểm chứng. (Lưu ý: thư mục ảnh trung gian `docs/bao_cao_ra_soat_2026_11_06/uml/` đã được dọn gọn ở commit `b2a337b` sau khi nhúng vào các tệp `.docx`).
 
 Hình được kết xuất cục bộ bằng PlantUML 1.2025.2, Java và layout Smetana; không gửi sơ đồ/mã dự án tới dịch vụ render bên ngoài. Sau khi sửa `.puml`, có thể chạy `java -jar <plantuml.jar> -charset UTF-8 -tpng <file.puml>` hoặc `-tsvg`; sau khi sửa mã ứng dụng cần cập nhật lại phần mô tả, bảng schema và các kết luận review tương ứng.

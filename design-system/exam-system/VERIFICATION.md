@@ -4,8 +4,9 @@ Thực hiện ngày 14/11/2026. Tham chiếu: 19 thumbnail Canva; chuẩn hóa s
 
 ## Kết quả
 
-- `npm run lint`: đạt.
-- `npm run build`: đạt. Vite còn cảnh báo chunk JavaScript lớn hơn 500 kB; ứng dụng hiện tải các route trong cùng bundle.
+- `npm run lint`: đạt (46 tệp nguồn, 0 cảnh báo, 0 lỗi).
+- `npm run build`: đạt (`3.606` module). Vite còn cảnh báo chunk JavaScript lớn hơn 500 kB; ứng dụng hiện tải các route trong cùng bundle.
+- `composer test` (trong `backend/` trên CSDL kiểm thử `doan2_exam_test`): đạt `90/90` bài kiểm thử (`670` assertions), bao gồm cả các ca hồi quy bóc tách ảnh đầu dòng tiêu đề câu hỏi, ngữ cảnh dùng chung và bảng đáp án DOCX.
 - `git diff --check`: đạt.
 - Chrome/Playwright: đăng nhập thật bằng ba tài khoản demo; kiểm tra 15 route ở 1366 × 768, 1024 × 768 và 390 × 768, tổng 45 lượt xem. Không có lỗi JavaScript, đăng nhập thất bại hoặc tràn ngang document. Bảng rộng cuộn bên trong vùng bảng.
 - Mở panel thành viên lớp học và form tạo câu hỏi trên dữ liệu thật; chụp thêm báo cáo kỳ thi ở cả ba kích thước.
@@ -29,7 +30,7 @@ Thực hiện ngày 14/11/2026. Tham chiếu: 19 thumbnail Canva; chuẩn hóa s
 | 8 | Lớp học | [Danh sách](previews/teacher-classrooms-1366.png), [Panel](previews/teacher-classroom-panel-1366.png) |
 | 9 | Ngân hàng câu hỏi | [Danh sách](previews/teacher-questions-1366.png), [Panel](previews/teacher-question-panel-1366.png) |
 | 10 | Tải tài liệu | [Xem ảnh](previews/teacher-imports-1366.png) |
-| 11 | Rà soát bóc tách | Đã cập nhật bố cục; chưa chụp trạng thái có tài liệu sau parse. |
+| 11 | Rà soát bóc tách | Đã nâng cấp thành giao diện Split-Screen đồng bộ hai chiều thời gian thực (`ExamReviewCard` + trình soạn thảo CodeMirror 6 `ExamTextEditor` + `Drawer` xem file `.docx`/`.pdf` gốc). |
 | 12 | Đề thi & kỳ thi | [Xem ảnh](previews/teacher-exams-1366.png) |
 | 13 | Tạo kỳ thi | [Xem ảnh](previews/teacher-exams-create-1366.png) |
 | 14 | Báo cáo | [Xem ảnh](previews/teacher-report-1366.png) |

@@ -1,11 +1,10 @@
-# Bộ báo cáo cập nhật 09/11/2026
+# Bộ báo cáo cập nhật 09/11/2026 & 14/11/2026
 
-Nguồn báo cáo là `bao_cao_du_an_ra_soat_2026_11_06.md` ở gốc dự án. Giữ tên tệp theo ngày rà soát ban đầu; trạng thái khắc phục và kết quả kiểm thử đã cập nhật ngày 09/11/2026. Hai tài liệu thiết kế cũ được giữ nguyên.
+Nguồn báo cáo là `bao_cao_du_an_ra_soat_2026_11_06.md` ở gốc dự án. Giữ tên tệp theo ngày rà soát ban đầu; trạng thái khắc phục, nâng cấp giao diện/trình soạn thảo đề thi 2 chiều và kết quả kiểm thử đã được cập nhật tới ngày 14/11/2026.
 
-- Backend: `composer test` đạt 87 tests, 651 assertions trên `doan2_exam_test`; 18 test mới kiểm tra các bản vá nghiệp vụ.
-- Frontend: lint không có lỗi/cảnh báo; build thành công, còn cảnh báo kích thước bundle. Kiểm tra trình duyệt với API giả lập xác nhận sửa đề có lượt, lọc môn/thử lưu lại không trùng đề và HTML/LaTeX trong sổ tay. Chưa kiểm tra E2E với backend thật hoặc tải đồng thời.
-- UML: 20 nguồn PlantUML, 20 PNG, 20 SVG; đã render và xem lại các ảnh. Các guard tuần tự được PlantUML tự đặt trong ngoặc vuông; không thêm ngoặc vuông vào nhãn `alt/else/opt/loop` vì có thể bị hiểu thành hyperlink và mất từ đầu điều kiện.
-- Báo cáo Word: 71 bảng, 20 hình; 26 Use Case có 10 nhóm thông tin, bao gồm Name/ID, Priority, Primary/Secondary, hậu điều kiện thành công/tối thiểu và nhánh thay thế/ngoại lệ.
+- Backend: `composer test` đạt **90 tests, 670 assertions** trên `doan2_exam_test` (gồm 18 test hồi quy nghiệp vụ trong `BusinessRulesRegressionTest` và các test mới cho chuyển đổi công thức OMML sang LaTeX, đọc bảng đáp án Word, xử lý ảnh neo đầu dòng tiêu đề câu hỏi và tách đoạn dẫn ngữ cảnh dùng chung).
+- Frontend: `npm run lint` đạt 0 lỗi, 0 cảnh báo trên 46 tệp nguồn; `npm run build` thành công (`3.606` modules). Đã hoàn thiện hệ thống giao diện theo Design System (`design-system/exam-system/`) và nâng cấp màn hình nhập đề `ImportPage` thành giao diện Split-Screen đồng bộ hai chiều thời gian thực (`ExamReviewCard` + CodeMirror 6 `ExamTextEditor` + `Drawer` xem file `.docx`/`.pdf` gốc). Kiểm tra trình duyệt trên 15 route ở 3 kích thước màn hình (`1366×768`, `1024×768`, `390×768`) được lưu tại `design-system/exam-system/VERIFICATION.md` và `previews/`.
+- UML & Báo cáo Word: 20 sơ đồ đã nhúng vào báo cáo Word (`bao_cao_du_an_ra_soat_2026_11_06.docx` và `docs/bao_cao_do_an_2/BAO_CAO_DO_AN_2_PHAM_TRONG_TINH.docx`); các tệp `.puml`/`.png`/`.svg` trung gian trong `docs/bao_cao_ra_soat_2026_11_06/uml/` đã được dọn gọn ở commit `b2a337b`.
 
 Chạy lại regression từ PowerShell tại gốc dự án:
 

@@ -1,10 +1,10 @@
 # ĐỒ ÁN 2: XÂY DỰNG HỆ THỐNG QUẢN LÝ NGÂN HÀNG CÂU HỎI VÀ TỔ CHỨC THI TRẮC NGHIỆM TRỰC TUYẾN (BẢN CẬP NHẬT HOÀN CHỈNH)
 
 * **Công nghệ sử dụng:**
-  * **Backend:** Laravel 12 (RESTful API, PHP 8.2+, Eloquent ORM, Laravel Sanctum, Maatwebsite Excel, Smalot PdfParser, DOMDocument/XPath XML Parser).
-  * **Frontend:** React 19 (Vite 8, Ant Design 6, React Router v7, Zustand, Axios, Recharts, KaTeX + DOMPurify).
+  * **Backend:** Laravel 12 (RESTful API, PHP 8.2+, Eloquent ORM, Laravel Sanctum, Maatwebsite Excel, Smalot PdfParser, DOMDocument/XPath XML & OMML-to-LaTeX Parser).
+  * **Frontend:** React 19 (Vite 8, Ant Design 6, React Router v7, Zustand, Axios, Recharts, CodeMirror 6 `@uiw/react-codemirror`, `docx-preview`, `dayjs`, KaTeX + DOMPurify, Design System `antdTheme.js` & CSS tokens).
   * **Cơ sở dữ liệu:** MySQL (18 bảng nghiệp vụ + các bảng hạ tầng Laravel).
-* **Định hướng thiết kế & Mở rộng:** Tích hợp bóc tách nhanh đề thi từ Word/PDF, lưu nháp Split-Screen, giao bài tinh gọn, giám sát chống gian lận, học sinh tự tạo đề ôn tập từ file, ngân hàng câu hỏi 2 tầng có kiểm duyệt, phân cấp chương/bài đệ quy, rút đề tự động theo ma trận nhận thức Bloom chống trùng lặp cha-con, sổ điểm lớp học, phân tích chất lượng câu hỏi Item Analysis và đồng bộ ngược độ khó thực tế.
+* **Định hướng thiết kế & Mở rộng:** Tích hợp bóc tách nhanh đề thi từ Word/PDF (kèm công thức toán OMML sang LaTeX, bảng đáp án Word và ngữ cảnh dùng chung), rà soát & chỉnh sửa đồng bộ hai chiều thời gian thực trên giao diện Split-Screen (Thẻ câu hỏi tương tác + CodeMirror 6 Live Editor + Drawer xem file gốc), lưu nháp nhiều lần, giao bài tinh gọn, giám sát chống gian lận, học sinh tự tạo đề ôn tập từ file, ngân hàng câu hỏi 2 tầng có kiểm duyệt, phân cấp chương/bài đệ quy, rút đề tự động theo ma trận nhận thức Bloom chống trùng lặp cha-con, sổ điểm lớp học, phân tích chất lượng câu hỏi Item Analysis và đồng bộ ngược độ khó thực tế.
 
 ---
 
@@ -14,7 +14,7 @@
 
 | Phân hệ | Nhóm tính năng tiện lợi, tốc độ | Nhóm tính năng chặt chẽ, chuẩn sư phạm | **Nâng cấp mở rộng trong dự án** |
 | :--- | :--- | :--- | :--- |
-| **Nhập liệu & Bóc tách đề thi** | Bóc tách tự động file `.docx`/`.pdf` bằng nhận diện cấu trúc văn bản; giao diện chia đôi màn hình (Split-Screen) vừa xem file gốc vừa sửa lỗi trực tiếp. | Nhập câu hỏi thủ công với đầy đủ thuộc tính: Danh mục chương/bài, Mức độ nhận thức (Bloom), Thẻ (Tags), Giải thích đáp án. | Lưu nháp bản bóc tách (`draft_data`) để mở lại chỉnh sửa nhiều lần; giữ số trang nguồn PDF (`source_page`); cấu hình mẫu Regex linh hoạt qua `config/document_parser.php`. |
+| **Nhập liệu & Bóc tách đề thi** | Bóc tách tự động file `.docx`/`.pdf` bằng nhận diện cấu trúc văn bản; giao diện chia đôi màn hình (Split-Screen) đồng bộ hai chiều thời gian thực giữa thẻ câu hỏi và trình soạn thảo văn bản cấu trúc, kèm ngăn kéo (`Drawer`) đối chiếu file gốc. | Nhập câu hỏi thủ công với đầy đủ thuộc tính: Danh mục chương/bài, Mức độ nhận thức (Bloom), Thẻ (Tags), Giải thích đáp án. | Chuyển đổi công thức Word OMML (`m:oMath`) sang LaTeX (`OmmlToLatexConverter`); đọc bảng đáp án Word ngang/dọc; tự động xử lý ảnh neo đầu tiêu đề câu hỏi và đoạn dẫn/ảnh ngữ cảnh dùng chung; lưu nháp bản bóc tách (`draft_data`) để mở lại chỉnh sửa nhiều lần; giữ số trang nguồn PDF (`source_page`); chuẩn hóa & đánh lại số thứ tự câu hỏi tự động trên CodeMirror 6. |
 | **Ngân hàng câu hỏi** | Lưu nhanh các câu hỏi từ một đề thi vừa tải lên vào kho cá nhân hoặc tạo đề cố định ngay. | Tổ chức dạng cây thư mục đa cấp (Môn học $\rightarrow$ Chương $\rightarrow$ Bài); phân loại 4 mức độ Bloom (`remember`, `understand`, `apply`, `high_apply`). | Mô hình **Ngân hàng 2 tầng**: Kho cá nhân (`private`) và Kho chung toàn trường (`public`) có luồng đề xuất & kiểm duyệt bởi Admin (`pending_public`); thao tác hàng loạt (Bulk Update/Delete) và tự động ẩn câu hỏi đã từng thi để bảo toàn lịch sử. |
 | **Tạo đề & Giao đề** | Tạo đề cố định (`fixed`); chia sẻ nhanh qua Mã phòng thi (`exam_code`); cấu hình chống gian lận (chuyển tab, mất focus, thoát toàn màn hình). | Sinh đề động theo **Ma trận đề thi** (`matrix`); cấu hình thời gian mở/đóng, số lượt làm bài, mật khẩu phòng thi (băm Bcrypt), chế độ xem lại bài (`review_mode`), phương thức tính điểm (`grading_method`). | Thuật toán rút đề ma trận ưu tiên nhánh con hẹp trước nhánh cha để chống trùng câu hỏi; xem thử đề (`preview`) không lưu DB; nhân bản đề thi (`duplicate`). |
 | **Giám sát, Chấm điểm & Thống kê** | Xuất bảng điểm Excel, xem lịch sử làm bài và nhật ký vi phạm quy chế (`cheat_logs`) theo thời gian thực. | Biểu đồ phổ điểm (Histogram), thống kê Trung vị, Độ lệch chuẩn, phân tích câu hỏi (Độ khó $p$, Độ phân biệt $D$, hiệu quả phương án nhiễu). | Can thiệp ca thi trực tiếp (Cộng giờ `add-time`, Thu bài cưỡng chế `force-submit`, Hủy lượt thi lỗi `reset`); **Đồng bộ ngược độ khó thực tế $p$ vào Ngân hàng câu hỏi**; **Sổ điểm tổng hợp theo lớp học** (Gradebook). |
@@ -50,8 +50,8 @@ Hệ thống sử dụng cơ chế phân quyền **RBAC (Role-Based Access Contr
   * Nhân bản câu hỏi (`duplicate`), đề xuất câu hỏi cá nhân lên Kho chung toàn trường (`request-public`), cập nhật thuộc tính hàng loạt (`bulk-update`) và xóa hàng loạt (`bulk-delete`).
   * Xem và phản hồi các báo lỗi câu hỏi từ học sinh (`question-feedbacks`).
 * **Trích xuất đề thi từ Word/PDF:**
-  * Tải lên file `.docx` hoặc `.pdf`, hệ thống tự động bóc tách câu hỏi, phương án, đáp án đúng, lời giải, hình ảnh và số trang nguồn.
-  * Rà soát trên giao diện **Split-Screen**, lưu nháp (`saveDraft`) để làm tiếp sau hoặc xác nhận lưu vào Ngân hàng câu hỏi / Tạo đề thi cố định ngay.
+  * Tải lên file `.docx` hoặc `.pdf`, hệ thống tự động bóc tách câu hỏi, phương án, đáp án đúng, lời giải, công thức toán OMML sang LaTeX (`$...$`), hình ảnh và số trang nguồn.
+  * Rà soát trên giao diện **Split-Screen đồng bộ hai chiều thời gian thực** (cột trái: thẻ câu hỏi trực quan `ExamReviewCard` + bảng điều hướng câu hỏi + click chọn nhanh đáp án đúng; cột phải: trình soạn thảo văn bản cấu trúc `ExamTextEditor` trên nền CodeMirror 6 với tô màu cú pháp, chèn mẫu LaTeX và tự động chuẩn hóa/đánh lại số thứ tự câu hỏi; kèm `Drawer` xem file `.docx`/`.pdf` gốc), lưu nháp (`saveDraft`) để làm tiếp sau hoặc xác nhận lưu vào Ngân hàng câu hỏi / Tạo đề thi cố định ngay.
 * **Quản lý Đề thi, Giám sát & Phân tích thống kê:**
   * Tạo đề thi cố định (`fixed`) hoặc đề thi ma trận (`matrix`), cấu hình thời gian, số lần thi, phương thức lấy điểm (`highest`, `latest`, `average`), mật khẩu phòng thi, đảo câu/đáp án, chế độ xem lại bài (`review_mode`).
   * Xem thử đề thi (`preview`), nhân bản đề thi (`duplicate`), phát hành (`publish`) hoặc đóng đề thi (`close`).
@@ -83,16 +83,19 @@ Hệ thống sử dụng cơ chế phân quyền **RBAC (Role-Based Access Contr
   * Tiếng Anh: `Question 1:`, `Question 1.`...
   * Đánh số: `1.`, `1)` (chỉ nhận diện là câu hỏi mới khi có các phương án `A.`, `B.` theo sau, giúp tránh nhận nhầm các dòng liệt kê `1.`, `2.` bên trong nội dung câu hỏi hoặc lời giải).
 * **Các phương án lựa chọn:** Nhận diện qua ký tự `A.`, `B.`, `C.`, `D.` (hoặc `A)`, `B)`, `C)`, `D)`) trên một dòng hoặc nhiều dòng.
-* **Nhận diện đáp án đúng (hỗ trợ đồng thời nhiều cách):**
-  * *Đánh dấu ký hiệu:* Ký tự đầu phương án có dấu sao `*A.` hoặc từ khóa nội dòng `[Đáp án: A]`, `ĐA: A`.
-  * *Định dạng văn bản trong `.docx`:* Phương án được gạch chân (`<w:u>`), tô màu chữ khác đen/xám (`<w:color>`), tô sáng nền (`<w:highlight>`), hoặc **in đậm toàn bộ phương án** (`<w:b>` trực tiếp hoặc kế thừa từ Style). Nếu chỉ in đậm một từ khóa bên trong phương án thì hệ thống giữ nguyên mà không đánh dấu nhầm là đáp án đúng.
-  * *Bảng đáp án cuối bài:* Đặt sau từ khóa `---HẾT---`, `BẢNG ĐÁP ÁN`, `ĐÁP ÁN CHI TIẾT`, hoặc `ĐÁP ÁN TRẮC NGHIỆM` theo định dạng `1A 2B 3C 4D`, `1.A 2.B`, `1-A`...
+* **Nhận diện đáp án đúng (hỗ trợ đồng thời nhiều cách theo thứ tự ưu tiên):**
+  * *Đánh dấu ký hiệu tường minh (ưu tiên cao nhất):* Ký tự đầu phương án có dấu sao `*A.` hoặc từ khóa nội dòng `[Đáp án: A]`, `ĐA: A`, hoặc tra từ bảng đáp án cuối bài.
+  * *Định dạng văn bản trong `.docx`:* Phương án được gạch chân (`<w:u>`), tô màu chữ khác đen/xám (`<w:color>`), tô sáng nền (`<w:highlight>`), hoặc **in đậm phương án** theo 1 trong 3 quy cách chuẩn: chỉ in đậm nhãn phương án (`**A**. Nội dung`), in đậm toàn bộ phần nội dung (`A. **Nội dung**`), hoặc in đậm cả nhãn lẫn nội dung (`**A. Nội dung**`) dựa trên `bold_ranges` trực tiếp hoặc kế thừa từ Style/Paragraph. Nếu chỉ in đậm một từ khóa bên trong nội dung phương án hoặc có nhiều phương án cùng in đậm thì hệ thống giữ nguyên mà không đoán mò là đáp án đúng.
+  * *Bảng đáp án cuối bài (văn bản hoặc bảng Word `w:tbl`):* Đặt sau từ khóa `---HẾT---`, `BẢNG ĐÁP ÁN`, `ĐÁP ÁN CHI TIẾT`, `ĐÁP ÁN TRẮC NGHIỆM` theo định dạng `1A 2B 3C 4D`, `1.A 2.B`, `1-A`..., hoặc nằm trong bảng Word ngang (hàng Câu / hàng Đáp án) hay bảng Word dọc (cột Câu / cột Đáp án) được trích xuất tự động qua `extractTableKeys()`.
 * **Lời giải chi tiết:** Nhận diện qua từ khóa `Lời giải:`, `Giải thích:`, `Hướng dẫn giải:`.
 
-**2. Xử lý kỹ thuật (`DocxExtractor`, `PdfExtractor`, `QuestionTextParser`):**
-* **Xử lý `.docx` (`DocxExtractor`):** Giải nén gói ZIP `.docx`, phân tích DOM trên `word/document.xml`, `word/styles.xml` và `word/_rels/document.xml.rels` với cờ bảo mật `LIBXML_NONET` (chống XXE). Duyệt đệ quy giữ đúng thứ tự văn bản qua cả đoạn văn và bảng biểu (`w:tbl`), tính toán mảng `bold_ranges` theo byte offset, trích xuất ảnh nhúng lưu vào `storage/app/public/questions/{importId}/` và chèn thẻ `<img src="..." />`.
+**2. Xử lý kỹ thuật (`DocxExtractor`, `OmmlToLatexConverter`, `PdfExtractor`, `QuestionTextParser`) & Trình soạn thảo 2 chiều (`ImportPage`):**
+* **Xử lý `.docx` (`DocxExtractor` & `OmmlToLatexConverter`):** Giải nén gói ZIP `.docx`, phân tích DOM trên `word/document.xml`, `word/styles.xml` và `word/_rels/document.xml.rels` với cờ bảo mật `LIBXML_NONET` (chống XXE). Duyệt đệ quy giữ đúng thứ tự văn bản qua cả đoạn văn và bảng biểu (`w:tbl`, kèm metadata ô bảng `table.id`, `row`, `cell`), chuyển đổi toàn bộ công thức toán Word OMML (`m:oMath`, `m:oMathPara`) sang LaTeX `$...$`, tính toán mảng `bold_ranges` theo byte offset, trích xuất ảnh nhúng lưu vào `storage/app/public/questions/{importId}/` và chèn thẻ `<img src="..." />`. Đặc biệt, phương thức `relocateLeadingHeadingImages()` tự động dời các ảnh nổi (floating `<w:drawing>`) neo ở đầu đoạn tiêu đề `Câu X:` ra sau nhãn tiêu đề để câu hỏi không bị gộp nhầm vào phương án D của câu liền trước.
 * **Xử lý `.pdf` (`PdfExtractor`):** Sử dụng `Smalot\PdfParser\Parser` đọc từng trang, gắn metadata `source_page` cho từng khối văn bản. Tự động phát hiện PDF rỗng/ảnh scan để trả về thông báo hướng dẫn OCR rõ ràng.
-* **Kiểm tra lỗi chi tiết (`QuestionTextParser`):** Tự động kiểm tra và trả về danh sách lỗi cụ thể cho từng câu (`errors`, `answer_key_errors`): nội dung câu hỏi trống, thiếu phương án A/B/C/D, trùng nhãn phương án, phương án rỗng, chưa có đáp án đúng, hoặc nhiều đáp án đúng xung đột nhau.
+* **Tách ảnh đầu dòng, ngữ cảnh dùng chung & kiểm tra lỗi (`QuestionTextParser`):**
+  * `stripLeadingLineImages()` và `detachTrailingNextQuestionPrefix()`: Tự động phát hiện các dòng ảnh đứng riêng (`isStandaloneImageLine`) hoặc đoạn dẫn ngữ cảnh dùng chung cho câu sau (`isSharedContextIntroLine`, ví dụ: `Dùng ngữ liệu...`, `Đọc đoạn văn...`, `Quan sát hình... trả lời các câu hỏi...`) nằm ở cuối khối câu hỏi trước để tách và gắn vào phần dẫn của câu hỏi kế tiếp.
+  * Kiểm tra và trả về danh sách lỗi cụ thể cho từng câu (`errors`, `answer_key_errors`): nội dung câu hỏi trống, thiếu phương án A/B/C/D, trùng nhãn phương án, phương án rỗng, chưa có đáp án đúng, nhiều đáp án đúng xung đột nhau, hoặc trùng số thứ tự câu hỏi (`duplicate_number`).
+* **Đồng bộ hai chiều thời gian thực trên Frontend (`ExamReviewCard`, `ExamTextEditor`, `examTextParser.js`):** Giáo viên có thể vừa sửa trực tiếp văn bản cấu trúc trên trình soạn thảo CodeMirror 6 (hỗ trợ tô màu cú pháp, tìm kiếm/thay thế, chèn nhanh công thức LaTeX, thêm câu mới và chuẩn hóa đánh lại số thứ tự `Câu 1..N`), vừa click chọn đáp án đúng hoặc đổi Chương/Độ khó trên thẻ câu hỏi trực quan bên trái; bộ phân tích `examTextParser.js` tự động đồng bộ hai chiều tức thì và bảo toàn định danh câu hỏi (`temp_id`, `difficulty`, `category_id`, `source_page`).
 * **Lưu nháp (`draft_data`):** Toàn bộ kết quả bóc tách ban đầu và các chỉnh sửa dở dang của giáo viên được lưu vào cột JSON `draft_data` trong bảng `document_imports`, cho phép đóng trình duyệt và mở lại chỉnh sửa bất cứ lúc nào.
 
 ---
@@ -780,10 +783,10 @@ deactivate DB
 Controller --> UI : 200 OK (import_id, file_url, draft_questions[], error_count)
 deactivate Controller
 
-UI --> Teacher : Hiển thị Split-Screen (Trái: File gốc + nhảy trang PDF | Phải: Thẻ câu hỏi)
+UI --> Teacher : Hiển thị Split-Screen đồng bộ 2 chiều\n(Trái: Thẻ câu hỏi ExamReviewCard + Palette | Phải: CodeMirror 6 ExamTextEditor + Drawer xem file gốc)
 
-opt Giáo viên tạm lưu bản nháp để hôm sau làm tiếp
-    Teacher -> UI : Sửa một số câu hỏi và bấm "Lưu nháp"
+opt Giáo viên chỉnh sửa trực tiếp văn bản / chọn đáp án trên thẻ & tạm lưu bản nháp
+    Teacher -> UI : Sửa nội dung trên CodeMirror 6 hoặc click chọn đáp án trên thẻ và bấm "Lưu nháp"
     UI -> Controller : PUT /api/teacher/imports/{id}/draft (questions[])
     activate Controller
     Controller -> DB : UPDATE document_imports SET draft_data = {questions, saved_at}
@@ -951,10 +954,13 @@ deactivate API
 
 ## 4.2. Cấu trúc Trang Giao diện Frontend (`frontend/src/`)
 
-* **Layouts & Bảo vệ Route:**
-  * `layouts/AppLayout.jsx`: Giao diện khung quản trị/học tập chia menu động theo từng vai trò (`admin`, `teacher`, `student`).
+* **Design System, Layouts & Thành phần Dùng chung:**
+  * `theme/antdTheme.js` & `styles/*.css` (`tokens.css`, `base.css`, `shell.css`, `components.css`, `auth.css`, `admin.css`, `teacher.css`, `student.css`, `exam.css`, `responsive.css`): Hệ thống Design Tokens chuẩn hóa màu sắc (Sidebar Navy `#0B1C38`, Primary `#2563EB`), kiểu chữ `Be Vietnam Pro` và bố cục đáp ứng đa thiết bị (`1366px`, `1024px`, `390px`).
+  * `layouts/AppLayout.jsx`: Giao diện khung quản trị/học tập chia menu động theo từng vai trò (`admin`, `teacher`, `student`), hỗ trợ skip-link và ngăn kéo điều hướng trên mobile/tablet.
+  * `components/ui/` (`PageHeader.jsx`, `SectionCard.jsx`, `StatCard.jsx`, `NoticeBanner.jsx`, `IconTile.jsx`, `InitialsAvatar.jsx`) & `components/{BrandLogo,DateTimeField,QuestionPalette,HomeRedirect}.jsx`: Bộ thành phần giao diện dùng chung đồng nhất trên toàn ứng dụng.
   * `components/RoleGuard.jsx`: Kiểm soát quyền truy cập route theo trạng thái đăng nhập và mảng `roles`.
   * `components/MathContent.jsx`: Làm sạch HTML bằng `DOMPurify` và kết xuất công thức toán học `$...$`, `$$...$$`, `\(...\)`, `\[...\]` bằng `KaTeX`.
+  * `components/import/{ExamReviewCard,ExamTextEditor}.jsx` & `utils/examTextParser.js`: Bộ thẻ rà soát câu hỏi tương tác, trình soạn thảo văn bản đề thi trực tiếp trên nền CodeMirror 6 và bộ phân tích/đồng bộ hai chiều thời gian thực.
 * **Các trang Quản trị viên (`pages/admin/`):**
   * `AdminDashboardPage.jsx`: Biểu đồ xu hướng thi 7 ngày, phân bố trạng thái bài thi, giám sát ca thi trực tiếp.
   * `UsersPage.jsx`: Quản lý tài khoản, khóa/mở khóa hàng loạt, đặt lại mật khẩu, tải mẫu và import Excel.
@@ -964,7 +970,7 @@ deactivate API
   * `TeacherDashboardPage.jsx`: Tổng quan giảng dạy, biểu đồ phổ điểm, duyệt nhanh học sinh và trả lời phản hồi câu hỏi.
   * `ClassroomsPage.jsx`: Quản lý lớp học, thành viên, cấu hình duyệt tự động/thủ công và xem/xuất **Sổ điểm tổng hợp (Gradebook)**.
   * `QuestionBankPage.jsx`: Quản lý cây danh mục, ngân hàng câu hỏi (Kho cá nhân / Kho chung), gắn thẻ, nhân bản, đề xuất công khai, thao tác hàng loạt và quản lý phản hồi báo lỗi câu hỏi.
-  * `ImportPage.jsx`: Tải file `.docx`/`.pdf`, lưu/mở lại bản nháp, giao diện **Split-Screen** đối chiếu file gốc (hỗ trợ nhảy tới đúng trang PDF gốc của câu hỏi qua `source_page`) và xác nhận lưu ngân hàng / tạo đề thi.
+  * `ImportPage.jsx`: Tải file `.docx`/`.pdf`, lưu/mở lại bản nháp, giao diện **Split-Screen đồng bộ hai chiều thời gian thực** giữa danh sách thẻ câu hỏi (`ExamReviewCard` + bảng số thứ tự câu hỏi) và trình soạn thảo văn bản cấu trúc CodeMirror 6 (`ExamTextEditor`), kèm ngăn kéo (`Drawer`) xem file `.docx`/`.pdf` gốc và xác nhận lưu ngân hàng / tạo đề thi.
   * `ExamsPage.jsx` & `ExamCreateEditPage.jsx`: Danh sách đề thi, tạo/sửa đề cố định và đề ma trận, xem thử đề thi (`Preview Modal`), nhân bản đề thi.
   * `ExamReportPage.jsx`: Báo cáo thống kê kỳ thi, biểu đồ phổ điểm, phân tích câu hỏi Item Analysis ($p$, $D$), đồng bộ độ khó về ngân hàng, giám sát trực tiếp và can thiệp ca thi (cộng giờ, thu bài, hủy lượt thi, xem chi tiết bài làm + log gian lận).
 * **Các trang Học sinh (`pages/student/`):**
@@ -983,7 +989,7 @@ deactivate API
 | Hạng mục | Thiết kế ban đầu (`t_i_li_u_thi_t_k_h_th_ng_thi_tr_c_nghi_m.md`) | Hiện trạng triển khai thực tế (`tai_lieu_thiet_ke_he_thong_cap_nhat.md`) |
 | :--- | :--- | :--- |
 | **Số lượng bảng CSDL** | 15 bảng. | **18 bảng** (bổ sung `question_feedbacks`, `student_practice_decks`, `system_settings`) và mở rộng cột trên 4 bảng (`classrooms.require_approval`, `questions.visibility`, `questions.tags`, `document_imports.draft_data`, `exams.description`, `exams.grading_method`). |
-| **Bóc tách Word/PDF** | Bóc tách 1 lần, duyệt trực tiếp trên React State rồi lưu ngay. | Hỗ trợ **lưu nháp (`draft_data`)** và mở lại chỉnh sửa nhiều lần; giữ số trang PDF (`source_page`); nhận diện in đậm kế thừa từ Style/Paragraph trong `.docx` chính xác tới từng byte offset; cấu hình mẫu Regex qua `config/document_parser.php`. |
+| **Bóc tách Word/PDF** | Bóc tách 1 lần, duyệt trực tiếp trên React State rồi lưu ngay. | Hỗ trợ chuyển đổi công thức toán Word OMML (`m:oMath`) sang LaTeX (`OmmlToLatexConverter`); đọc bảng đáp án Word ngang/dọc; tự động xử lý ảnh neo đầu dòng tiêu đề câu hỏi và đoạn dẫn/ảnh ngữ cảnh dùng chung; giao diện **Split-Screen đồng bộ hai chiều thời gian thực** (Thẻ câu hỏi + trình soạn thảo CodeMirror 6 + `Drawer` xem file gốc); hỗ trợ **lưu nháp (`draft_data`)** nhiều lần và giữ số trang PDF (`source_page`). |
 | **Ngân hàng câu hỏi** | Kho câu hỏi chung một cấp độ hiển thị. | **Ngân hàng 2 tầng**: Kho cá nhân (`private`) và Kho chung toàn trường (`public`) có quy trình đề xuất (`pending_public`) và Admin kiểm duyệt; hỗ trợ gắn `tags`, nhân bản, sửa/xóa hàng loạt. |
 | **Thuật toán Ma trận đề** | Rút ngẫu nhiên từng dòng theo `category_id` và `difficulty`. | Hỗ trợ rút đệ quy cả danh mục con (`getAllDescendantIds()`); **ưu tiên rút từ nhánh hẹp/ít câu trước (`orderedRows`)** để chống xung đột và trùng câu hỏi khi ma trận có cả chương cha và bài con. |
 | **Quản lý Lớp học & Điểm số** | Chỉ xuất điểm từng đề thi đơn lẻ. | Bổ sung **Sổ điểm tổng hợp toàn lớp (`GradebookService`)** quy đổi thang 10 theo `grading_method` (`highest`, `latest`, `average`), tính trung bình các bài đã thi và trung bình tích lũy, xuất Excel sổ điểm lớp. |
@@ -995,19 +1001,23 @@ deactivate API
 
 ## 5.2. Độ phủ Kiểm thử Tự động (Automated Testing Coverage)
 
-Dự án được trang bị bộ kiểm thử tự động gồm **50 kịch bản kiểm thử (302 assertions)** trong `backend/tests/`:
+Dự án được trang bị bộ kiểm thử tự động gồm **90 kịch bản kiểm thử (670 assertions)** trong `backend/tests/` (cùng kiểm tra tĩnh `npm run lint` đạt 0 lỗi trên 46 tệp nguồn và `npm run build` đạt 3.606 module ở `frontend/`):
 
-* **Unit Tests (`backend/tests/Unit/`):**
-  * `DocxExtractorTest`: Kiểm tra đọc XML `.docx`, giữ thứ tự đoạn văn/bảng biểu/bảng lồng nhau, nhận diện gạch chân, màu chữ, kế thừa in đậm từ Style, xuống dòng, tab, trích xuất hình ảnh và xử lý file lỗi.
-  * `PdfExtractorTest`: Kiểm tra trích xuất văn bản theo từng trang (`source_page`), giữ thứ tự trang kể cả trang trắng, phát hiện PDF scan không có lớp văn bản (yêu cầu OCR) và PDF hỏng.
-  * `QuestionTextParserTest`: Kiểm tra nhận diện câu hỏi, đáp án đánh dấu `*`, đáp án in đậm toàn phần vs. một phần, bảng đáp án cuối bài, cấu hình mẫu Regex tùy chỉnh, không nhận nhầm danh sách liệt kê trong lời giải, và phát hiện đầy đủ các lỗi cú pháp câu hỏi.
-* **Feature Tests (`backend/tests/Feature/`):**
-  * `AuthRbacTest`: Kiểm tra đăng nhập, chặn tài khoản bị khóa, phân quyền RBAC giữa Admin/Teacher/Student, tham gia lớp học bằng mã.
-  * `ImportConfirmTest` & `ImportParsingTest`: Kiểm tra toàn bộ vòng đời tải file Word/PDF, lưu nháp, mở lại bản nháp giữ nguyên `source_page`, xác nhận lưu câu hỏi/đề thi cố định, và luồng học sinh tự tạo đề ôn tập từ file.
-  * `MatrixExamTest`: Kiểm tra tính khả dụng của ma trận và rút đề ngẫu nhiên đúng số lượng.
-  * `AttemptFlowTest`: Kiểm tra bắt đầu làm bài (ẩn `is_correct`), khôi phục phiên thi khi F5, đồng bộ đáp án (`sync-answers`), nộp bài chấm điểm và tự động đình chỉ khi vi phạm quy chế vượt ngưỡng.
-  * `StatisticsTest`: Kiểm tra tính toán thống kê tổng quan, phổ điểm và phân tích câu hỏi Item Analysis ($p$, $D$).
-  * `SystemRegressionTest`: Kiểm tra bảo mật câu hỏi `private`/`pending_public` giữa các giáo viên, kiểm tra khóa bài thi khi đóng đề hoặc đóng khẩn cấp, ẩn điểm khi `review_mode = no_review`, chống trùng câu hỏi ma trận cha-con, thời gian ân hạn (`grace_period_seconds`), sổ tay câu sai sau khi đóng đề và đặt lại mật khẩu.
+* **Unit Tests (`backend/tests/Unit/` — 40 tests):**
+  * `DocxExtractorTest` (10 tests): Kiểm tra đọc XML `.docx`, giữ thứ tự đoạn văn/bảng biểu/bảng lồng nhau, nhận diện gạch chân, màu chữ, kế thừa in đậm từ Style, xuống dòng, tab, trích xuất hình ảnh, tự động dời ảnh nổi neo ở đầu tiêu đề câu hỏi (`relocateLeadingHeadingImages`) và xử lý file lỗi.
+  * `OmmlToLatexConverterTest` (3 tests): Kiểm tra chuyển đổi biểu thức toán học Word OMML (`m:oMath`) sang cú pháp LaTeX `$...$` (phân số, căn thức, lũy thừa/chỉ số dưới, ma trận, ký hiệu giải tích/hình học) và tích hợp trực tiếp trong luồng đọc `.docx`.
+  * `PdfExtractorTest` (3 tests): Kiểm tra trích xuất văn bản theo từng trang (`source_page`), giữ thứ tự trang kể cả trang trắng, phát hiện PDF scan không có lớp văn bản (yêu cầu OCR) và PDF hỏng.
+  * `QuestionTextParserTest` (23 tests): Kiểm tra nhận diện câu hỏi, đáp án đánh dấu `*`, 3 quy cách đáp án in đậm (nhãn, nội dung, toàn phần) vs. in đậm cục bộ một phần, bảng đáp án cuối bài dạng văn bản và dạng bảng Word ngang/dọc, tách ảnh đầu dòng và đoạn dẫn ngữ cảnh dùng chung (`Dùng ngữ liệu...`, ảnh độc lập cuối câu trước) sang câu kế tiếp, phát hiện trùng số thứ tự câu hỏi, và kiểm tra đầy đủ các lỗi cú pháp câu hỏi.
+  * `ExampleTest` (1 test): Kiểm tra khởi tạo môi trường Unit test.
+* **Feature Tests (`backend/tests/Feature/` — 50 tests):**
+  * `AuthRbacTest` (5 tests): Kiểm tra đăng nhập, chặn tài khoản bị khóa, phân quyền RBAC giữa Admin/Teacher/Student, tham gia lớp học bằng mã.
+  * `ImportConfirmTest` (1 test) & `ImportParsingTest` (8 tests): Kiểm tra toàn bộ vòng đời tải file Word/PDF, lưu nháp, mở lại bản nháp giữ nguyên `source_page`, xác nhận lưu câu hỏi/đề thi cố định, và luồng học sinh tự tạo đề ôn tập từ file.
+  * `MatrixExamTest` (2 tests): Kiểm tra tính khả dụng của ma trận và rút đề ngẫu nhiên đúng số lượng.
+  * `AttemptFlowTest` (4 tests): Kiểm tra bắt đầu làm bài (ẩn `is_correct`), khôi phục phiên thi khi F5, đồng bộ đáp án (`sync-answers`), nộp bài chấm điểm và tự động đình chỉ khi vi phạm quy chế vượt ngưỡng.
+  * `StatisticsTest` (1 test): Kiểm tra tính toán thống kê tổng quan, phổ điểm và phân tích câu hỏi Item Analysis ($p$, $D$).
+  * `SystemRegressionTest` (10 tests): Kiểm tra bảo mật câu hỏi `private`/`pending_public` giữa các giáo viên, khóa bài thi khi đóng đề hoặc đóng khẩn cấp, ẩn điểm khi `review_mode = no_review`, chống trùng câu hỏi ma trận cha-con, thời gian ân hạn (`grace_period_seconds`), sổ tay câu sai sau khi đóng đề và đặt lại mật khẩu.
+  * `BusinessRulesRegressionTest` (18 tests): Kiểm tra toàn diện các quy tắc nghiệp vụ cốt lõi: luồng duyệt thành viên lớp học (`pending`/`approved`/`blocked`), sổ điểm lớp học (`GradebookService`) và xuất Excel, đề xuất & Admin duyệt/từ chối câu hỏi kho chung, nhân bản đề thi, can thiệp phòng thi (`add-time`, `force-submit`, `reset`), tự động thu bài hết giờ (`exams:auto-submit-expired`), đồng bộ độ khó thực tế $p$ về ngân hàng câu hỏi, và bộ đề tự ôn tập của học sinh.
+  * `ExampleTest` (1 test): Kiểm tra khởi tạo HTTP Feature test.
 
 ---
 

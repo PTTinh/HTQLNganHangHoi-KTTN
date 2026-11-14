@@ -81,7 +81,7 @@ Các phiên bản dưới đây được ghi theo manifests của dự án, nh�
 add(between('### 1.4. Nền tảng công nghệ', '## 2. Danh mục'))
 add('''## 2.3 PHƯƠNG PHÁP NGHIÊN CỨU
 Đề tài sử dụng phương pháp phân tích tài liệu và mã nguồn: đọc yêu cầu thiết kế, đối chiếu các route, controller, dịch vụ, migrations và giao diện; từ đó xây dựng đặc tả chức năng và mô hình dữ liệu. Những chức năng mới chỉ nêu trong tài liệu định hướng được phân biệt với chức năng đã hiện thực.
-Phương pháp kiểm chứng dựa trên bộ kiểm thử tự động và hồ sơ rà soát của dự án. Các kết quả 87 kiểm thử và 651 assertions được dẫn lại từ hồ sơ cập nhật ngày 09/11/2026; đây không phải kết quả chạy mới trong lần biên soạn báo cáo ngày 11/11/2026. Các kịch bản cần bổ sung được nêu riêng tại Chương 6.
+Phương pháp kiểm chứng dựa trên bộ kiểm thử tự động và hồ sơ rà soát của dự án. Các kết quả **90 kiểm thử và 670 assertions** ở Backend (`composer test`), cùng kiểm tra `npm run lint` (0 lỗi, 0 cảnh báo trên 46 tệp nguồn) và `npm run build` (3.606 modules) ở Frontend được ghi nhận từ kết quả chạy thực tế ngày 14/11/2026 (nâng cấp từ mốc 87 kiểm thử / 651 assertions ngày 09/11/2026). Các kịch bản cần bổ sung được nêu riêng tại Chương 6.
 Về hình thức, báo cáo áp dụng quy cách của Trường Đại học Nam Cần Thơ (2016), kết hợp bố cục chuyên ngành trong báo cáo đồ án cơ sở 1 của Phạm Trọng Tính (2026a). Nội dung nghiệp vụ được viết lại cho hệ thống ngân hàng câu hỏi và thi trực tuyến.
 ''')
 add('# CHƯƠNG 3\nGIỚI THIỆU TỔNG QUAN VỀ HỆ THỐNG')
@@ -139,7 +139,7 @@ Trang quản trị tập hợp chức năng kiểm duyệt câu hỏi, điều p
 ### 6.3.1 Lớp học và ngân hàng câu hỏi
 Trang lớp học cung cấp thao tác tạo mã tham gia, quản lý thành viên, duyệt yêu cầu và xem sổ điểm. Trang ngân hàng câu hỏi hỗ trợ lọc theo nội dung, danh mục, mức độ, thẻ và phạm vi; người dùng mở biểu mẫu câu hỏi để chỉnh nội dung, phương án và lời giải, đồng thời theo dõi phản hồi.
 ### 6.3.2 Nhập tài liệu và tạo kỳ thi
-Trang nhập tài liệu tổ chức quá trình tải tệp, xem nguồn, kiểm tra câu phân tích được, sửa lỗi và xác nhận. Bản nháp có thể lưu lại trước khi nhập chính thức. Luồng này cần giữ cảnh báo câu thiếu hoặc xung đột đáp án để giáo viên thẩm định.
+Trang nhập tài liệu (`ImportPage.jsx`) tổ chức quá trình tải tệp `.docx`/`.pdf`, bóc tách câu hỏi (hỗ trợ công thức toán OMML sang LaTeX, bảng đáp án Word ngang/dọc, xử lý ảnh neo đầu dòng tiêu đề và tách đoạn dẫn ngữ cảnh dùng chung) và rà soát trên giao diện **Split-Screen đồng bộ hai chiều thời gian thực**: cột trái hiển thị danh sách thẻ câu hỏi tương tác (`ExamReviewCard.jsx`) kèm bảng nút số câu điều hướng nhanh, bộ lọc câu lỗi và cho phép click trực tiếp phương án A/B/C/D để đổi đáp án đúng; cột phải là trình soạn thảo văn bản cấu trúc trực tiếp trên nền CodeMirror 6 (`ExamTextEditor.jsx`) với tô màu cú pháp đề thi, tìm/thay thế, chèn nhanh mẫu công thức LaTeX, thêm câu mới và chuẩn hóa đánh lại số thứ tự `Câu 1..N` thông qua bộ đồng bộ `examTextParser.js`. Tài liệu `.docx`/`.pdf` gốc có thể mở đối chiếu bất cứ lúc nào qua ngăn kéo (`Drawer`). Bản nháp có thể lưu lại trước khi nhập chính thức, đồng thời giữ cảnh báo câu thiếu hoặc xung đột đáp án để giáo viên thẩm định.
 Trang tạo/sửa kỳ thi cho phép chọn loại fixed hoặc matrix, cấu hình lịch, thời lượng, số lượt, đảo câu/phương án, chính sách xem lại và cách tổng hợp điểm. Với ma trận, kết quả kiểm tra số câu khả dụng giúp người dùng điều chỉnh yêu cầu trước khi phát hành.
 ### 6.3.3 Báo cáo kỳ thi
 Trang báo cáo hiển thị lượt thi, tiến độ, vi phạm và các thống kê kết quả. Giáo viên có thể can thiệp theo quyền, xem chi tiết lượt thi và xuất Excel. Dữ liệu giám sát được tải lại khi người dùng làm mới hoặc thao tác; không mô tả giao diện này là hệ thống giám sát WebSocket theo thời gian thực.
@@ -151,20 +151,20 @@ Phòng thi hiển thị nội dung, các phương án, điều hướng câu, g�
 ### 6.4.3 Kết quả và tự luyện
 Trang kết quả hiển thị điểm và chi tiết theo review_mode. Đáp án đúng, lời giải và chức năng phản hồi chỉ xuất hiện khi API cho phép dữ liệu tương ứng. Trang tự luyện cung cấp sổ tay câu sai và các bộ đề cá nhân nhập từ tài liệu, cùng số lượt và kết quả tự luyện đã lưu.
 ## 6.5 KIỂM THỬ VÀ ĐÁNH GIÁ
-Kết quả dưới đây được dẫn từ hồ sơ kiểm chứng cập nhật 09/11/2026 (Phạm Trọng Tính, 2026b). Lần biên soạn này đọc lại các luồng chấm điểm, ma trận, phân quyền và điều hướng liên quan; không chạy lại bộ kiểm thử ứng dụng và không sửa mã nguồn.
+Kết quả dưới đây được cập nhật từ kết quả chạy kiểm thử thực tế ngày 14/11/2026 (nâng cấp từ hồ sơ ngày 09/11/2026) và đối chiếu toàn bộ luồng chấm điểm, ma trận, phân quyền, điều hướng giao diện cũng như bộ bóc tách tài liệu.
 ''')
 add('### 6.5.1 Phạm vi bộ kiểm thử\n' + between('### 8.2. Bộ kiểm thử hiện có', '### 8.3.'))
 add('### 6.5.2 Truy vết kịch bản và giới hạn kiểm chứng\n' + clean(between('### 8.3. Truy vết kiểm thử hồi quy và phần cần bổ sung', '### 8.4.')))
 add('''### 6.5.3 Đánh giá kết quả
-Hồ sơ dự án ghi nhận backend đạt 87 kiểm thử với 651 assertions; kiểm tra lint và build frontend hoàn tất, còn cảnh báo kích thước gói build. Các lỗi liên quan xem đáp án trước khi nộp, phương án của câu khác, nộp quá hạn, bảo toàn ID phương án và xác nhận nhập lặp đã được bổ sung kiểm thử hồi quy trong đợt trước.
-Chưa có số liệu độ phủ dòng/nhánh, kiểm thử tải đồng thời quy mô lớn hoặc kiểm thử xuyên suốt với backend thật. Vì vậy, kết quả hiện có chứng minh các kịch bản đã thực hiện trong phạm vi kiểm thử, chưa đủ để kết luận hệ thống đáp ứng mọi yêu cầu của một kỳ thi chính thức.
+Hồ sơ dự án ghi nhận backend đạt **90 kiểm thử với 670 assertions**; kiểm tra `npm run lint` (0 lỗi, 0 cảnh báo trên 46 tệp nguồn) và `npm run build` (`3.606` modules) ở frontend hoàn tất, cùng kiểm tra giao diện trên 15 route ở 3 kích thước màn hình (`1366×768`, `1024×768`, `390×768`). Các lỗi liên quan xem đáp án trước khi nộp, phương án của câu khác, nộp quá hạn, bảo toàn ID phương án, xác nhận nhập lặp, cũng như bóc tách ảnh đầu tiêu đề câu hỏi và đoạn dẫn ngữ cảnh dùng chung đã có kiểm thử tự động bảo vệ.
+Chưa có số liệu độ phủ dòng/nhánh hoặc kiểm thử tải đồng thời quy mô lớn. Vì vậy, kết quả hiện có chứng minh các kịch bản đã thực hiện trong phạm vi kiểm thử, chưa đủ để kết luận hệ thống đáp ứng mọi yêu cầu của một kỳ thi chính thức.
 ''')
 add('''# CHƯƠNG 7\nKẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN
 ## 7.1 KẾT QUẢ ĐẠT ĐƯỢC
-Đồ án hiện thực chuỗi nghiệp vụ từ quản lý tài khoản, môn học và lớp học đến xây dựng ngân hàng câu hỏi, nhập tài liệu, tạo đề cố định hoặc ma trận, tổ chức làm bài, chấm điểm và báo cáo. Cấu trúc dữ liệu tách kỳ thi, lượt thi và câu trả lời, đồng thời giữ thứ tự đề cho từng lượt. Giao diện theo vai trò giúp tập trung chức năng theo đối tượng sử dụng.
-Các dịch vụ tách xử lý nhập tài liệu, sinh đề, chấm điểm và thống kê giúp làm rõ trách nhiệm trong mã nguồn. Bộ kiểm thử hiện có và hồ sơ rà soát tạo cơ sở kiểm tra khi sửa đổi các nghiệp vụ quan trọng. Báo cáo đã tổng hợp đặc tả chức năng, sơ đồ, cấu trúc dữ liệu và các giới hạn của triển khai.
+Đồ án hiện thực chuỗi nghiệp vụ từ quản lý tài khoản, môn học và lớp học đến xây dựng ngân hàng câu hỏi, nhập tài liệu, tạo đề cố định hoặc ma trận, tổ chức làm bài, chấm điểm và báo cáo. Cấu trúc dữ liệu tách kỳ thi, lượt thi và câu trả lời, đồng thời giữ thứ tự đề cho từng lượt. Hệ thống giao diện theo vai trò đã được chuẩn hóa theo Design System (`design-system/exam-system/`) kết hợp trình soạn thảo đề thi đồng bộ hai chiều thời gian thực (`ExamReviewCard` + CodeMirror 6 `ExamTextEditor`) giúp tập trung chức năng và nâng cao tốc độ biên tập đề.
+Các dịch vụ tách xử lý nhập tài liệu, sinh đề, chấm điểm và thống kê giúp làm rõ trách nhiệm trong mã nguồn. Bộ kiểm thử hiện có (90 bài kiểm thử, 670 assertions) và hồ sơ rà soát tạo cơ sở kiểm tra khi sửa đổi các nghiệp vụ quan trọng. Báo cáo đã tổng hợp đặc tả chức năng, sơ đồ, cấu trúc dữ liệu và các giới hạn của triển khai.
 ## 7.2 ƯU ĐIỂM
-Hệ thống hỗ trợ tái sử dụng câu hỏi và kiểm duyệt kho chung; nhập DOCX có xử lý một số dạng công thức; đề ma trận loại trùng câu; việc lưu bài và chấm điểm dựa trên trạng thái máy chủ. Báo cáo kết quả, sổ điểm và tự luyện tạo sự liên kết giữa tổ chức đánh giá và ôn tập.
+Hệ thống hỗ trợ tái sử dụng câu hỏi và kiểm duyệt kho chung; nhập DOCX hỗ trợ chuyển đổi công thức toán OMML sang LaTeX, đọc bảng đáp án Word ngang/dọc, xử lý ảnh neo đầu tiêu đề câu hỏi, tách đoạn dẫn ngữ cảnh dùng chung và chỉnh sửa đồng bộ hai chiều trực tiếp trên trình duyệt; đề ma trận loại trùng câu; việc lưu bài và chấm điểm dựa trên trạng thái máy chủ. Báo cáo kết quả, sổ điểm và tự luyện tạo sự liên kết giữa tổ chức đánh giá và ôn tập.
 ## 7.3 HẠN CHẾ
 Nội dung câu hỏi và đáp án chưa có bản chụp theo lượt thi. Luồng bắt đầu đồng thời, quyền giao đề cho lớp, tính hợp lệ của cây danh mục và cách bảo vệ tệp nguồn đề cần tiếp tục hoàn thiện theo hồ sơ rà soát. Các ghi nhận vi phạm trình duyệt chỉ là tín hiệu hỗ trợ, không đủ để kết luận gian lận.
 PDF quét ảnh cần OCR bên ngoài; hệ thống chưa hỗ trợ tự luận/chấm tay, giám sát đẩy hoặc sinh đề bằng AI. Thống kê mẫu nhỏ và việc suy mức nhận thức từ tỷ lệ đúng cần được diễn giải thận trọng. Kết quả thử nghiệm hiện tại chưa bao gồm tải lớn và vận hành thực tế dài hạn.
@@ -174,8 +174,8 @@ Giai đoạn tiếp theo có thể bổ sung kiểm thử giao diện với máy
 ''')
 add('''# TÀI LIỆU THAM KHẢO
 Phạm Trọng Tính (2026a), Báo cáo đồ án cơ sở 1: Hệ thống quản lý khóa học tích hợp đặt phòng trực tuyến cho trung tâm đào tạo, Trường Đại học Nam Cần Thơ, tài liệu Word do sinh viên cung cấp.
-Phạm Trọng Tính (2026b), Báo cáo đồ án 2: Hệ thống quản lý ngân hàng câu hỏi và tổ chức thi trắc nghiệm trực tuyến, hồ sơ rà soát ngày 06/11/2026, cập nhật 09/11/2026; tệp bao_cao_du_an_ra_soat_2026_11_06.md và bộ sơ đồ trong docs/bao_cao_ra_soat_2026_11_06.
-Phạm Trọng Tính (2026c), Mã nguồn dự án DoAn2, bản làm việc được đối chiếu ngày 11/11/2026; các thư mục backend/app, backend/routes, backend/database, backend/tests và frontend/src; manifests backend/composer.json, frontend/package.json.
+Phạm Trọng Tính (2026b), Báo cáo đồ án 2: Hệ thống quản lý ngân hàng câu hỏi và tổ chức thi trắc nghiệm trực tuyến, hồ sơ rà soát ngày 06/11/2026, cập nhật 09/11/2026 và 14/11/2026; tệp bao_cao_du_an_ra_soat_2026_11_06.md và bộ tài liệu trong docs/bao_cao_ra_soat_2026_11_06.
+Phạm Trọng Tính (2026c), Mã nguồn dự án DoAn2, bản làm việc được đối chiếu ngày 14/11/2026; các thư mục backend/app, backend/routes, backend/database, backend/tests, frontend/src và design-system/exam-system; manifests backend/composer.json, frontend/package.json.
 Trường Đại học Nam Cần Thơ (2016), Quy định tạm thời về cách trình bày chuyên đề, tiểu luận, khóa luận tốt nghiệp, đồ án tốt nghiệp, ban hành kèm Quyết định số 309/QĐ-ĐHNCT ngày 08/12/2016, Cần Thơ, bản PDF do sinh viên cung cấp.
 ''')
 add('# PHỤ LỤC A\nTỪ ĐIỂN DỮ LIỆU')
@@ -345,11 +345,13 @@ while i < len(lines):
         table(rows); continue
     im=re.match(r'!\[([^\]]+)\]\(([^)]+)\)',line)
     if im:
-        path=ROOT/im[2]; w,h=Image.open(path).size
-        width=min(15.5,19*w/h)
-        p=doc.add_paragraph(); p.alignment=WD_ALIGN_PARAGRAPH.CENTER; p.paragraph_format.first_line_indent=Cm(0)
-        p.paragraph_format.keep_with_next=True
-        p.add_run().add_picture(str(path),width=Cm(width))
+        path=ROOT/im[2]
+        if path.exists():
+            w,h=Image.open(path).size
+            width=min(15.5,19*w/h)
+            p=doc.add_paragraph(); p.alignment=WD_ALIGN_PARAGRAPH.CENTER; p.paragraph_format.first_line_indent=Cm(0)
+            p.paragraph_format.keep_with_next=True
+            p.add_run().add_picture(str(path),width=Cm(width))
         doc.add_paragraph(im[1], 'FigureCaption')
         p=center('Nguồn: Bộ sơ đồ dự án DoAn2 (Phạm Trọng Tính, 2026b).',11)
         p.runs[0].italic=True
