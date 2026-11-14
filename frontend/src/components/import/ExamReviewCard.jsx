@@ -179,7 +179,10 @@ function areCardPropsEqual(prev, next) {
   if (
     prev.qIndex !== next.qIndex ||
     prev.isActive !== next.isActive ||
-    prev.categoryOptions !== next.categoryOptions
+    prev.categoryOptions !== next.categoryOptions ||
+    prev.onSelectCorrectOption !== next.onSelectCorrectOption ||
+    prev.onChangeField !== next.onChangeField ||
+    prev.onJumpToEditor !== next.onJumpToEditor
   ) {
     return false;
   }

@@ -77,8 +77,13 @@ export default function ImportPage() {
   const docxRenderedUrlRef = useRef(null);
   const editorHandleRef = useRef(null);
   const questionCardRefs = useRef({});
+  const editorTextRef = useRef(editorText);
   const questionsRef = useRef(questions);
   const questionRangesRef = useRef(questionRanges);
+
+  useEffect(() => {
+    editorTextRef.current = editorText;
+  }, [editorText]);
 
   useEffect(() => {
     questionsRef.current = questions;
@@ -102,11 +107,12 @@ export default function ImportPage() {
       if (catRes.data?.length > 0) {
         const firstId = catRes.data[0].id;
         setBatchCatId((prev) => prev || firstId);
-        setQuestions((prev) =>
-          prev.some((q) => !q.category_id)
-            ? prev.map((q) => (q.category_id ? q : { ...q, category_id: firstId }))
-            : prev,
-        );
+        setQuestions((prev) => {
+          if (!prev.some((q) => !q.category_id)) return prev;
+          const next = prev.map((q) => (q.category_id ? q : { ...q, category_id: firstId }));
+          questionsRef.current = next;
+          return next;
+        });
       }
     } catch (err) {
       console.error(err);
@@ -179,6 +185,9 @@ export default function ImportPage() {
   }, [previewDrawerOpen, importResult, loadDocxPreview]);
 
   const resetReviewSession = useCallback(() => {
+    editorTextRef.current = '';
+    questionsRef.current = [];
+    questionRangesRef.current = [];
     setImportResult(null);
     setQuestions([]);
     setEditorText('');
@@ -200,6 +209,9 @@ export default function ImportPage() {
       }));
       const serialized = serializeQuestionsWithRanges(loadedQs);
 
+      editorTextRef.current = serialized.text;
+      questionsRef.current = loadedQs;
+      questionRangesRef.current = serialized.ranges;
       setImportResult(data);
       setQuestions(loadedQs);
       setEditorText(serialized.text);
@@ -294,8 +306,11 @@ export default function ImportPage() {
 
   const handleEditorChange = useCallback(
     (nextText, cursorOffset) => {
-      setEditorText(nextText);
       const parsed = parseTextToQuestions(nextText, questionsRef.current, defaultCategoryId);
+      editorTextRef.current = nextText;
+      questionsRef.current = parsed.questions;
+      questionRangesRef.current = parsed.ranges;
+      setEditorText(nextText);
       setQuestions(parsed.questions);
       setQuestionRanges(parsed.ranges);
 
@@ -335,6 +350,9 @@ export default function ImportPage() {
 
     const normalized = serializeQuestionsWithRanges(currentQuestions);
     const reparsed = parseTextToQuestions(normalized.text, currentQuestions, defaultCategoryId);
+    editorTextRef.current = normalized.text;
+    questionsRef.current = reparsed.questions;
+    questionRangesRef.current = reparsed.ranges;
     setEditorText(normalized.text);
     setQuestions(reparsed.questions);
     setQuestionRanges(reparsed.ranges);
@@ -342,20 +360,27 @@ export default function ImportPage() {
   }, [defaultCategoryId]);
 
   const handleQuestionMetaChange = useCallback((qIndex, field, value) => {
-    setQuestions((prev) =>
-      prev.map((question, idx) => (idx === qIndex ? { ...question, [field]: value } : question)),
-    );
+    setQuestions((prev) => {
+      const next = prev.map((question, idx) =>
+        idx === qIndex ? { ...question, [field]: value } : question,
+      );
+      questionsRef.current = next;
+      return next;
+    });
   }, []);
 
   const handleSelectCorrectOption = useCallback(
     (qIndex, optIndex) => {
       const result = toggleCorrectOptionInText(
-        editorText,
+        editorTextRef.current,
         qIndex,
         optIndex,
         questionsRef.current,
         defaultCategoryId,
       );
+      editorTextRef.current = result.text;
+      questionsRef.current = result.questions;
+      questionRangesRef.current = result.ranges;
       setEditorText(result.text);
       setQuestions(result.questions);
       setQuestionRanges(result.ranges);
@@ -364,7 +389,7 @@ export default function ImportPage() {
         editorHandleRef.current?.scrollToQuestion(qIndex, false);
       });
     },
-    [editorText, defaultCategoryId],
+    [defaultCategoryId],
   );
 
   const handleJumpToEditor = useCallback((qIndex, shouldFocus = false) => {
@@ -391,7 +416,11 @@ export default function ImportPage() {
 
   const handleApplyBatchCategory = (catId) => {
     setBatchCatId(catId);
-    setQuestions((prev) => prev.map((q) => ({ ...q, category_id: catId })));
+    setQuestions((prev) => {
+      const next = prev.map((q) => ({ ...q, category_id: catId }));
+      questionsRef.current = next;
+      return next;
+    });
     message.success('Đã áp dụng danh mục cho toàn bộ câu hỏi!');
   };
 
