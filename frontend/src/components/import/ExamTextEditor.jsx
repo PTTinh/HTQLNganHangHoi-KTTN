@@ -568,7 +568,11 @@ const ExamTextEditor = forwardRef(function ExamTextEditor(
   const handleAppendQuestion = useCallback(() => {
     const view = editorViewRef.current;
     const current = view ? view.state.doc.toString() : value || '';
-    const nextNum = totalQuestions + 1;
+    const maxQuestionNumber = (questionRanges || []).reduce(
+      (max, r) => (typeof r.questionNumber === 'number' && r.questionNumber > max ? r.questionNumber : max),
+      0,
+    );
+    const nextNum = Math.max(maxQuestionNumber, totalQuestions) + 1;
     let separator = '';
     if (current.trim().length > 0) {
       if (current.endsWith('\n\n')) separator = '';
@@ -589,7 +593,7 @@ const ExamTextEditor = forwardRef(function ExamTextEditor(
     } else {
       onChange(current + block, cursorPos);
     }
-  }, [value, totalQuestions, onChange]);
+  }, [value, totalQuestions, questionRanges, onChange]);
 
   const handleUndo = useCallback(() => {
     const view = editorViewRef.current;
@@ -681,7 +685,8 @@ const ExamTextEditor = forwardRef(function ExamTextEditor(
         <div className="exam-editor-status">
           {activeRange ? (
             <span className="app-pill app-pill--blue">
-              Câu {activeRange.questionIndex + 1} · Dòng {activeRange.startLine + 1}
+              Câu {activeRange.questionNumber ?? activeRange.questionIndex + 1} · Dòng{' '}
+              {activeRange.startLine + 1}
             </span>
           ) : (
             <span className="app-pill app-pill--slate">{lineCount} dòng</span>

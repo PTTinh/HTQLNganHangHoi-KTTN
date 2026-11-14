@@ -348,7 +348,7 @@ export default function ImportPage() {
     const currentQuestions = questionsRef.current;
     if (currentQuestions.length === 0) return;
 
-    const normalized = serializeQuestionsWithRanges(currentQuestions);
+    const normalized = serializeQuestionsWithRanges(currentQuestions, { renumber: true });
     const reparsed = parseTextToQuestions(normalized.text, currentQuestions, defaultCategoryId);
     editorTextRef.current = normalized.text;
     questionsRef.current = reparsed.questions;
@@ -844,6 +844,7 @@ export default function ImportPage() {
                   >
                     {questions.map((q, idx) => {
                       const isActive = idx === activeQuestionIndex;
+                      const displayNum = q.question_number ?? idx + 1;
                       return (
                         <button
                           key={q.temp_id || idx}
@@ -853,13 +854,13 @@ export default function ImportPage() {
                           }`}
                           title={
                             q.has_error
-                              ? `Câu ${idx + 1}: ${(q.errors || []).join(' ')}`
-                              : `Câu ${idx + 1}: Hợp lệ`
+                              ? `Câu ${displayNum}: ${(q.errors || []).join(' ')}`
+                              : `Câu ${displayNum}: Hợp lệ`
                           }
-                          aria-label={`Đến câu ${idx + 1}${q.has_error ? ' (cần sửa)' : ''}`}
+                          aria-label={`Đến câu ${displayNum}${q.has_error ? ' (cần sửa)' : ''}`}
                           onClick={() => handleSelectPaletteQuestion(idx)}
                         >
-                          {idx + 1}
+                          {displayNum}
                         </button>
                       );
                     })}

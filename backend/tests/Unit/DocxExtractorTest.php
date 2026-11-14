@@ -201,4 +201,29 @@ class DocxExtractorTest extends TestCase
         $this->assertSame('Tính $x$', $questions[0]['options'][1]['content']);
         $this->assertSame("Đáp án đúng\ntrên hai dòng", $questions[1]['options'][1]['content']);
     }
+
+    public function test_leading_anchored_image_in_heading_paragraph_does_not_merge_into_previous_option(): void
+    {
+        Storage::fake('public');
+        $body = DocumentFixtures::paragraph('Câu 9: Câu trước')
+            .DocumentFixtures::paragraph('*A. Một B. Hai C. Ba D. Bốn')
+            .'<w:p><w:r><w:drawing><a:blip r:embed="rId1"/></w:drawing></w:r>'
+            .'<w:r><w:rPr><w:b/></w:rPr><w:t>Câu 10.</w:t></w:r>'
+            .'<w:r><w:t xml:space="preserve"> Cho đồ thị như hình vẽ</w:t></w:r></w:p>'
+            .DocumentFixtures::paragraph('A. Đáp án A *B. Đáp án B C. Đáp án C D. Đáp án D');
+
+        $blocks = $this->extractFixture(DocumentFixtures::docx($body, [
+            'word/_rels/document.xml.rels' => '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Target="media/image1.png" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"/></Relationships>',
+            'word/media/image1.png' => 'image-bytes',
+        ]));
+
+        $questions = (new QuestionTextParser)->parseBlocks($blocks);
+        $this->assertCount(2, $questions);
+        $this->assertSame(9, $questions[0]['question_number']);
+        $this->assertSame('Bốn', $questions[0]['options'][3]['content']);
+        $this->assertStringNotContainsString('<img', $questions[0]['options'][3]['content']);
+        $this->assertSame(10, $questions[1]['question_number']);
+        $this->assertStringContainsString('Cho đồ thị như hình vẽ', $questions[1]['content']);
+        $this->assertStringContainsString('<img', $questions[1]['content']);
+    }
 }

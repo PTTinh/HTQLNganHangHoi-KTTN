@@ -92,16 +92,108 @@ function findOptionMatches(text) {
   return matches;
 }
 
-function hasFollowingOptions(lines, startIndex) {
-  const firstTrimmed = lines[startIndex].text.replace(/^[ \t]+/, '');
+function stripLeadingLineImages(lineText) {
+  const trimmedLeft = lineText.replace(/^[ \t]+/, '');
+  const leadingMatch = /^((?:<img\b[^>]*>[ \t]*)+)([\s\S]*)$/i.exec(trimmedLeft);
+  if (leadingMatch) {
+    const candidate = leadingMatch[2].replace(/^[ \t]+/, '');
+    return {
+      candidate,
+      leadingChars: lineText.length - candidate.length,
+      leadingImages: leadingMatch[1].trim(),
+    };
+  }
+  return {
+    candidate: trimmedLeft,
+    leadingChars: lineText.length - trimmedLeft.length,
+    leadingImages: '',
+  };
+}
+
+function isStandaloneImageLine(trimmedLine) {
+  return /^(?:[ \t]*<img\b[^>]*>[ \t]*)+$/i.test(trimmedLine);
+}
+
+function isSharedContextIntroLine(trimmedLine) {
+  return /^(?:(?:Dùng|Sử\s*dụng)\s+(?:ngữ\s*liệu|thông\s*tin|dữ\s*liệu|đoạn\s*văn|bảng|đồ\s*thị|hình)|(?:Đọc|Quan\s*sát|Dựa\s*vào)\s+(?:đoạn\s*văn|ngữ\s*liệu|bài\s*đọc|hình|bảng|đồ\s*thị|sơ\s*đồ)|(?:Ngữ\s*liệu|Đoạn\s*trích)\s*(?:\d*\s*)?[:.]|Read\s+the\s+following\b)|\btrả\s*lời\s+(?:các\s+)?câu(?:\s*hỏi)?\s*\d+/iu.test(
+    trimmedLine,
+  );
+}
+
+function detachTrailingNextQuestionPrefix(rawBlock) {
+  const hasExplanation =
+    /(?:^|\n)[ \t]*(?:Lời\s*giải|Giải\s*thích|Hướng\s*dẫn\s*giải)[ \t]*[:.]?/i.test(rawBlock);
+  const optMatches = findOptionMatches(rawBlock);
+  if (optMatches.length === 0) {
+    return { trimmedBlock: rawBlock, detachedPrefix: '', detachStartInBlock: rawBlock.length };
+  }
+
+  const lastOpt = optMatches[optMatches.length - 1];
+  const lastOptContentStart = lastOpt.index + lastOpt.fullLength;
+  const newlinePos = rawBlock.indexOf('\n', lastOptContentStart);
+  if (newlinePos === -1) {
+    return { trimmedBlock: rawBlock, detachedPrefix: '', detachStartInBlock: rawBlock.length };
+  }
+
+  const firstLineContent = cleanText(rawBlock.slice(lastOptContentStart, newlinePos));
+  const tailOffset = newlinePos + 1;
+  const tail = rawBlock.slice(tailOffset);
+  const tailLines = tail.split('\n');
+  const tailLineOffsets = [];
+  let cursor = 0;
+  for (let i = 0; i < tailLines.length; i += 1) {
+    tailLineOffsets.push(cursor);
+    cursor += tailLines[i].length + 1;
+  }
+
+  let detachLineIndex = null;
+  let sawContextIntro = false;
+
+  for (let i = tailLines.length - 1; i >= 0; i -= 1) {
+    const trimmed = tailLines[i].trim();
+    if (!trimmed) continue;
+
+    if (isSharedContextIntroLine(trimmed)) {
+      detachLineIndex = i;
+      sawContextIntro = true;
+      continue;
+    }
+
+    if (isStandaloneImageLine(trimmed)) {
+      detachLineIndex = i;
+      continue;
+    }
+
+    break;
+  }
+
+  if (
+    detachLineIndex === null ||
+    (hasExplanation && !sawContextIntro) ||
+    (!sawContextIntro && firstLineContent === '')
+  ) {
+    return { trimmedBlock: rawBlock, detachedPrefix: '', detachStartInBlock: rawBlock.length };
+  }
+
+  const detachStart = tailOffset + tailLineOffsets[detachLineIndex];
+  return {
+    trimmedBlock: rawBlock.slice(0, detachStart),
+    detachedPrefix: rawBlock.slice(detachStart).trim(),
+    detachStartInBlock: detachStart,
+  };
+}
+
+function hasFollowingOptions(lines, startIndex, headingCandidate = null) {
+  const firstTrimmed = headingCandidate ?? lines[startIndex].text.replace(/^[ \t]+/, '');
   const heading = matchHeading(firstTrimmed);
   if (!heading) return false;
 
   let following = firstTrimmed.slice(heading.contentOffset);
   for (let i = startIndex + 1; i < lines.length; i += 1) {
+    const { candidate } = stripLeadingLineImages(lines[i].text);
     const trimmed = lines[i].text.trim();
     if (
-      matchHeading(trimmed) !== null ||
+      matchHeading(candidate) !== null ||
       /^(?:Lời\s*giải|Giải\s*thích|Hướng\s*dẫn\s*giải)/i.test(trimmed)
     ) {
       break;
@@ -271,7 +363,8 @@ function assignPreviousMetadata(parsedBlocks, prevQuestions, defaultCategoryId) 
 /**
  * Serialize a question array into standard editable exam text with line/offset ranges.
  */
-export function serializeQuestionsWithRanges(questions = []) {
+export function serializeQuestionsWithRanges(questions = [], options = {}) {
+  const { renumber = false } = options;
   const chunks = [];
   const ranges = [];
   let currentOffset = 0;
@@ -284,7 +377,7 @@ export function serializeQuestionsWithRanges(questions = []) {
       currentLine += 2;
     }
 
-    const num = index + 1;
+    const num = renumber ? index + 1 : q.question_number ?? index + 1;
     const content = (q.content || '').trim();
     const lines = [`Câu ${num}: ${content}`.trimEnd()];
 
@@ -308,6 +401,7 @@ export function serializeQuestionsWithRanges(questions = []) {
     chunks.push(blockText);
     ranges.push({
       questionIndex: index,
+      questionNumber: num,
       startOffset,
       endOffset,
       startLine,
@@ -340,12 +434,11 @@ export function parseTextToQuestions(rawText, prevQuestions = [], defaultCategor
   const headings = [];
   for (let i = 0; i < bodyLines.length; i += 1) {
     const lineText = bodyLines[i].text;
-    const trimmedLeft = lineText.replace(/^[ \t]+/, '');
-    const leadingChars = lineText.length - trimmedLeft.length;
-    const heading = matchHeading(trimmedLeft);
+    const { candidate, leadingChars, leadingImages } = stripLeadingLineImages(lineText);
+    const heading = matchHeading(candidate);
 
     if (!heading) continue;
-    if (heading.requiresOptions && !hasFollowingOptions(bodyLines, i)) continue;
+    if (heading.requiresOptions && !hasFollowingOptions(bodyLines, i, candidate)) continue;
 
     if (heading.requiresOptions && headings.length > 0) {
       const prevHeading = headings[headings.length - 1];
@@ -364,6 +457,7 @@ export function parseTextToQuestions(rawText, prevQuestions = [], defaultCategor
       contentStart: bodyLines[i].offset + leadingChars + heading.contentOffset,
       number: heading.number,
       requiresOptions: heading.requiresOptions,
+      leadingImages,
     });
   }
 
@@ -382,10 +476,31 @@ export function parseTextToQuestions(rawText, prevQuestions = [], defaultCategor
     numberCounts[h.number] = (numberCounts[h.number] || 0) + 1;
   });
 
+  let carryPrefix = '';
+  let carryStartOffset = null;
+
   const parsedBlocks = headings.map((heading, index) => {
     const blockStart = heading.contentStart;
-    const blockEnd = index + 1 < headings.length ? headings[index + 1].start : body.length;
-    let rawBlock = body.slice(blockStart, blockEnd);
+    const rawBlockEnd = index + 1 < headings.length ? headings[index + 1].start : body.length;
+    let rawBlock = body.slice(blockStart, rawBlockEnd);
+    let blockEnd = rawBlockEnd;
+
+    let nextCarryPrefix = '';
+    let nextCarryStart = null;
+    if (index + 1 < headings.length) {
+      const detached = detachTrailingNextQuestionPrefix(rawBlock);
+      rawBlock = detached.trimmedBlock;
+      if (detached.detachedPrefix) {
+        nextCarryPrefix = detached.detachedPrefix;
+        nextCarryStart = blockStart + detached.detachStartInBlock;
+        blockEnd = nextCarryStart;
+      }
+    }
+
+    const activeCarryPrefix = carryPrefix;
+    const effectiveStart = carryStartOffset ?? heading.start;
+    carryPrefix = nextCarryPrefix;
+    carryStartOffset = nextCarryStart;
 
     const inlineLabels = [];
     const inlineKeyRanges = [];
@@ -413,7 +528,10 @@ export function parseTextToQuestions(rawText, prevQuestions = [], defaultCategor
 
     const optionMatches = findOptionMatches(questionAndOptionsRaw);
     const contentEnd = optionMatches.length > 0 ? optionMatches[0].index : questionAndOptionsRaw.length;
-    const content = cleanText(questionAndOptionsRaw.slice(0, contentEnd));
+    const stemContent = cleanText(questionAndOptionsRaw.slice(0, contentEnd));
+    const content = [activeCarryPrefix, stemContent, heading.leadingImages]
+      .filter((part) => Boolean(part && part.trim()))
+      .join('\n');
 
     const options = [];
     const optionOffsets = [];
@@ -480,8 +598,8 @@ export function parseTextToQuestions(rawText, prevQuestions = [], defaultCategor
         answerKeyErrors.length === 0 && combinedCorrectLabels.includes(opt.label);
     });
 
-    const startLine = offsetToLine(allLines, heading.start);
-    const endLine = offsetToLine(allLines, Math.max(heading.start, blockEnd - 1));
+    const startLine = offsetToLine(allLines, effectiveStart);
+    const endLine = offsetToLine(allLines, Math.max(effectiveStart, blockEnd - 1));
 
     return {
       question_number: heading.number,
@@ -490,7 +608,7 @@ export function parseTextToQuestions(rawText, prevQuestions = [], defaultCategor
       explanation: explanation || null,
       options,
       answer_key_errors: answerKeyErrors,
-      startOffset: heading.start,
+      startOffset: effectiveStart,
       endOffset: blockEnd,
       startLine,
       endLine,
@@ -536,6 +654,7 @@ export function parseTextToQuestions(rawText, prevQuestions = [], defaultCategor
 
     ranges.push({
       questionIndex: index,
+      questionNumber: block.question_number,
       startOffset: block.startOffset,
       endOffset: block.endOffset,
       startLine: block.startLine,

@@ -37,7 +37,7 @@ function ExamReviewCard({
     >
       <div className="exam-review-q-header">
         <div className="exam-review-q-title-group">
-          <span className="exam-review-q-number">Câu {qIndex + 1}</span>
+          <span className="exam-review-q-number">Câu {question.question_number ?? qIndex + 1}</span>
           {question.source_page != null && (
             <span className="app-pill app-pill--blue">Trang {question.source_page}</span>
           )}
@@ -68,7 +68,7 @@ function ExamReviewCard({
             value={question.difficulty || 'remember'}
             onChange={(val) => onChangeField(qIndex, 'difficulty', val)}
             options={DIFFICULTY_OPTIONS}
-            aria-label={`Mức độ câu ${qIndex + 1}`}
+            aria-label={`Mức độ câu ${question.question_number ?? qIndex + 1}`}
           />
           <Select
             size="small"
@@ -77,7 +77,7 @@ function ExamReviewCard({
             onChange={(val) => onChangeField(qIndex, 'category_id', val)}
             options={categoryOptions}
             placeholder="Chọn danh mục"
-            aria-label={`Danh mục câu ${qIndex + 1}`}
+            aria-label={`Danh mục câu ${question.question_number ?? qIndex + 1}`}
           />
           <Tooltip title="Nhảy con trỏ tới câu này trong trình soạn thảo">
             <Button
@@ -86,7 +86,7 @@ function ExamReviewCard({
               className="exam-review-q-jump-btn"
               icon={<EditOutlined />}
               onClick={() => onJumpToEditor(qIndex, true)}
-              aria-label={`Sửa câu ${qIndex + 1} trong trình soạn thảo`}
+              aria-label={`Sửa câu ${question.question_number ?? qIndex + 1} trong trình soạn thảo`}
             />
           </Tooltip>
         </div>
@@ -190,6 +190,7 @@ function areCardPropsEqual(prev, next) {
   const pq = prev.question;
   const nq = next.question;
   return (
+    pq.question_number === nq.question_number &&
     pq.content === nq.content &&
     pq.difficulty === nq.difficulty &&
     pq.category_id === nq.category_id &&

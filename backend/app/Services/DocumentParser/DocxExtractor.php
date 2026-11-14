@@ -241,6 +241,38 @@ class DocxExtractor
             $lineContent .= $runText;
         }
 
+        [$lineContent, $boldRanges] = $this->relocateLeadingHeadingImages($lineContent, $boldRanges);
+
         return ['text' => $lineContent, 'source_page' => null, 'bold_ranges' => $boldRanges];
+    }
+
+    /**
+     * Move floating images anchored at the start of a question heading paragraph after the heading text
+     * so the heading remains recognizable at the start of the line.
+     */
+    private function relocateLeadingHeadingImages(string $lineContent, array $boldRanges): array
+    {
+        if (! preg_match('/^(?<leading>(?:[\t ]*<img\b[^>]*>[\t ]*)+)(?<rest>.+)$/isu', $lineContent, $matches)) {
+            return [$lineContent, $boldRanges];
+        }
+
+        $trimmedRest = ltrim($matches['rest']);
+        if (! preg_match('/^(?:(?:Câu|Cau|Question)\s*\d+\s*(?:[.:)\-–—]|$)|\d+\s*[.)]\s*\S)/iu', $trimmedRest)) {
+            return [$lineContent, $boldRanges];
+        }
+
+        $shift = strlen($lineContent) - strlen($trimmedRest);
+        $cleanRest = rtrim($trimmedRest);
+        $maxEnd = $shift + strlen($cleanRest);
+        $adjustedBoldRanges = [];
+        foreach ($boldRanges as $range) {
+            $start = max($range['start'], $shift);
+            $end = min($range['start'] + $range['length'], $maxEnd);
+            if ($end > $start) {
+                $adjustedBoldRanges[] = ['start' => $start - $shift, 'length' => $end - $start];
+            }
+        }
+
+        return [$cleanRest."\n".trim($matches['leading']), $adjustedBoldRanges];
     }
 }
