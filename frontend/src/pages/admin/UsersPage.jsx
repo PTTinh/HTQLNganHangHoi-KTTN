@@ -11,16 +11,22 @@ import {
   message,
   Upload,
   Popconfirm,
+  Empty,
 } from 'antd';
 import {
   PlusOutlined,
   UploadOutlined,
   SearchOutlined,
   DownloadOutlined,
+  EditOutlined,
+  KeyOutlined,
+  LockOutlined,
+  UnlockOutlined,
 } from '@ant-design/icons';
 import api from '../../api/client';
 import PageHeader from '../../components/PageHeader';
 import useDebouncedValue from '../../hooks/useDebouncedValue';
+import { getAvatarColor, getInitials } from '../../utils/ui';
 
 const ROLE_META = {
   admin: { label: 'Quản trị viên', cls: 'app-pill--red' },
@@ -41,10 +47,13 @@ export default function UsersPage() {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
+  const [savingUser, setSavingUser] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importFile, setImportFile] = useState(null);
   const [resetModal, setResetModal] = useState({ visible: false, user: null, newPassword: '' });
+  const [resettingPassword, setResettingPassword] = useState(false);
+  const [bulkLoading, setBulkLoading] = useState(false);
 
   const [form] = Form.useForm();
 
@@ -63,7 +72,7 @@ export default function UsersPage() {
           },
         });
         if (requestId !== latestRequestRef.current) return;
-        setUsers(res.data.data);
+        setUsers(res.data.data || []);
         setPagination({
           current: res.data.current_page,
           pageSize: res.data.per_page,
@@ -76,7 +85,7 @@ export default function UsersPage() {
         if (requestId === latestRequestRef.current) setLoading(false);
       }
     },
-    [pagination.pageSize, debouncedSearch, roleFilter, statusFilter]
+    [pagination.pageSize, debouncedSearch, roleFilter, statusFilter],
   );
 
   useEffect(() => {
@@ -122,6 +131,7 @@ export default function UsersPage() {
   };
 
   const handleSaveUser = async (values) => {
+    setSavingUser(true);
     try {
       if (editingUser) {
         await api.put(`/admin/users/${editingUser.id}`, values);
@@ -133,7 +143,9 @@ export default function UsersPage() {
       setIsModalOpen(false);
       fetchUsers(pagination.current);
     } catch (err) {
-      message.error(err.response?.data?.message || 'Có lỗi xảy ra.');
+      message.error(err.response?.data?.message || 'Có lỗi xảy ra khi lưu tài khoản.');
+    } finally {
+      setSavingUser(false);
     }
   };
 
@@ -152,6 +164,7 @@ export default function UsersPage() {
       message.warning('Vui lòng chọn ít nhất một người dùng.');
       return;
     }
+    setBulkLoading(true);
     try {
       const res = await api.post('/admin/users/bulk-status', {
         user_ids: selectedRowKeys,
@@ -161,11 +174,18 @@ export default function UsersPage() {
       fetchUsers(pagination.current);
     } catch (err) {
       message.error(err.response?.data?.message || 'Thao tác thất bại.');
+    } finally {
+      setBulkLoading(false);
     }
   };
 
   const handleResetPassword = async () => {
     if (!resetModal.user) return;
+    if (resetModal.newPassword && resetModal.newPassword.length < 6) {
+      message.warning('Mật khẩu mới phải có ít nhất 6 ký tự.');
+      return;
+    }
+    setResettingPassword(true);
     try {
       const res = await api.post(`/admin/users/${resetModal.user.id}/reset-password`, {
         password: resetModal.newPassword || undefined,
@@ -174,6 +194,8 @@ export default function UsersPage() {
       setResetModal({ visible: false, user: null, newPassword: '' });
     } catch (err) {
       message.error(err.response?.data?.message || 'Không thể đặt lại mật khẩu.');
+    } finally {
+      setResettingPassword(false);
     }
   };
 
@@ -207,9 +229,17 @@ export default function UsersPage() {
       dataIndex: 'full_name',
       key: 'full_name',
       render: (name, r) => (
-        <div>
-          <div style={{ fontWeight: 600, color: '#0f172a' }}>{name}</div>
-          <div style={{ fontSize: 12, color: '#64748b', marginTop: 1 }}>{r.email}</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
+          <span
+            className="user-avatar-chip"
+            style={{ background: getAvatarColor(r.email || name) }}
+          >
+            {getInitials(name)}
+          </span>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{name}</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 1 }}>{r.email}</div>
+          </div>
         </div>
       ),
     },
@@ -217,12 +247,14 @@ export default function UsersPage() {
       title: 'MSSV',
       dataIndex: 'student_code',
       key: 'student_code',
-      render: (code) => <span style={{ color: '#334155', fontWeight: 500 }}>{code || '—'}</span>,
+      width: 130,
+      render: (code) => <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{code || '—'}</span>,
     },
     {
       title: 'Vai trò',
       dataIndex: 'role',
       key: 'role',
+      width: 150,
       render: (role) => {
         const meta = ROLE_META[role] || { label: role, cls: 'app-pill--slate' };
         return <span className={`app-pill ${meta.cls}`}>{meta.label}</span>;
@@ -232,8 +264,10 @@ export default function UsersPage() {
       title: 'Trạng thái',
       dataIndex: 'status',
       key: 'status',
+      width: 140,
       render: (status) => (
         <span className={`app-pill ${status === 'active' ? 'app-pill--green' : 'app-pill--red'}`}>
+          <span className="app-pill-dot" />
           {status === 'active' ? 'Hoạt động' : 'Đã khóa'}
         </span>
       ),
@@ -241,22 +275,26 @@ export default function UsersPage() {
     {
       title: 'Hành động',
       key: 'actions',
+      width: 245,
       align: 'right',
       render: (_, r) => (
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-          <Button type="link" size="small" style={{ padding: 0 }} onClick={() => handleOpenEdit(r)}>
+        <Space size={6}>
+          <Button
+            size="small"
+            className="pill-btn pill-btn--blue"
+            icon={<EditOutlined />}
+            onClick={() => handleOpenEdit(r)}
+          >
             Sửa
           </Button>
-          <span style={{ color: '#cbd5e1' }}>·</span>
           <Button
-            type="link"
             size="small"
-            style={{ padding: 0 }}
+            className="pill-btn pill-btn--amber"
+            icon={<KeyOutlined />}
             onClick={() => setResetModal({ visible: true, user: r, newPassword: '123456' })}
           >
             Đổi MK
           </Button>
-          <span style={{ color: '#cbd5e1' }}>·</span>
           <Popconfirm
             title={r.status === 'active' ? 'Bạn có chắc muốn khóa tài khoản này?' : 'Mở khóa tài khoản này?'}
             onConfirm={() => handleToggleStatus(r)}
@@ -264,15 +302,14 @@ export default function UsersPage() {
             cancelText="Hủy"
           >
             <Button
-              type="link"
               size="small"
-              danger={r.status === 'active'}
-              style={{ padding: 0 }}
+              className={`pill-btn ${r.status === 'active' ? 'pill-btn--red' : 'pill-btn--green'}`}
+              icon={r.status === 'active' ? <LockOutlined /> : <UnlockOutlined />}
             >
               {r.status === 'active' ? 'Khóa' : 'Mở'}
             </Button>
           </Popconfirm>
-        </div>
+        </Space>
       ),
     },
   ];
@@ -283,77 +320,72 @@ export default function UsersPage() {
         title="Quản lý Người dùng"
         subtitle="Quản lý tài khoản, vai trò và quyền truy cập trong toàn trường."
         extra={
-          <Button type="primary" icon={<PlusOutlined />} onClick={handleOpenCreate}>
-            Thêm tài khoản
-          </Button>
+          <>
+            <Button icon={<DownloadOutlined />} onClick={handleDownloadTemplate}>
+              Tải mẫu Excel
+            </Button>
+            <Button className="pill-btn--blue" icon={<UploadOutlined />} onClick={() => setIsImportOpen(true)}>
+              Import Excel
+            </Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={handleOpenCreate}>
+              Thêm tài khoản
+            </Button>
+          </>
         }
       />
 
-      <div
-        className="app-toolbar"
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: 16,
-          flexWrap: 'wrap',
-          gap: 10,
-        }}
-      >
-        <Space wrap size={10}>
-          <Input
-            placeholder="Tìm theo tên, email, MSSV..."
-            prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            style={{ width: 260 }}
-            allowClear
-          />
-          <Select
-            placeholder="Lọc vai trò"
-            value={roleFilter || undefined}
-            onChange={(v) => setRoleFilter(v || '')}
-            style={{ width: 155 }}
-            allowClear
-            options={[
-              { label: 'Tất cả vai trò', value: '' },
-              { label: 'Quản trị viên', value: 'admin' },
-              { label: 'Giáo viên', value: 'teacher' },
-              { label: 'Học sinh', value: 'student' },
-            ]}
-          />
-          <Select
-            placeholder="Lọc trạng thái"
-            value={statusFilter || undefined}
-            onChange={(v) => setStatusFilter(v || '')}
-            style={{ width: 155 }}
-            allowClear
-            options={[
-              { label: 'Tất cả trạng thái', value: '' },
-              { label: 'Hoạt động', value: 'active' },
-              { label: 'Đã khóa', value: 'locked' },
-            ]}
-          />
-        </Space>
+      <Card className="app-card" variant="borderless" style={{ marginBottom: 16 }} styles={{ body: { padding: 16 } }}>
+        <div
+          className="app-toolbar"
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 12,
+          }}
+        >
+          <Space wrap size={10} style={{ flex: 1 }}>
+            <Input
+              placeholder="Tìm theo tên, email, MSSV..."
+              prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              style={{ width: 280 }}
+              allowClear
+            />
+            <Select
+              placeholder="Tất cả vai trò"
+              value={roleFilter || undefined}
+              onChange={(v) => setRoleFilter(v || '')}
+              style={{ width: 170 }}
+              allowClear
+              options={[
+                { label: 'Tất cả vai trò', value: '' },
+                { label: 'Quản trị viên', value: 'admin' },
+                { label: 'Giáo viên', value: 'teacher' },
+                { label: 'Học sinh', value: 'student' },
+              ]}
+            />
+            <Select
+              placeholder="Tất cả trạng thái"
+              value={statusFilter || undefined}
+              onChange={(v) => setStatusFilter(v || '')}
+              style={{ width: 170 }}
+              allowClear
+              options={[
+                { label: 'Tất cả trạng thái', value: '' },
+                { label: 'Hoạt động', value: 'active' },
+                { label: 'Đã khóa', value: 'locked' },
+              ]}
+            />
+          </Space>
 
-        <Space size={10}>
-          <Button icon={<DownloadOutlined />} onClick={handleDownloadTemplate}>
-            Tải mẫu Excel
-          </Button>
-          <Button
-            icon={<UploadOutlined />}
-            onClick={() => setIsImportOpen(true)}
-            style={{
-              background: '#eff6ff',
-              borderColor: '#bfdbfe',
-              color: '#2563eb',
-              fontWeight: 600,
-            }}
-          >
-            Import Excel
-          </Button>
-        </Space>
-      </div>
+          <div style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 500 }}>
+            Tổng cộng: <strong style={{ color: 'var(--text-primary)' }}>{pagination.total}</strong> tài khoản
+          </div>
+        </div>
+      </Card>
 
       {selectedRowKeys.length > 0 && (
         <div className="soft-banner soft-banner--blue" style={{ marginBottom: 14 }}>
@@ -361,14 +393,16 @@ export default function UsersPage() {
             Đã chọn <strong>{selectedRowKeys.length}</strong> tài khoản
           </span>
           <Space>
-            <Button size="small" type="primary" onClick={() => handleBulkStatus('active')}>
+            <Button size="small" type="primary" loading={bulkLoading} onClick={() => handleBulkStatus('active')}>
               Kích hoạt hàng loạt
             </Button>
             <Popconfirm
               title={`Khóa ${selectedRowKeys.length} tài khoản đã chọn?`}
               onConfirm={() => handleBulkStatus('locked')}
+              okText="Đồng ý"
+              cancelText="Hủy"
             >
-              <Button size="small" danger>
+              <Button size="small" danger loading={bulkLoading}>
                 Khóa hàng loạt
               </Button>
             </Popconfirm>
@@ -388,21 +422,25 @@ export default function UsersPage() {
           columns={columns}
           rowKey="id"
           loading={loading}
+          scroll={{ x: 820 }}
           rowSelection={{
             selectedRowKeys,
             onChange: setSelectedRowKeys,
+          }}
+          locale={{
+            emptyText: (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không tìm thấy tài khoản nào phù hợp" />
+            ),
           }}
           pagination={{
             ...pagination,
             showSizeChanger: false,
             onChange: (p) => fetchUsers(p),
             showTotal: (total) => `Tổng số ${total} tài khoản`,
-            style: { padding: '12px 20px', margin: 0 },
           }}
         />
       </Card>
 
-      {/* Modal Add / Edit User */}
       <Modal
         title={editingUser ? 'Chỉnh sửa tài khoản' : 'Thêm tài khoản mới'}
         open={isModalOpen}
@@ -454,7 +492,7 @@ export default function UsersPage() {
             label={editingUser ? 'Mật khẩu mới (bỏ trống nếu giữ nguyên)' : 'Mật khẩu'}
             rules={
               editingUser
-                ? []
+                ? [{ min: 6, message: 'Ít nhất 6 ký tự!' }]
                 : [
                     { required: true, message: 'Vui lòng nhập mật khẩu!' },
                     { min: 6, message: 'Ít nhất 6 ký tự!' },
@@ -475,10 +513,10 @@ export default function UsersPage() {
             </Form.Item>
           )}
 
-          <div style={{ textAlign: 'right', marginTop: 16 }}>
+          <div style={{ textAlign: 'right', marginTop: 18 }}>
             <Space>
               <Button onClick={() => setIsModalOpen(false)}>Hủy</Button>
-              <Button type="primary" htmlType="submit">
+              <Button type="primary" htmlType="submit" loading={savingUser}>
                 {editingUser ? 'Lưu thay đổi' : 'Tạo mới'}
               </Button>
             </Space>
@@ -486,17 +524,17 @@ export default function UsersPage() {
         </Form>
       </Modal>
 
-      {/* Modal Reset Password */}
       <Modal
-        title={`Đặt lại mật khẩu cho: ${resetModal.user?.full_name || ''}`}
+        title={`Đặt lại mật khẩu: ${resetModal.user?.full_name || ''}`}
         open={resetModal.visible}
         onCancel={() => setResetModal({ visible: false, user: null, newPassword: '' })}
         onOk={handleResetPassword}
+        confirmLoading={resettingPassword}
         okText="Xác nhận đổi mật khẩu"
         cancelText="Hủy"
       >
-        <div style={{ marginBottom: 12, fontSize: 13, color: '#64748b' }}>
-          Tài khoản: <strong style={{ color: '#0f172a' }}>{resetModal.user?.email}</strong>
+        <div style={{ marginBottom: 12, fontSize: 13.5, color: 'var(--text-muted)' }}>
+          Tài khoản: <strong style={{ color: 'var(--text-primary)' }}>{resetModal.user?.email}</strong>
         </div>
         <Form layout="vertical">
           <Form.Item label="Mật khẩu mới" style={{ marginBottom: 0 }}>
@@ -509,18 +547,20 @@ export default function UsersPage() {
         </Form>
       </Modal>
 
-      {/* Modal Import Excel */}
       <Modal
         title="Import danh sách người dùng từ file Excel"
         open={isImportOpen}
-        onCancel={() => setIsImportOpen(false)}
+        onCancel={() => {
+          setIsImportOpen(false);
+          setImportFile(null);
+        }}
         onOk={handleImportExcel}
         confirmLoading={importing}
         okText="Bắt đầu Import"
         cancelText="Đóng"
       >
         <div style={{ marginBottom: 16 }}>
-          <p style={{ marginBottom: 8, color: '#334155' }}>
+          <p style={{ marginBottom: 8, color: 'var(--text-secondary)' }}>
             Hỗ trợ file định dạng <code>.xlsx</code>, <code>.xls</code>, <code>.csv</code>.
           </p>
           <Button
@@ -531,7 +571,7 @@ export default function UsersPage() {
           >
             Tải file mẫu Excel chuẩn
           </Button>
-          <p style={{ color: '#64748b', fontSize: 12, margin: 0 }}>
+          <p style={{ color: 'var(--text-muted)', fontSize: 12.5, margin: 0 }}>
             Các cột tiêu đề: <code>ho_va_ten</code> (hoặc <code>full_name</code>), <code>email</code>,{' '}
             <code>role</code> (student/teacher/admin), <code>mssv</code> (hoặc <code>student_code</code>),{' '}
             <code>password</code>.
@@ -543,6 +583,7 @@ export default function UsersPage() {
             return false;
           }}
           maxCount={1}
+          accept=".xlsx,.xls,.csv"
           onRemove={() => setImportFile(null)}
         >
           <Button icon={<UploadOutlined />}>Chọn file từ máy tính</Button>

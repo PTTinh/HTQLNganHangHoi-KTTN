@@ -1,13 +1,22 @@
 import React, { useState } from 'react';
 import { Card, Form, Input, Button, Row, Col, message } from 'antd';
+import {
+  IdcardOutlined,
+  LockOutlined,
+  MailOutlined,
+  SaveOutlined,
+  SafetyCertificateOutlined,
+  UserOutlined,
+} from '@ant-design/icons';
 import api from '../../api/client';
 import { useAuthStore } from '../../stores/authStore';
 import PageHeader from '../../components/PageHeader';
+import { getAvatarColor, getInitials } from '../../utils/ui';
 
 const ROLE_BADGE = {
-  admin: { label: 'QUẢN TRỊ VIÊN', cls: 'app-pill--red' },
-  teacher: { label: 'GIÁO VIÊN', cls: 'app-pill--blue' },
-  student: { label: 'HỌC SINH', cls: 'app-pill--green' },
+  admin: { label: 'Quản trị viên', cls: 'app-pill--red' },
+  teacher: { label: 'Giáo viên', cls: 'app-pill--blue' },
+  student: { label: 'Học sinh', cls: 'app-pill--green' },
 };
 
 export default function ProfilePage() {
@@ -18,18 +27,18 @@ export default function ProfilePage() {
   const [passForm] = Form.useForm();
 
   const roleBadge = ROLE_BADGE[user?.role] || {
-    label: user?.role?.toUpperCase() || 'NGƯỜI DÙNG',
+    label: user?.role || 'Người dùng',
     cls: 'app-pill--slate',
   };
 
   const handleUpdateProfile = async (values) => {
     setProfileLoading(true);
     try {
-      const res = await api.put('/auth/profile', { full_name: values.full_name });
+      const res = await api.put('/auth/profile', { full_name: values.full_name.trim() });
       updateUser(res.data.user);
-      message.success('Cập nhật thông tin thành công!');
+      message.success('Cập nhật thông tin tài khoản thành công!');
     } catch (err) {
-      message.error(err.response?.data?.message || 'Có lỗi xảy ra.');
+      message.error(err.response?.data?.message || 'Không thể cập nhật thông tin.');
     } finally {
       setProfileLoading(false);
     }
@@ -52,10 +61,11 @@ export default function ProfilePage() {
     <div>
       <PageHeader
         title="Hồ sơ cá nhân"
-        subtitle="Cập nhật thông tin tài khoản và bảo mật của bạn."
+        subtitle="Quản lý thông tin tài khoản và bảo mật mật khẩu của bạn."
         extra={
           <Button
             type="primary"
+            icon={<SaveOutlined />}
             loading={profileLoading}
             onClick={() => profileForm.submit()}
           >
@@ -67,9 +77,33 @@ export default function ProfilePage() {
       <Row gutter={[20, 20]}>
         <Col xs={24} lg={12}>
           <Card className="app-card" variant="borderless" styles={{ body: { padding: 24 } }}>
-            <h2 style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', margin: '0 0 18px' }}>
-              Thông tin tài khoản
-            </h2>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 20 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <span className="kpi-icon kpi-icon--blue" style={{ width: 42, height: 42, fontSize: 18 }}>
+                  <UserOutlined />
+                </span>
+                <div>
+                  <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
+                    Thông tin tài khoản
+                  </h2>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                    Thông tin định danh trên hệ thống
+                  </div>
+                </div>
+              </div>
+
+              <span
+                className="user-avatar-chip"
+                style={{
+                  width: 42,
+                  height: 42,
+                  fontSize: 14,
+                  background: getAvatarColor(user?.email || user?.full_name),
+                }}
+              >
+                {getInitials(user?.full_name)}
+              </span>
+            </div>
 
             <Form
               form={profileForm}
@@ -80,38 +114,51 @@ export default function ProfilePage() {
               }}
               onFinish={handleUpdateProfile}
             >
-              <Form.Item label={<span style={{ fontSize: 12, fontWeight: 500, color: '#334155' }}>Email đăng nhập</span>}>
+              <Form.Item label={<span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>Email đăng nhập</span>}>
                 <Input
+                  prefix={<MailOutlined style={{ color: '#94a3b8' }} />}
                   value={user?.email}
                   disabled
-                  style={{ background: '#f1f5f9', color: '#475569' }}
+                  style={{ background: '#f8fafc', color: 'var(--text-secondary)' }}
                 />
               </Form.Item>
 
-              <Form.Item label={<span style={{ fontSize: 12, fontWeight: 500, color: '#334155' }}>Vai trò</span>}>
-                <div>
-                  <span className={`app-pill ${roleBadge.cls}`}>{roleBadge.label}</span>
-                </div>
-              </Form.Item>
-
-              <Form.Item label={<span style={{ fontSize: 12, fontWeight: 500, color: '#334155' }}>Mã sinh viên / Học sinh</span>}>
-                <Input
-                  value={user?.student_code || '—'}
-                  disabled
-                  style={{ background: '#f1f5f9', color: '#475569' }}
-                />
-              </Form.Item>
+              <Row gutter={[14, 0]}>
+                <Col xs={24} sm={12}>
+                  <Form.Item label={<span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>Vai trò</span>}>
+                    <div style={{ paddingTop: 4 }}>
+                      <span className={`app-pill ${roleBadge.cls}`}>
+                        <span className="app-pill-dot" />
+                        {roleBadge.label}
+                      </span>
+                    </div>
+                  </Form.Item>
+                </Col>
+                <Col xs={24} sm={12}>
+                  <Form.Item label={<span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>Mã học sinh / định danh</span>}>
+                    <Input
+                      prefix={<IdcardOutlined style={{ color: '#94a3b8' }} />}
+                      value={user?.student_code || '—'}
+                      disabled
+                      style={{ background: '#f8fafc', color: 'var(--text-secondary)' }}
+                    />
+                  </Form.Item>
+                </Col>
+              </Row>
 
               <Form.Item
                 name="full_name"
-                label={<span style={{ fontSize: 12, fontWeight: 500, color: '#334155' }}>Họ và tên</span>}
-                rules={[{ required: true, message: 'Vui lòng nhập họ và tên!' }]}
+                label={<span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>Họ và tên</span>}
+                rules={[
+                  { required: true, message: 'Vui lòng nhập họ và tên!' },
+                  { whitespace: true, message: 'Họ và tên không được để trống!' },
+                ]}
                 style={{ marginBottom: 22 }}
               >
-                <Input placeholder="Nhập họ và tên" />
+                <Input prefix={<UserOutlined style={{ color: '#94a3b8' }} />} placeholder="Nhập họ và tên" />
               </Form.Item>
 
-              <Button type="primary" htmlType="submit" loading={profileLoading}>
+              <Button type="primary" htmlType="submit" icon={<SaveOutlined />} loading={profileLoading}>
                 Lưu thay đổi
               </Button>
             </Form>
@@ -120,9 +167,19 @@ export default function ProfilePage() {
 
         <Col xs={24} lg={12}>
           <Card className="app-card" variant="borderless" styles={{ body: { padding: 24 } }}>
-            <h2 style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', margin: '0 0 18px' }}>
-              Đổi mật khẩu
-            </h2>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
+              <span className="kpi-icon kpi-icon--red" style={{ width: 42, height: 42, fontSize: 18 }}>
+                <LockOutlined />
+              </span>
+              <div>
+                <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
+                  Đổi mật khẩu
+                </h2>
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                  Cập nhật mật khẩu định kỳ để bảo vệ tài khoản
+                </div>
+              </div>
+            </div>
 
             <Form
               form={passForm}
@@ -132,26 +189,26 @@ export default function ProfilePage() {
             >
               <Form.Item
                 name="current_password"
-                label={<span style={{ fontSize: 12, fontWeight: 500, color: '#334155' }}>Mật khẩu hiện tại</span>}
+                label={<span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>Mật khẩu hiện tại</span>}
                 rules={[{ required: true, message: 'Vui lòng nhập mật khẩu hiện tại!' }]}
               >
-                <Input.Password placeholder="Nhập mật khẩu hiện tại" />
+                <Input.Password prefix={<LockOutlined style={{ color: '#94a3b8' }} />} placeholder="Nhập mật khẩu hiện tại" />
               </Form.Item>
 
               <Form.Item
                 name="new_password"
-                label={<span style={{ fontSize: 12, fontWeight: 500, color: '#334155' }}>Mật khẩu mới</span>}
+                label={<span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>Mật khẩu mới</span>}
                 rules={[
                   { required: true, message: 'Vui lòng nhập mật khẩu mới!' },
                   { min: 6, message: 'Mật khẩu phải có ít nhất 6 ký tự!' },
                 ]}
               >
-                <Input.Password placeholder="Tối thiểu 6 ký tự" />
+                <Input.Password prefix={<SafetyCertificateOutlined style={{ color: '#94a3b8' }} />} placeholder="Tối thiểu 6 ký tự" />
               </Form.Item>
 
               <Form.Item
                 name="new_password_confirmation"
-                label={<span style={{ fontSize: 12, fontWeight: 500, color: '#334155' }}>Xác nhận mật khẩu mới</span>}
+                label={<span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>Xác nhận mật khẩu mới</span>}
                 dependencies={['new_password']}
                 rules={[
                   { required: true, message: 'Vui lòng xác nhận lại mật khẩu!' },
@@ -164,16 +221,16 @@ export default function ProfilePage() {
                     },
                   }),
                 ]}
-                style={{ marginBottom: 14 }}
+                style={{ marginBottom: 16 }}
               >
-                <Input.Password placeholder="Nhập lại mật khẩu mới" />
+                <Input.Password prefix={<SafetyCertificateOutlined style={{ color: '#94a3b8' }} />} placeholder="Nhập lại mật khẩu mới" />
               </Form.Item>
 
-              <p style={{ fontSize: 12, color: '#64748b', marginBottom: 20 }}>
-                Hãy sử dụng mật khẩu mạnh để bảo vệ tài khoản.
-              </p>
+              <div className="soft-banner soft-banner--blue" style={{ marginBottom: 20, padding: '10px 14px', fontSize: 12.5 }}>
+                <span>Hãy sử dụng mật khẩu mạnh kết hợp chữ hoa, chữ thường và chữ số để bảo vệ tài khoản.</span>
+              </div>
 
-              <Button type="primary" htmlType="submit" danger loading={passLoading}>
+              <Button type="primary" htmlType="submit" danger icon={<LockOutlined />} loading={passLoading}>
                 Đổi mật khẩu
               </Button>
             </Form>

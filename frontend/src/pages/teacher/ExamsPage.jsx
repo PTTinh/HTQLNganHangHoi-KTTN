@@ -6,13 +6,27 @@ import {
   Button,
   Space,
   Input,
-  Select,
   message,
   Popconfirm,
   Modal,
   Descriptions,
+  Empty,
 } from 'antd';
-import { PlusOutlined, SearchOutlined, LockOutlined } from '@ant-design/icons';
+import {
+  BarChartOutlined,
+  CheckOutlined,
+  CloseCircleOutlined,
+  CopyOutlined,
+  DeleteOutlined,
+  EditOutlined,
+  ExclamationCircleOutlined,
+  EyeOutlined,
+  LockOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+  SearchOutlined,
+  SendOutlined,
+} from '@ant-design/icons';
 import api from '../../api/client';
 import MathContent from '../../components/MathContent';
 import PageHeader from '../../components/PageHeader';
@@ -24,51 +38,75 @@ const STATUS_META = {
   closed: { label: 'Đã đóng', cls: 'app-pill--red' },
 };
 
+const DIFFICULTY_LABELS = {
+  remember: 'Nhận biết',
+  understand: 'Thông hiểu',
+  apply: 'Vận dụng',
+  high_apply: 'Vận dụng cao',
+};
+
+const FILTER_OPTIONS = [
+  { key: '', label: 'Tất cả' },
+  { key: 'published', label: 'Đang mở' },
+  { key: 'draft', label: 'Bản nháp' },
+  { key: 'closed', label: 'Đã đóng' },
+];
+
 export default function ExamsPage() {
   const [exams, setExams] = useState([]);
   const [pagination, setPagination] = useState({ current: 1, pageSize: 10, total: 0 });
   const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search);
   const latestRequestRef = useRef(0);
   const [statusFilter, setStatusFilter] = useState('');
   const [previewExam, setPreviewExam] = useState(null);
-  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewLoadingId, setPreviewLoadingId] = useState(null);
+  const [mutatingId, setMutatingId] = useState(null);
   const navigate = useNavigate();
 
   const handlePreview = async (id) => {
-    setPreviewLoading(true);
+    setPreviewLoadingId(id);
     try {
       const res = await api.get(`/teacher/exams/${id}/preview`);
       setPreviewExam(res.data);
     } catch (err) {
       message.error(err.response?.data?.message || 'Không thể xem trước đề thi.');
     } finally {
-      setPreviewLoading(false);
+      setPreviewLoadingId(null);
     }
   };
 
-  const fetchExams = useCallback(async (page = 1) => {
-    const requestId = ++latestRequestRef.current;
-    setLoading(true);
-    try {
-      const res = await api.get('/teacher/exams', {
-        params: {
-          page,
-          per_page: 10,
-          search: debouncedSearch || undefined,
-          status: statusFilter || undefined,
-        },
-      });
-      if (requestId !== latestRequestRef.current) return;
-      setExams(res.data.data || []);
-      setPagination({ current: res.data.current_page, pageSize: 10, total: res.data.total });
-    } catch {
-      if (requestId === latestRequestRef.current) message.error('Không thể tải danh sách đề thi.');
-    } finally {
-      if (requestId === latestRequestRef.current) setLoading(false);
-    }
-  }, [debouncedSearch, statusFilter]);
+  const fetchExams = useCallback(
+    async (page = 1) => {
+      const requestId = ++latestRequestRef.current;
+      setLoading(true);
+      setErrorMsg('');
+      try {
+        const res = await api.get('/teacher/exams', {
+          params: {
+            page,
+            per_page: 10,
+            search: debouncedSearch || undefined,
+            status: statusFilter || undefined,
+          },
+        });
+        if (requestId !== latestRequestRef.current) return;
+        setExams(res.data.data || []);
+        setPagination({ current: res.data.current_page, pageSize: 10, total: res.data.total });
+      } catch (err) {
+        if (requestId === latestRequestRef.current) {
+          const msg = err.response?.data?.message || 'Không thể tải danh sách đề thi.';
+          setErrorMsg(msg);
+          message.error(msg);
+        }
+      } finally {
+        if (requestId === latestRequestRef.current) setLoading(false);
+      }
+    },
+    [debouncedSearch, statusFilter]
+  );
 
   useEffect(() => {
     const load = setTimeout(() => {
@@ -78,42 +116,54 @@ export default function ExamsPage() {
   }, [fetchExams]);
 
   const handlePublish = async (id) => {
+    setMutatingId(id);
     try {
       await api.post(`/teacher/exams/${id}/publish`);
       message.success('Đã phát hành đề thi!');
-      fetchExams();
+      fetchExams(pagination.current);
     } catch (err) {
       message.error(err.response?.data?.message || 'Không thể phát hành đề thi.');
+    } finally {
+      setMutatingId(null);
     }
   };
 
   const handleClose = async (id) => {
+    setMutatingId(id);
     try {
       await api.post(`/teacher/exams/${id}/close`);
       message.success('Đã đóng đề thi!');
-      fetchExams();
+      fetchExams(pagination.current);
     } catch {
       message.error('Thao tác thất bại.');
+    } finally {
+      setMutatingId(null);
     }
   };
 
   const handleDelete = async (id) => {
+    setMutatingId(id);
     try {
       await api.delete(`/teacher/exams/${id}`);
       message.success('Đã xóa kỳ thi.');
-      fetchExams();
+      fetchExams(pagination.current);
     } catch (err) {
       message.error(err.response?.data?.message || 'Không thể xóa kỳ thi.');
+    } finally {
+      setMutatingId(null);
     }
   };
 
   const handleDuplicate = async (id) => {
+    setMutatingId(id);
     try {
       const res = await api.post(`/teacher/exams/${id}/duplicate`);
       message.success(res.data.message);
-      fetchExams();
+      fetchExams(pagination.current);
     } catch (err) {
       message.error(err.response?.data?.message || 'Không thể nhân bản đề thi.');
+    } finally {
+      setMutatingId(null);
     }
   };
 
@@ -124,18 +174,31 @@ export default function ExamsPage() {
       key: 'title',
       render: (title, r) => (
         <div>
-          <div style={{ fontWeight: 600, color: '#0f172a', fontSize: 14 }}>{title}</div>
-          <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
-            {r.has_password ? (
-              <span style={{ color: '#d97706', fontWeight: 500 }}>
-                <LockOutlined style={{ marginRight: 3 }} />
-                Có mật khẩu ·{' '}
+          <div style={{ fontWeight: 700, color: 'var(--text-primary)', fontSize: 14 }}>
+            {title}
+          </div>
+          <div
+            style={{
+              fontSize: 12,
+              color: 'var(--text-muted)',
+              marginTop: 4,
+              display: 'flex',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 6,
+            }}
+          >
+            {r.subject?.name && <span>Môn: {r.subject.name}</span>}
+            <span>·</span>
+            <span className="classroom-code-pill" style={{ padding: '2px 7px', fontSize: 11.5 }}>
+              {r.exam_code}
+            </span>
+            {r.has_password && (
+              <span className="app-pill app-pill--amber">
+                <LockOutlined /> Có mật khẩu
               </span>
-            ) : (
-              `${r.subject?.name || 'Môn học'} · `
             )}
-            {r.exam_code}
-            {r.teacher?.full_name ? ` · ${r.teacher.full_name}` : ''}
+            {r.teacher?.full_name && <span>· {r.teacher.full_name}</span>}
           </div>
         </div>
       ),
@@ -154,11 +217,13 @@ export default function ExamsPage() {
     {
       title: 'Thời gian',
       key: 'time',
-      width: 165,
+      width: 175,
       render: (_, r) => (
         <div>
-          <div style={{ fontWeight: 500, color: '#0f172a' }}>{r.duration_minutes} phút</div>
-          <div style={{ fontSize: 12, color: '#64748b', marginTop: 1 }}>
+          <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+            {r.duration_minutes} phút
+          </div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
             {new Date(r.start_time).toLocaleDateString('vi-VN')} –{' '}
             {new Date(r.end_time).toLocaleDateString('vi-VN')}
           </div>
@@ -170,7 +235,9 @@ export default function ExamsPage() {
       dataIndex: 'attempts_count',
       key: 'attempts',
       width: 95,
-      render: (c) => <span style={{ fontWeight: 600, color: '#0f172a' }}>{c || 0}</span>,
+      render: (c) => (
+        <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{c || 0}</span>
+      ),
     },
     {
       title: 'Trạng thái',
@@ -185,90 +252,73 @@ export default function ExamsPage() {
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 220,
-      render: (_, r) => (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <Button
-              type="link"
-              size="small"
-              loading={previewLoading}
-              style={{ padding: 0, height: 'auto', fontSize: 12 }}
-              onClick={() => handlePreview(r.id)}
-            >
-              Xem thử
-            </Button>
-            <span style={{ color: '#cbd5e1' }}>·</span>
-            <Button
-              type="link"
-              size="small"
-              style={{ padding: 0, height: 'auto', fontSize: 12 }}
-              onClick={() => navigate(`/teacher/exams/${r.id}/report`)}
-            >
-              Thống kê
-            </Button>
-            <span style={{ color: '#cbd5e1' }}>·</span>
-            <Button
-              type="link"
-              size="small"
-              style={{ padding: 0, height: 'auto', fontSize: 12 }}
-              onClick={() => navigate(`/teacher/exams/${r.id}/edit`)}
-            >
-              Sửa
-            </Button>
-          </div>
+      width: 280,
+      align: 'right',
+      render: (_, r) => {
+        const isBusy = mutatingId === r.id;
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-end' }}>
+            <Space size={6} wrap>
+              <Button
+                size="small"
+                className="pill-btn pill-btn--blue"
+                icon={<EyeOutlined />}
+                loading={previewLoadingId === r.id}
+                onClick={() => handlePreview(r.id)}
+              >
+                Xem thử
+              </Button>
+              <Button
+                size="small"
+                className="pill-btn pill-btn--blue"
+                icon={<BarChartOutlined />}
+                onClick={() => navigate(`/teacher/exams/${r.id}/report`)}
+              >
+                Thống kê
+              </Button>
+              <Button
+                size="small"
+                className="pill-btn pill-btn--blue"
+                icon={<EditOutlined />}
+                onClick={() => navigate(`/teacher/exams/${r.id}/edit`)}
+              >
+                Sửa
+              </Button>
+            </Space>
 
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <Button
-              type="link"
-              size="small"
-              style={{ padding: 0, height: 'auto', fontSize: 12 }}
-              onClick={() => handleDuplicate(r.id)}
-            >
-              Nhân bản
-            </Button>
-            {r.status === 'draft' && (
-              <>
-                <span style={{ color: '#cbd5e1' }}>·</span>
+            <Space size={6} wrap>
+              <Button
+                size="small"
+                className="pill-btn pill-btn--blue"
+                icon={<CopyOutlined />}
+                loading={isBusy}
+                onClick={() => handleDuplicate(r.id)}
+              >
+                Nhân bản
+              </Button>
+              {(r.status === 'draft' || r.status === 'closed') && (
                 <Button
-                  type="link"
                   size="small"
-                  style={{ padding: 0, height: 'auto', fontSize: 12 }}
+                  className="pill-btn pill-btn--green"
+                  icon={<SendOutlined />}
+                  loading={isBusy}
                   onClick={() => handlePublish(r.id)}
                 >
                   Phát hành
                 </Button>
-              </>
-            )}
-            {r.status === 'published' && (
-              <>
-                <span style={{ color: '#cbd5e1' }}>·</span>
+              )}
+              {r.status === 'published' && (
                 <Button
-                  type="link"
                   size="small"
-                  style={{ padding: 0, height: 'auto', fontSize: 12 }}
+                  className="pill-btn pill-btn--amber"
+                  icon={<CloseCircleOutlined />}
+                  loading={isBusy}
                   onClick={() => handleClose(r.id)}
                 >
                   Đóng đề
                 </Button>
-              </>
-            )}
-            {r.status === 'closed' && (
-              <>
-                <span style={{ color: '#cbd5e1' }}>·</span>
-                <Button
-                  type="link"
-                  size="small"
-                  style={{ padding: 0, height: 'auto', fontSize: 12 }}
-                  onClick={() => handlePublish(r.id)}
-                >
-                  Phát hành
-                </Button>
-              </>
-            )}
-            {r.attempts_count === 0 && (
-              <>
-                <span style={{ color: '#cbd5e1' }}>·</span>
+              )}
+              {r.attempts_count === 0 && (
                 <Popconfirm
                   title="Xóa đề thi này?"
                   onConfirm={() => handleDelete(r.id)}
@@ -276,19 +326,18 @@ export default function ExamsPage() {
                   cancelText="Hủy"
                 >
                   <Button
-                    type="link"
                     size="small"
-                    danger
-                    style={{ padding: 0, height: 'auto', fontSize: 12 }}
-                  >
-                    Xóa
-                  </Button>
+                    className="pill-btn pill-btn--red"
+                    icon={<DeleteOutlined />}
+                    disabled={isBusy}
+                    aria-label="Xóa kỳ thi"
+                  />
                 </Popconfirm>
-              </>
-            )}
+              )}
+            </Space>
           </div>
-        </div>
-      ),
+        );
+      },
     },
   ];
 
@@ -296,40 +345,65 @@ export default function ExamsPage() {
     <div>
       <PageHeader
         title="Quản lý Đề thi & Kỳ thi"
-        subtitle="Tạo, phát hành và theo dõi các kỳ thi của bạn."
+        subtitle="Tạo, chỉnh sửa và quản lý các kỳ thi trắc nghiệm trực tuyến."
         extra={
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={() => navigate('/teacher/exams/create')}
-          >
-            Tạo kỳ thi mới
-          </Button>
+          <Space wrap>
+            <Button
+              icon={<ReloadOutlined />}
+              loading={loading}
+              onClick={() => fetchExams(pagination.current)}
+            >
+              Làm mới
+            </Button>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => navigate('/teacher/exams/create')}
+            >
+              Tạo kỳ thi mới
+            </Button>
+          </Space>
         }
       />
 
-      <div className="app-toolbar" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
+      {errorMsg && (
+        <div role="alert" className="soft-banner soft-banner--red" style={{ marginBottom: 16 }}>
+          <div className="soft-banner-content">
+            <ExclamationCircleOutlined />
+            <span>{errorMsg}</span>
+          </div>
+          <Button size="small" onClick={() => fetchExams(1)}>
+            Thử lại
+          </Button>
+        </div>
+      )}
+
+      <div
+        className="app-toolbar"
+        style={{ justifyContent: 'space-between', marginBottom: 16 }}
+      >
         <Input
-          placeholder="Tìm tên kỳ thi hoặc mã phòng..."
+          placeholder="Tìm kiếm theo tên kỳ thi, mã phòng..."
           prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          style={{ width: 280 }}
+          style={{ width: 300 }}
           allowClear
         />
-        <Select
-          placeholder="Tất cả trạng thái"
-          value={statusFilter || undefined}
-          onChange={(v) => setStatusFilter(v || '')}
-          style={{ width: 175 }}
-          allowClear
-          options={[
-            { label: 'Tất cả trạng thái', value: '' },
-            { label: 'Đang mở (Published)', value: 'published' },
-            { label: 'Bản nháp (Draft)', value: 'draft' },
-            { label: 'Đã đóng (Closed)', value: 'closed' },
-          ]}
-        />
+
+        <div className="filter-pills" role="group" aria-label="Lọc theo trạng thái kỳ thi">
+          {FILTER_OPTIONS.map((opt) => (
+            <button
+              key={opt.key || 'all'}
+              type="button"
+              className={`filter-pill-btn ${statusFilter === opt.key ? 'is-active' : ''}`}
+              aria-pressed={statusFilter === opt.key}
+              onClick={() => setStatusFilter(opt.key)}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <Card
@@ -344,21 +418,29 @@ export default function ExamsPage() {
           columns={columns}
           rowKey="id"
           loading={loading}
+          scroll={{ x: 'max-content' }}
+          locale={{
+            emptyText: (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description="Không có đề thi nào phù hợp"
+              />
+            ),
+          }}
           pagination={{
             ...pagination,
             showSizeChanger: false,
             onChange: (page) => fetchExams(page),
-            style: { padding: '12px 20px', margin: 0 },
+            showTotal: (total) => `Tổng cộng ${total} kỳ thi`,
           }}
         />
       </Card>
 
-      {/* Modal Preview Exam */}
       <Modal
         title={`Xem thử đề thi: ${previewExam?.exam?.title || ''}`}
         open={Boolean(previewExam)}
         onCancel={() => setPreviewExam(null)}
-        width={850}
+        width={880}
         footer={[
           <Button key="close" type="primary" onClick={() => setPreviewExam(null)}>
             Đóng
@@ -367,8 +449,15 @@ export default function ExamsPage() {
       >
         {previewExam && (
           <div>
-            <Descriptions bordered size="small" column={3} style={{ marginBottom: 16 }}>
-              <Descriptions.Item label="Mã đề">{previewExam.exam.exam_code}</Descriptions.Item>
+            <Descriptions
+              bordered
+              size="small"
+              column={{ xs: 1, sm: 2, md: 3 }}
+              style={{ marginBottom: 18 }}
+            >
+              <Descriptions.Item label="Mã đề">
+                <span className="classroom-code-pill">{previewExam.exam.exam_code}</span>
+              </Descriptions.Item>
               <Descriptions.Item label="Thời lượng">
                 {previewExam.exam.duration_minutes} phút
               </Descriptions.Item>
@@ -379,20 +468,26 @@ export default function ExamsPage() {
                 {previewExam.exam.total_score_scale} điểm
               </Descriptions.Item>
               <Descriptions.Item label="Hình thức">
-                {previewExam.exam.exam_type === 'fixed' ? 'Đề cố định' : 'Đề ma trận'}
+                <span
+                  className={`app-pill ${
+                    previewExam.exam.exam_type === 'fixed' ? 'app-pill--blue' : 'app-pill--purple'
+                  }`}
+                >
+                  {previewExam.exam.exam_type === 'fixed' ? 'Đề cố định' : 'Đề ma trận'}
+                </span>
               </Descriptions.Item>
               <Descriptions.Item label="Môn">{previewExam.exam.subject?.name}</Descriptions.Item>
             </Descriptions>
 
-            <div style={{ maxHeight: 520, overflowY: 'auto', paddingRight: 8 }}>
+            <div style={{ maxHeight: 520, overflowY: 'auto', paddingRight: 6 }}>
               {previewExam.questions.map((q) => (
                 <div
                   key={q.question_id || q.order}
                   style={{
-                    padding: 14,
-                    marginBottom: 12,
-                    border: '1px solid #e2e8f0',
-                    borderRadius: 10,
+                    padding: 16,
+                    marginBottom: 14,
+                    border: '1px solid var(--border-color)',
+                    borderRadius: 12,
                     background: '#f8fafc',
                   }}
                 >
@@ -400,60 +495,46 @@ export default function ExamsPage() {
                     style={{
                       display: 'flex',
                       justifyContent: 'space-between',
-                      marginBottom: 8,
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                      gap: 8,
+                      marginBottom: 10,
                     }}
                   >
-                    <strong style={{ color: '#0f172a' }}>
+                    <strong style={{ color: 'var(--text-primary)' }}>
                       Câu {q.order} ({q.score} điểm)
                     </strong>
                     <Space size={6}>
-                      <span className="app-pill app-pill--blue">{q.difficulty}</span>
+                      <span className="app-pill app-pill--blue">
+                        {DIFFICULTY_LABELS[q.difficulty] || q.difficulty}
+                      </span>
                       {q.category && <span className="app-pill app-pill--slate">{q.category}</span>}
                     </Space>
                   </div>
 
-                  <div style={{ marginBottom: 10, color: '#0f172a' }}>
+                  <div style={{ marginBottom: 10, color: 'var(--text-primary)', fontWeight: 500 }}>
                     <MathContent content={q.content} />
                   </div>
 
-                  <div>
+                  <div className="option-grid-2">
                     {q.options.map((opt) => (
                       <div
                         key={opt.id}
-                        style={{
-                          padding: '8px 12px',
-                          borderRadius: 8,
-                          marginBottom: 6,
-                          background: opt.is_correct ? '#f0fdf4' : '#ffffff',
-                          border: opt.is_correct ? '1px solid #bbf7d0' : '1px solid #e2e8f0',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 8,
-                        }}
+                        className={`option-mini-box ${opt.is_correct ? 'is-correct' : ''}`}
                       >
-                        <strong style={{ width: 22 }}>{opt.display_label}.</strong>
-                        <div style={{ flex: 1 }}>
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <strong>{opt.display_label}. </strong>
                           <MathContent content={opt.content} />
                         </div>
-                        {opt.is_correct && (
-                          <span className="app-pill app-pill--green">Đáp án đúng</span>
-                        )}
+                        {opt.is_correct && <CheckOutlined style={{ flexShrink: 0, marginTop: 3 }} />}
                       </div>
                     ))}
                   </div>
 
                   {q.explanation && (
-                    <div
-                      style={{
-                        marginTop: 8,
-                        padding: '8px 10px',
-                        borderRadius: 8,
-                        background: '#eff6ff',
-                        fontSize: 12,
-                        color: '#1d4ed8',
-                      }}
-                    >
-                      <strong>Giải thích:</strong> <MathContent content={q.explanation} />
+                    <div className="explanation-box">
+                      <strong>Giải thích: </strong>
+                      <MathContent content={q.explanation} />
                     </div>
                   )}
                 </div>

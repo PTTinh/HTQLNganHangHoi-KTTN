@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   Form,
@@ -13,13 +13,17 @@ import {
   Table,
   Space,
   Alert,
+  Spin,
   message,
 } from 'antd';
 import {
-  PlusOutlined,
-  DeleteOutlined,
-  CheckCircleOutlined,
+  ArrowLeftOutlined,
   ArrowRightOutlined,
+  CheckCircleOutlined,
+  CheckOutlined,
+  DeleteOutlined,
+  PlusOutlined,
+  SearchOutlined,
 } from '@ant-design/icons';
 import api from '../../api/client';
 import MathContent from '../../components/MathContent';
@@ -27,10 +31,17 @@ import PageHeader from '../../components/PageHeader';
 import DateTimeField from '../../components/DateTimeField';
 
 const STEP_LABELS = [
-  '1  Thông tin chung & Giám sát',
-  '2  Cấu hình Câu hỏi / Ma trận',
-  '3  Giao bài & Hoàn tất',
+  'Thông tin chung & Giám sát',
+  'Cấu hình Câu hỏi / Ma trận',
+  'Giao bài & Hoàn tất',
 ];
+
+const DIFFICULTY_META = {
+  remember: { label: 'Nhận biết', cls: 'app-pill--blue' },
+  understand: { label: 'Thông hiểu', cls: 'app-pill--green' },
+  apply: { label: 'Vận dụng', cls: 'app-pill--amber' },
+  high_apply: { label: 'Vận dụng cao', cls: 'app-pill--red' },
+};
 
 export default function ExamCreateEditPage() {
   const { id } = useParams();
@@ -42,6 +53,7 @@ export default function ExamCreateEditPage() {
   const [categories, setCategories] = useState([]);
   const [classrooms, setClassrooms] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [initializing, setInitializing] = useState(isEdit);
   const [hasExistingPassword, setHasExistingPassword] = useState(false);
   const [attemptsCount, setAttemptsCount] = useState(0);
   const [savedExamId, setSavedExamId] = useState(null);
@@ -55,14 +67,20 @@ export default function ExamCreateEditPage() {
   const examType = Form.useWatch('exam_type', form);
   const shuffleQuestions = Form.useWatch('shuffle_questions', form);
   const shuffleOptions = Form.useWatch('shuffle_options', form);
+  const watchedClassroomIds = Form.useWatch('classroom_ids', form);
+  const watchedDuration = Form.useWatch('duration_minutes', form);
+  const watchedScale = Form.useWatch('total_score_scale', form);
 
   const [availableQuestions, setAvailableQuestions] = useState([]);
+  const [loadingQuestions, setLoadingQuestions] = useState(false);
+  const [questionSearch, setQuestionSearch] = useState('');
   const [selectedQuestionIds, setSelectedQuestionIds] = useState([]);
 
   const [matrixRows, setMatrixRows] = useState([
     { category_id: null, difficulty: 'remember', question_count: 5, score_per_question: 1.0 },
   ]);
   const [matrixCheckResult, setMatrixCheckResult] = useState(null);
+  const [checkingMatrix, setCheckingMatrix] = useState(false);
 
   const fetchMeta = useCallback(async () => {
     try {
@@ -71,9 +89,9 @@ export default function ExamCreateEditPage() {
         api.get('/teacher/categories'),
         api.get('/teacher/classrooms', { params: { all: true } }),
       ]);
-      setSubjects(subRes.data);
-      setCategories(catRes.data);
-      setClassrooms(classRes.data);
+      setSubjects(subRes.data || []);
+      setCategories(catRes.data || []);
+      setClassrooms(classRes.data || []);
     } catch (err) {
       console.error(err);
     }
@@ -86,7 +104,7 @@ export default function ExamCreateEditPage() {
     ]);
 
   const loadExam = useCallback(async () => {
-    setLoading(true);
+    setInitializing(true);
     try {
       const res = await api.get(`/teacher/exams/${id}`);
       const ex = res.data;
@@ -126,7 +144,7 @@ export default function ExamCreateEditPage() {
     } catch {
       message.error('Không thể tải thông tin kỳ thi.');
     } finally {
-      setLoading(false);
+      setInitializing(false);
     }
   }, [id, form]);
 
@@ -141,13 +159,16 @@ export default function ExamCreateEditPage() {
   }, [isEdit, fetchMeta, loadExam]);
 
   const loadAvailableQuestions = async (subjectId) => {
+    setLoadingQuestions(true);
     try {
       const res = await api.get('/teacher/questions', {
         params: { per_page: 100, subject_id: subjectId },
       });
-      setAvailableQuestions(res.data.data);
+      setAvailableQuestions(res.data.data || []);
     } catch (err) {
       console.error(err);
+    } finally {
+      setLoadingQuestions(false);
     }
   };
 
@@ -162,7 +183,7 @@ export default function ExamCreateEditPage() {
       loadAvailableQuestions(currentSubjectId);
       setCurrentStep(1);
     } catch {
-      // Form validation error
+      // Form validation handled inline
     }
   };
 
@@ -184,11 +205,12 @@ export default function ExamCreateEditPage() {
 
   const handleMatrixChange = (index, field, value) => {
     const updated = [...matrixRows];
-    updated[index][field] = value;
+    updated[index] = { ...updated[index], [field]: value };
     setMatrixRows(updated);
   };
 
   const handleCheckMatrix = async () => {
+    setCheckingMatrix(true);
     try {
       const res = await api.post('/teacher/exams/matrix/check', { matrices: matrixRows });
       setMatrixCheckResult(res.data);
@@ -199,8 +221,35 @@ export default function ExamCreateEditPage() {
       }
     } catch (err) {
       message.error(err.response?.data?.message || 'Lỗi kiểm tra ma trận.');
+    } finally {
+      setCheckingMatrix(false);
     }
   };
+
+  const matrixTotals = useMemo(() => {
+    const count = matrixRows.reduce((sum, r) => sum + Number(r.question_count || 0), 0);
+    const points = matrixRows.reduce(
+      (sum, r) => sum + Number(r.question_count || 0) * Number(r.score_per_question || 0),
+      0
+    );
+    return { count, points: Number(points.toFixed(2)) };
+  }, [matrixRows]);
+
+  const filteredQuestions = useMemo(() => {
+    const q = questionSearch.trim().toLowerCase();
+    if (!q) return availableQuestions;
+    return availableQuestions.filter(
+      (item) =>
+        item.content?.toLowerCase().includes(q) || item.category?.name?.toLowerCase().includes(q)
+    );
+  }, [availableQuestions, questionSearch]);
+
+  const selectedClassroomStats = useMemo(() => {
+    const selectedSet = new Set(watchedClassroomIds || []);
+    const matched = classrooms.filter((c) => selectedSet.has(c.id));
+    const students = matched.reduce((sum, c) => sum + (c.total_students || 0), 0);
+    return { count: matched.length, students };
+  }, [classrooms, watchedClassroomIds]);
 
   const handleFinish = async () => {
     try {
@@ -260,15 +309,29 @@ export default function ExamCreateEditPage() {
     }
   };
 
+  if (initializing) {
+    return (
+      <div style={{ textAlign: 'center', padding: 80 }}>
+        <Spin size="large" />
+      </div>
+    );
+  }
+
   return (
     <div>
       <PageHeader
         title={isEdit ? 'Chỉnh sửa Kỳ thi' : 'Tạo mới Kỳ thi'}
+        subtitle="Thiết lập thông tin chung, cấu hình câu hỏi hoặc ma trận đề và giao bài cho lớp học."
         backText="Quay lại danh sách đề thi"
         onBack={() => navigate('/teacher/exams')}
         extra={
-          <Button type="primary" loading={loading} onClick={handleFinish}>
-            {isEdit ? 'Lưu cập nhật' : 'Lưu bản nháp'}
+          <Button
+            type="primary"
+            icon={<CheckCircleOutlined />}
+            loading={loading}
+            onClick={handleFinish}
+          >
+            {isEdit ? 'Lưu cập nhật' : 'Hoàn tất & Lưu kỳ thi'}
           </Button>
         }
       />
@@ -276,29 +339,31 @@ export default function ExamCreateEditPage() {
       {structureLocked && (
         <div className="soft-banner soft-banner--blue" style={{ marginBottom: 16 }}>
           <span>
-            Kỳ thi đã có thí sinh dự thi. Chỉ có thể sửa tiêu đề, mô tả, hạn kết thúc, cách tính điểm và chế độ xem kết quả.
+            Kỳ thi đã có thí sinh dự thi ({attemptsCount} lượt). Chỉ có thể sửa tiêu đề, mô tả,
+            hạn kết thúc, cách tính điểm và chế độ xem kết quả.
           </span>
         </div>
       )}
 
-      {/* Horizontal Stepper Bar matching Figma */}
+      {/* Horizontal Stepper Bar matching Canva Page 13 */}
       <div
         className="app-card exam-stepper"
         style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(3, 1fr)',
-          overflow: 'hidden',
+          padding: '10px 14px',
           marginBottom: 20,
         }}
       >
         {STEP_LABELS.map((label, idx) => {
           const isActive = currentStep === idx;
+          const isCompleted = currentStep > idx;
+          const isDisabled = idx === 1 && structureLocked;
           return (
             <button
               key={label}
               type="button"
+              disabled={isDisabled}
               onClick={() => {
-                if (idx === 1 && structureLocked) return;
+                if (isDisabled) return;
                 if (idx > 0 && currentStep === 0) {
                   if (idx === 1) handleNextFromStep0();
                   else setCurrentStep(idx);
@@ -308,18 +373,49 @@ export default function ExamCreateEditPage() {
               }}
               style={{
                 border: 'none',
-                borderBottom: `2px solid ${isActive ? '#2563eb' : 'transparent'}`,
-                background: '#ffffff',
-                padding: '15px 16px',
-                fontSize: 13,
-                fontWeight: isActive ? 700 : 500,
-                color: isActive ? '#2563eb' : '#64748b',
-                cursor: idx === 1 && structureLocked ? 'not-allowed' : 'pointer',
+                borderRadius: 10,
+                background: isActive ? '#eef4ff' : 'transparent',
+                padding: '10px 14px',
+                fontSize: 13.5,
+                fontWeight: isActive ? 700 : 600,
+                color: isDisabled
+                  ? '#94a3b8'
+                  : isActive
+                  ? 'var(--brand-primary)'
+                  : isCompleted
+                  ? 'var(--text-primary)'
+                  : 'var(--text-muted)',
+                cursor: isDisabled ? 'not-allowed' : 'pointer',
                 fontFamily: 'inherit',
-                transition: 'color 0.15s ease',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 10,
+                transition: 'all 0.15s ease',
               }}
             >
-              {label}
+              <span
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: '50%',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  flexShrink: 0,
+                  background: isActive
+                    ? 'var(--brand-primary)'
+                    : isCompleted
+                    ? '#dcfce7'
+                    : '#e2e8f0',
+                  color: isActive ? '#ffffff' : isCompleted ? '#15803d' : '#475569',
+                }}
+              >
+                {isCompleted ? <CheckOutlined /> : idx + 1}
+              </span>
+              <span>{label}</span>
             </button>
           );
         })}
@@ -349,7 +445,7 @@ export default function ExamCreateEditPage() {
               <Card
                 className="app-card"
                 variant="borderless"
-                title="Thông tin cơ bản"
+                title="1. Thông tin cơ bản"
                 style={{ height: '100%' }}
               >
                 <Form.Item
@@ -375,27 +471,50 @@ export default function ExamCreateEditPage() {
                   />
                 </Form.Item>
 
-                <Form.Item
-                  name="exam_type"
-                  label="Hình thức sinh đề"
-                  rules={[{ required: true }]}
-                >
-                  <Select
-                    disabled={isEdit || Boolean(savedExamId)}
-                    options={[
-                      {
-                        label: 'Đề sinh tự động theo Ma trận nhận thức Bloom',
-                        value: 'matrix',
-                      },
-                      {
-                        label: 'Đề thi cố định - Toàn bộ học sinh chung bộ câu hỏi',
-                        value: 'fixed',
-                      },
-                    ]}
-                  />
-                </Form.Item>
+                <Row gutter={12}>
+                  <Col xs={24} sm={16}>
+                    <Form.Item
+                      name="exam_type"
+                      label="Hình thức sinh đề"
+                      rules={[{ required: true }]}
+                    >
+                      <Select
+                        disabled={isEdit || Boolean(savedExamId)}
+                        options={[
+                          {
+                            label: 'Tự động theo Ma trận Bloom',
+                            value: 'matrix',
+                          },
+                          {
+                            label: 'Đề thi cố định (chung bộ câu hỏi)',
+                            value: 'fixed',
+                          },
+                        ]}
+                      />
+                    </Form.Item>
+                  </Col>
+                  <Col xs={24} sm={8}>
+                    <Form.Item
+                      name="total_score_scale"
+                      label="Thang điểm"
+                      rules={[{ required: true }]}
+                    >
+                      <InputNumber
+                        disabled={structureLocked}
+                        min={1}
+                        max={100}
+                        step={0.5}
+                        style={{ width: '100%' }}
+                      />
+                    </Form.Item>
+                  </Col>
+                </Row>
 
-                <Form.Item name="description" label="Ghi chú / Hướng dẫn thí sinh" style={{ marginBottom: 0 }}>
+                <Form.Item
+                  name="description"
+                  label="Ghi chú / Hướng dẫn thí sinh (tùy chọn)"
+                  style={{ marginBottom: 0 }}
+                >
                   <Input.TextArea rows={4} placeholder="Hướng dẫn làm bài thi cho học sinh..." />
                 </Form.Item>
               </Card>
@@ -405,14 +524,14 @@ export default function ExamCreateEditPage() {
               <Card
                 className="app-card"
                 variant="borderless"
-                title="Cấu hình Ca thi & Chống gian lận"
+                title="2. Cấu hình Ca thi & Chống gian lận"
                 style={{ height: '100%' }}
               >
                 <Row gutter={12}>
                   <Col xs={12}>
                     <Form.Item
                       name="duration_minutes"
-                      label="Thời gian làm bài (phút)"
+                      label="Thời lượng (phút)"
                       rules={[{ required: true }]}
                     >
                       <InputNumber
@@ -426,7 +545,7 @@ export default function ExamCreateEditPage() {
                   <Col xs={12}>
                     <Form.Item
                       name="max_attempts"
-                      label="Số lần làm bài tối đa"
+                      label="Số lượt làm tối đa (0 = ∞)"
                       rules={[{ required: true }]}
                     >
                       <InputNumber disabled={structureLocked} min={0} style={{ width: '100%' }} />
@@ -455,7 +574,9 @@ export default function ExamCreateEditPage() {
                           validator(_, value) {
                             return !value || new Date(value) > new Date(getFieldValue('start_time'))
                               ? Promise.resolve()
-                              : Promise.reject(new Error('Thời gian đóng đề phải sau thời gian mở đề.'));
+                              : Promise.reject(
+                                  new Error('Thời gian đóng đề phải sau thời gian mở đề.')
+                                );
                           },
                         }),
                       ]}
@@ -511,10 +632,7 @@ export default function ExamCreateEditPage() {
                       name="access_password"
                       label={hasExistingPassword ? 'Đổi mật khẩu (đang bật)' : 'Mật khẩu phòng thi'}
                     >
-                      <Input.Password
-                        disabled={structureLocked}
-                        placeholder="Tùy chọn"
-                      />
+                      <Input.Password disabled={structureLocked} placeholder="Tùy chọn" />
                     </Form.Item>
                   </Col>
                 </Row>
@@ -529,33 +647,41 @@ export default function ExamCreateEditPage() {
                   </Form.Item>
                 )}
 
-                <Row gutter={12} style={{ marginTop: 4 }}>
-                  <Col xs={12}>
-                    <Form.Item
-                      name="shuffle_questions"
-                      label="Đảo thứ tự câu hỏi"
-                      valuePropName="checked"
-                      style={{ marginBottom: 0 }}
-                    >
-                      <Switch disabled={structureLocked} />
-                    </Form.Item>
-                  </Col>
-                  <Col xs={12}>
-                    <Form.Item
-                      name="shuffle_options"
-                      label="Đảo đáp án A, B, C, D"
-                      valuePropName="checked"
-                      style={{ marginBottom: 0 }}
-                    >
-                      <Switch disabled={structureLocked} />
-                    </Form.Item>
-                  </Col>
-                </Row>
+                <div
+                  style={{
+                    padding: '12px 14px',
+                    background: '#f8fafc',
+                    borderRadius: 10,
+                    border: '1px solid var(--border-color)',
+                  }}
+                >
+                  <Row gutter={12}>
+                    <Col xs={12}>
+                      <Form.Item
+                        name="shuffle_questions"
+                        label="Đảo thứ tự câu hỏi"
+                        valuePropName="checked"
+                        style={{ marginBottom: 0 }}
+                      >
+                        <Switch disabled={structureLocked} />
+                      </Form.Item>
+                    </Col>
+                    <Col xs={12}>
+                      <Form.Item
+                        name="shuffle_options"
+                        label="Đảo đáp án A, B, C, D"
+                        valuePropName="checked"
+                        style={{ marginBottom: 0 }}
+                      >
+                        <Switch disabled={structureLocked} />
+                      </Form.Item>
+                    </Col>
+                  </Row>
+                </div>
               </Card>
             </Col>
           </Row>
 
-          {/* Bottom Summary Bar matching Figma */}
           <div
             style={{
               display: 'flex',
@@ -566,46 +692,26 @@ export default function ExamCreateEditPage() {
               marginTop: 20,
             }}
           >
-            <div
-              className="app-card"
-              style={{
-                padding: '10px 18px',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 20,
-                flexWrap: 'wrap',
-                fontSize: 13,
-                color: '#2563eb',
-                fontWeight: 500,
-              }}
-            >
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <span
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: '50%',
-                    background: shuffleQuestions ? '#2563eb' : '#94a3b8',
-                  }}
-                />
-                Đảo thứ tự câu hỏi: {shuffleQuestions ? 'Bật' : 'Tắt'}
-              </span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <span
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: '50%',
-                    background: shuffleOptions ? '#2563eb' : '#94a3b8',
-                  }}
-                />
-                Đảo đáp án A, B, C, D: {shuffleOptions ? 'Bật' : 'Tắt'}
-              </span>
+            <div className="soft-banner soft-banner--blue" style={{ padding: '10px 16px' }}>
+              <Space size={16} wrap>
+                <span>
+                  Đảo thứ tự câu hỏi: <strong>{shuffleQuestions ? 'Bật' : 'Tắt'}</strong>
+                </span>
+                <span>·</span>
+                <span>
+                  Đảo đáp án A, B, C, D: <strong>{shuffleOptions ? 'Bật' : 'Tắt'}</strong>
+                </span>
+              </Space>
             </div>
 
-            <Button type="primary" size="large" onClick={handleNextFromStep0}>
-              {structureLocked ? 'Tiếp tục: Giao bài & Lưu' : 'Tiếp tục: Cấu hình câu hỏi'}{' '}
-              <ArrowRightOutlined style={{ fontSize: 12, marginLeft: 4 }} />
+            <Button
+              type="primary"
+              size="large"
+              icon={<ArrowRightOutlined />}
+              iconPlacement="end"
+              onClick={handleNextFromStep0}
+            >
+              {structureLocked ? 'Tiếp tục: Giao bài & Lưu' : 'Tiếp tục: Cấu hình câu hỏi'}
             </Button>
           </div>
         </Form>
@@ -624,14 +730,36 @@ export default function ExamCreateEditPage() {
               </span>
             }
           >
-            <p style={{ color: '#64748b', fontSize: 13, marginBottom: 16 }}>
-              Toàn bộ học sinh sẽ làm chung bộ câu hỏi này (có thể xáo trộn thứ tự theo cấu hình).
-            </p>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 12,
+                marginBottom: 16,
+              }}
+            >
+              <span style={{ color: 'var(--text-muted)', fontSize: 13 }}>
+                Toàn bộ học sinh sẽ làm chung bộ câu hỏi này (có thể xáo trộn thứ tự theo cấu
+                hình).
+              </span>
+              <Input
+                placeholder="Lọc nhanh theo nội dung hoặc chương..."
+                prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+                value={questionSearch}
+                onChange={(e) => setQuestionSearch(e.target.value)}
+                style={{ width: 280 }}
+                allowClear
+              />
+            </div>
 
             <Table
               className="app-table"
-              dataSource={availableQuestions}
+              dataSource={filteredQuestions}
+              loading={loadingQuestions}
               rowKey="id"
+              scroll={{ x: 'max-content' }}
               rowSelection={{
                 selectedRowKeys: selectedQuestionIds,
                 onChange: setSelectedQuestionIds,
@@ -645,13 +773,20 @@ export default function ExamCreateEditPage() {
                 {
                   title: 'Độ khó',
                   dataIndex: 'difficulty',
-                  width: 130,
-                  render: (diff) => <span className="app-pill app-pill--blue">{diff}</span>,
+                  width: 145,
+                  render: (diff) => {
+                    const meta = DIFFICULTY_META[diff] || {
+                      label: diff,
+                      cls: 'app-pill--slate',
+                    };
+                    return <span className={`app-pill ${meta.cls}`}>{meta.label}</span>;
+                  },
                 },
                 {
                   title: 'Chương',
                   dataIndex: ['category', 'name'],
-                  width: 190,
+                  width: 210,
+                  render: (name) => name || '—',
                 },
               ]}
               pagination={{ pageSize: 8 }}
@@ -663,27 +798,33 @@ export default function ExamCreateEditPage() {
             variant="borderless"
             title="Thiết lập Ma trận nhận thức Bloom"
             extra={
-              <Space>
+              <Space wrap>
                 <Button icon={<PlusOutlined />} onClick={handleAddMatrixRow}>
                   Thêm dòng ma trận
                 </Button>
-                <Button type="primary" ghost onClick={handleCheckMatrix}>
+                <Button
+                  type="primary"
+                  ghost
+                  loading={checkingMatrix}
+                  onClick={handleCheckMatrix}
+                >
                   Kiểm tra số lượng khả dụng
                 </Button>
               </Space>
             }
           >
-            <p style={{ color: '#64748b', fontSize: 13, marginBottom: 16 }}>
-              Hệ thống sẽ tự động bốc ngẫu nhiên số lượng câu hỏi theo từng Chương và Mức độ khó cho mỗi thí sinh khi bấm bắt đầu làm bài.
+            <p style={{ color: 'var(--text-muted)', fontSize: 13, marginBottom: 16 }}>
+              Hệ thống sẽ tự động bốc ngẫu nhiên số lượng câu hỏi theo từng Chương và Mức độ khó cho
+              mỗi thí sinh khi bắt đầu làm bài.
             </p>
 
             {matrixCheckResult && (
               <Alert
                 type={matrixCheckResult.is_valid ? 'success' : 'error'}
                 showIcon
-                message={
+                title={
                   matrixCheckResult.is_valid
-                    ? `Ma trận hợp lệ: Tổng ${matrixCheckResult.total_questions} câu hỏi, quy đổi điểm ${matrixCheckResult.total_score}.`
+                    ? `Ma trận hợp lệ: Tổng ${matrixCheckResult.total_questions} câu hỏi, tổng điểm ${matrixCheckResult.total_score}.`
                     : 'Cảnh báo: Kho câu hỏi không đủ số lượng để đáp ứng cấu hình ma trận này!'
                 }
                 style={{ marginBottom: 16 }}
@@ -691,9 +832,28 @@ export default function ExamCreateEditPage() {
             )}
 
             {matrixRows.map((row, idx) => (
-              <Row key={idx} gutter={[12, 10]} align="bottom" style={{ marginBottom: 14 }}>
-                <Col xs={24} md={8}>
-                  <label style={{ display: 'block', fontSize: 12, color: '#64748b', marginBottom: 4 }}>
+              <Row
+                key={idx}
+                gutter={[12, 10]}
+                align="bottom"
+                style={{
+                  marginBottom: 12,
+                  padding: 12,
+                  background: '#f8fafc',
+                  borderRadius: 10,
+                  border: '1px solid var(--border-color)',
+                }}
+              >
+                <Col xs={24} md={9}>
+                  <label
+                    style={{
+                      display: 'block',
+                      fontSize: 12,
+                      fontWeight: 600,
+                      color: 'var(--text-muted)',
+                      marginBottom: 4,
+                    }}
+                  >
                     Chương / Chủ đề:
                   </label>
                   <Select
@@ -705,7 +865,15 @@ export default function ExamCreateEditPage() {
                   />
                 </Col>
                 <Col xs={12} md={6}>
-                  <label style={{ display: 'block', fontSize: 12, color: '#64748b', marginBottom: 4 }}>
+                  <label
+                    style={{
+                      display: 'block',
+                      fontSize: 12,
+                      fontWeight: 600,
+                      color: 'var(--text-muted)',
+                      marginBottom: 4,
+                    }}
+                  >
                     Mức độ Bloom:
                   </label>
                   <Select
@@ -713,16 +881,24 @@ export default function ExamCreateEditPage() {
                     value={row.difficulty}
                     onChange={(val) => handleMatrixChange(idx, 'difficulty', val)}
                     options={[
-                      { label: 'Nhận biết (Remember)', value: 'remember' },
-                      { label: 'Thông hiểu (Understand)', value: 'understand' },
-                      { label: 'Vận dụng (Apply)', value: 'apply' },
-                      { label: 'Vận dụng cao (High Apply)', value: 'high_apply' },
+                      { label: 'Nhận biết', value: 'remember' },
+                      { label: 'Thông hiểu', value: 'understand' },
+                      { label: 'Vận dụng', value: 'apply' },
+                      { label: 'Vận dụng cao', value: 'high_apply' },
                     ]}
                   />
                 </Col>
-                <Col xs={6} md={4}>
-                  <label style={{ display: 'block', fontSize: 12, color: '#64748b', marginBottom: 4 }}>
-                    Số lượng câu:
+                <Col xs={6} md={3}>
+                  <label
+                    style={{
+                      display: 'block',
+                      fontSize: 12,
+                      fontWeight: 600,
+                      color: 'var(--text-muted)',
+                      marginBottom: 4,
+                    }}
+                  >
+                    Số lượng:
                   </label>
                   <InputNumber
                     min={1}
@@ -733,8 +909,16 @@ export default function ExamCreateEditPage() {
                   />
                 </Col>
                 <Col xs={6} md={4}>
-                  <label style={{ display: 'block', fontSize: 12, color: '#64748b', marginBottom: 4 }}>
-                    Điểm mỗi câu:
+                  <label
+                    style={{
+                      display: 'block',
+                      fontSize: 12,
+                      fontWeight: 600,
+                      color: 'var(--text-muted)',
+                      marginBottom: 4,
+                    }}
+                  >
+                    Điểm / câu:
                   </label>
                   <InputNumber
                     min={0.1}
@@ -744,55 +928,154 @@ export default function ExamCreateEditPage() {
                     onChange={(val) => handleMatrixChange(idx, 'score_per_question', val)}
                   />
                 </Col>
-                <Col xs={24} md={2}>
+                <Col xs={24} md={2} style={{ textAlign: 'right' }}>
                   {matrixRows.length > 1 && (
                     <Button
                       danger
                       icon={<DeleteOutlined />}
                       onClick={() => handleRemoveMatrixRow(idx)}
+                      aria-label="Xóa dòng ma trận"
                     />
                   )}
                 </Col>
               </Row>
             ))}
+
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: 16,
+                marginTop: 14,
+                fontSize: 13.5,
+                fontWeight: 700,
+                color: 'var(--brand-primary)',
+              }}
+            >
+              <span>
+                Tổng: {matrixTotals.count} câu | {matrixTotals.points} điểm
+              </span>
+            </div>
           </Card>
         )}
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 20 }}>
-          <Button onClick={() => setCurrentStep(0)}>Quay lại</Button>
-          <Button type="primary" size="large" onClick={() => setCurrentStep(2)}>
-            Tiếp tục: Giao bài cho lớp <ArrowRightOutlined style={{ fontSize: 12, marginLeft: 4 }} />
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 12,
+            marginTop: 20,
+          }}
+        >
+          <Button icon={<ArrowLeftOutlined />} onClick={() => setCurrentStep(0)}>
+            Quay lại
+          </Button>
+          <Button
+            type="primary"
+            size="large"
+            icon={<ArrowRightOutlined />}
+            iconPlacement="end"
+            onClick={() => setCurrentStep(2)}
+          >
+            Tiếp tục: Giao bài cho lớp
           </Button>
         </div>
       </div>
 
       {/* Step 2: Classroom Assignment */}
       <div style={{ display: currentStep === 2 ? 'block' : 'none' }}>
-        <Card className="app-card" variant="borderless" title="Giao đề thi cho các lớp học">
-          <Form form={form} layout="vertical" requiredMark={false}>
-            <Form.Item name="classroom_ids" label="Chọn các lớp học tham gia kỳ thi này">
-              <Select
-                mode="multiple"
-                disabled={structureLocked}
-                placeholder="Chọn lớp học"
-                style={{ width: '100%' }}
-                options={classrooms.map((c) => ({
-                  label: `${c.name} (${c.class_code}) - ${c.total_students || 0} học sinh`,
-                  value: c.id,
-                }))}
-              />
-            </Form.Item>
-          </Form>
+        <Row gutter={[20, 20]}>
+          <Col xs={24} lg={15}>
+            <Card
+              className="app-card"
+              variant="borderless"
+              title="Giao đề thi cho các lớp học"
+              style={{ height: '100%' }}
+            >
+              <Form form={form} layout="vertical" requiredMark={false}>
+                <Form.Item name="classroom_ids" label="Chọn các lớp học tham gia kỳ thi này">
+                  <Select
+                    mode="multiple"
+                    disabled={structureLocked}
+                    placeholder="Chọn lớp học"
+                    style={{ width: '100%' }}
+                    options={classrooms.map((c) => ({
+                      label: `${c.name} (${c.class_code}) - ${c.total_students || 0} HS`,
+                      value: c.id,
+                    }))}
+                  />
+                </Form.Item>
+              </Form>
 
-          <div className="soft-banner soft-banner--blue" style={{ marginTop: 12 }}>
-            <span>
-              <strong>Thông báo phân phối đề:</strong> Chỉ những học sinh có trạng thái &ldquo;Đã duyệt&rdquo; trong các lớp học được chọn mới có quyền truy cập làm bài thi này.
-            </span>
-          </div>
-        </Card>
+              <div className="soft-banner soft-banner--blue" style={{ marginTop: 12 }}>
+                <span>
+                  <strong>Thông báo phân phối đề:</strong> Chỉ những học sinh có trạng thái
+                  &ldquo;Đã duyệt&rdquo; trong các lớp học được chọn mới có quyền truy cập làm bài
+                  thi này.
+                </span>
+              </div>
+            </Card>
+          </Col>
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 20 }}>
-          <Button onClick={() => setCurrentStep(structureLocked ? 0 : 1)}>Quay lại</Button>
+          <Col xs={24} lg={9}>
+            <Card
+              className="app-card"
+              variant="borderless"
+              title="Tổng quan cấu hình kỳ thi"
+              style={{ height: '100%' }}
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: 13.5 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--text-muted)' }}>Số lớp được chọn</span>
+                  <strong style={{ color: 'var(--text-primary)' }}>
+                    {selectedClassroomStats.count} lớp
+                  </strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--text-muted)' }}>Tổng số học sinh</span>
+                  <strong style={{ color: 'var(--text-primary)' }}>
+                    {selectedClassroomStats.students} HS
+                  </strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--text-muted)' }}>Tổng số câu hỏi</span>
+                  <strong style={{ color: 'var(--text-primary)' }}>
+                    {examType === 'fixed' ? selectedQuestionIds.length : matrixTotals.count} câu
+                  </strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--text-muted)' }}>Thang điểm quy đổi</span>
+                  <strong style={{ color: 'var(--brand-primary)' }}>
+                    {watchedScale || 10} điểm
+                  </strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--text-muted)' }}>Thời lượng làm bài</span>
+                  <strong style={{ color: 'var(--text-primary)' }}>
+                    {watchedDuration || 45} phút
+                  </strong>
+                </div>
+              </div>
+            </Card>
+          </Col>
+        </Row>
+
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 12,
+            marginTop: 20,
+          }}
+        >
+          <Button
+            icon={<ArrowLeftOutlined />}
+            onClick={() => setCurrentStep(structureLocked ? 0 : 1)}
+          >
+            Quay lại
+          </Button>
           <Button
             type="primary"
             size="large"
@@ -800,7 +1083,7 @@ export default function ExamCreateEditPage() {
             loading={loading}
             onClick={handleFinish}
           >
-            {isEdit ? 'Lưu cập nhật kỳ thi' : 'Hoàn tất & Lưu kỳ thi'}
+            {isEdit ? 'Lưu toàn bộ thay đổi' : 'Hoàn tất & Lưu kỳ thi'}
           </Button>
         </div>
       </div>

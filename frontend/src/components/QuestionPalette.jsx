@@ -3,6 +3,7 @@ import { FlagOutlined } from '@ant-design/icons';
 export default function QuestionPalette({ questions, answers, flags, currentIndex, onSelect }) {
   const answeredCount = questions.filter((q) => Boolean(answers[q.question_id])).length;
   const flaggedCount = questions.filter((q) => flags[q.question_id]).length;
+  const unansweredCount = Math.max(0, questions.length - answeredCount);
 
   return (
     <div>
@@ -27,9 +28,9 @@ export default function QuestionPalette({ questions, answers, flags, currentInde
         })}
       </div>
       <div className="question-palette-legend">
-        <span><i className="palette-dot palette-dot--answered" />Đã trả lời ({answeredCount})</span>
-        <span><FlagOutlined style={{ color: 'var(--warning)' }} />Đánh dấu xem lại ({flaggedCount})</span>
-        <span><i className="palette-dot" />Chưa trả lời ({questions.length - answeredCount})</span>
+        <span><i className="palette-dot palette-dot--answered" />Đã làm ({answeredCount})</span>
+        <span><i className="palette-dot palette-dot--flagged" />Cần xem lại ({flaggedCount})</span>
+        <span><i className="palette-dot" />Chưa làm ({unansweredCount})</span>
       </div>
     </div>
   );

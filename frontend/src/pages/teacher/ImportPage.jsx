@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Upload,
   Button,
@@ -13,16 +13,23 @@ import {
   Modal,
   Form,
   Table,
+  Empty,
   message,
   Popconfirm,
 } from 'antd';
 import {
-  FileWordOutlined,
-  FilePdfOutlined,
+  CloudUploadOutlined,
+  DeleteOutlined,
   ExclamationCircleOutlined,
-  SaveOutlined,
-  CheckCircleOutlined,
+  FilePdfOutlined,
+  FileWordOutlined,
+  FolderOpenOutlined,
   FormOutlined,
+  QuestionCircleOutlined,
+  ReloadOutlined,
+  SaveOutlined,
+  SearchOutlined,
+  CheckCircleOutlined,
 } from '@ant-design/icons';
 import api from '../../api/client';
 import { renderAsync } from 'docx-preview';
@@ -32,9 +39,12 @@ import DateTimeField from '../../components/DateTimeField';
 
 export default function ImportPage() {
   const [uploading, setUploading] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [savingDraft, setSavingDraft] = useState(false);
   const [importResult, setImportResult] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [onlyErrors, setOnlyErrors] = useState(false);
+  const [reviewSearch, setReviewSearch] = useState('');
   const [categories, setCategories] = useState([]);
   const [classrooms, setClassrooms] = useState([]);
   const [subjects, setSubjects] = useState([]);
@@ -56,11 +66,11 @@ export default function ImportPage() {
         api.get('/teacher/classrooms', { params: { all: true } }),
         api.get('/subjects', { params: { all: true } }),
       ]);
-      setCategories(catRes.data);
-      setClassrooms(classRes.data);
-      setSubjects(subRes.data);
+      setCategories(catRes.data || []);
+      setClassrooms(classRes.data || []);
+      setSubjects(subRes.data || []);
 
-      if (catRes.data.length > 0) {
+      if (catRes.data?.length > 0) {
         setBatchCatId(catRes.data[0].id);
       }
     } catch (err) {
@@ -69,11 +79,14 @@ export default function ImportPage() {
   }, []);
 
   const fetchHistory = useCallback(async () => {
+    setHistoryLoading(true);
     try {
       const res = await api.get('/teacher/imports');
       setImportHistory(res.data.data || []);
     } catch (err) {
       console.error(err);
+    } finally {
+      setHistoryLoading(false);
     }
   }, []);
 
@@ -116,6 +129,7 @@ export default function ImportPage() {
     setImportResult(null);
     setQuestions([]);
     setOnlyErrors(false);
+    setReviewSearch('');
     fetchHistory();
   };
 
@@ -134,6 +148,7 @@ export default function ImportPage() {
     try {
       const res = await api.get(`/teacher/imports/${id}`);
       setOnlyErrors(false);
+      setReviewSearch('');
       setImportResult(res.data);
       const firstCatId = categories[0]?.id || null;
       const loadedQs = (res.data.draft_questions || []).map((q) => ({
@@ -157,6 +172,7 @@ export default function ImportPage() {
 
   const handleSaveDraftProgress = async () => {
     if (!importResult?.import_id) return;
+    setSavingDraft(true);
     try {
       await api.put(`/teacher/imports/${importResult.import_id}/draft`, {
         questions,
@@ -165,6 +181,8 @@ export default function ImportPage() {
       fetchHistory();
     } catch {
       message.error('Không thể lưu bản nháp.');
+    } finally {
+      setSavingDraft(false);
     }
   };
 
@@ -174,6 +192,7 @@ export default function ImportPage() {
 
     setUploading(true);
     setOnlyErrors(false);
+    setReviewSearch('');
     setImportResult(null);
     try {
       const res = await api.post('/teacher/imports/parse', formData, {
@@ -204,14 +223,16 @@ export default function ImportPage() {
 
   const updateQuestion = (index, field, value, overrides = {}) => {
     const q = { ...questions[index], ...overrides, [field]: value };
-    const updated = questions.map((question, questionIndex) => questionIndex === index ? q : question);
+    const updated = questions.map((question, questionIndex) =>
+      questionIndex === index ? q : question
+    );
     const errors = [...(q.answer_key_errors || [])];
     if (!q.content || !q.content.trim()) errors.push('Nội dung câu hỏi bị trống.');
     const labels = (q.options || []).map((o) => o.label);
     const missing = ['A', 'B', 'C', 'D'].filter((label) => !labels.includes(label));
     if (missing.length) errors.push(`Thiếu phương án: ${missing.join(', ')}.`);
     [...new Set(labels)].forEach((label) => {
-      const count = labels.filter((value) => value === label).length;
+      const count = labels.filter((valueItem) => valueItem === label).length;
       if (count > 1) errors.push(`Nhãn phương án ${label} bị trùng (${count} lần).`);
     });
     (q.options || []).forEach((option) => {
@@ -235,7 +256,10 @@ export default function ImportPage() {
   };
 
   const handleSelectCorrectOption = (qIndex, optIndex) => {
-    const opts = questions[qIndex].options.map((option, index) => ({ ...option, is_correct: index === optIndex }));
+    const opts = questions[qIndex].options.map((option, index) => ({
+      ...option,
+      is_correct: index === optIndex,
+    }));
     updateQuestion(qIndex, 'options', opts, { answer_key_errors: [] });
   };
 
@@ -247,6 +271,13 @@ export default function ImportPage() {
 
   const totalValid = questions.filter((q) => !q.has_error).length;
   const totalErrors = questions.length - totalValid;
+
+  const filteredQuestionEntries = useMemo(() => {
+    const query = reviewSearch.trim().toLowerCase();
+    return questions
+      .map((q, idx) => ({ q, idx }))
+      .filter(({ q }) => (!onlyErrors || q.has_error) && (!query || q.content?.toLowerCase().includes(query)));
+  }, [questions, onlyErrors, reviewSearch]);
 
   const handleConfirmSave = async (examData = null) => {
     if (totalErrors > 0) {
@@ -286,18 +317,18 @@ export default function ImportPage() {
 
   const historyColumns = [
     {
-      title: 'Tài liệu',
+      title: 'Tên file',
       dataIndex: 'original_filename',
       key: 'original_filename',
       render: (name, item) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <span
             style={{
-              width: 28,
-              height: 28,
-              borderRadius: 6,
-              background: item.file_type === 'docx' ? '#eff6ff' : '#fef2f2',
-              color: item.file_type === 'docx' ? '#2563eb' : '#dc2626',
+              width: 32,
+              height: 32,
+              borderRadius: 8,
+              background: item.file_type === 'docx' ? '#e0edff' : '#fee2e2',
+              color: item.file_type === 'docx' ? '#2269eb' : '#dc2626',
               fontSize: 11,
               fontWeight: 700,
               display: 'inline-flex',
@@ -308,21 +339,29 @@ export default function ImportPage() {
           >
             {item.file_type === 'docx' ? 'W' : 'PDF'}
           </span>
-          <span style={{ fontWeight: 600, color: '#0f172a' }}>{name}</span>
+          <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{name}</span>
         </div>
+      ),
+    },
+    {
+      title: 'Ngày tải lên',
+      dataIndex: 'created_at',
+      key: 'created_at',
+      width: 175,
+      render: (t) => (
+        <span style={{ color: 'var(--text-muted)', fontSize: 12.5 }}>
+          {new Date(t).toLocaleString('vi-VN')}
+        </span>
       ),
     },
     {
       title: 'Trạng thái',
       dataIndex: 'status',
       key: 'status',
-      render: (status, item) => {
+      width: 140,
+      render: (status) => {
         if (status === 'completed') {
-          return (
-            <span className="app-pill app-pill--green">
-              Đã lưu ({item.questions_count || item.parsed_count} câu)
-            </span>
-          );
+          return <span className="app-pill app-pill--green">Hoàn tất</span>;
         }
         if (status === 'draft') {
           return <span className="app-pill app-pill--amber">Bản nháp</span>;
@@ -331,26 +370,29 @@ export default function ImportPage() {
       },
     },
     {
-      title: 'Thời gian',
-      dataIndex: 'created_at',
-      key: 'created_at',
-      render: (t) => (
-        <span style={{ color: '#64748b', fontSize: 12 }}>
-          {new Date(t).toLocaleString('vi-VN')}
+      title: 'Số câu nhận dạng',
+      key: 'parsed_count',
+      width: 170,
+      render: (_, item) => (
+        <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+          {item.status === 'completed'
+            ? `Đã lưu (${item.questions_count || item.parsed_count} câu)`
+            : `${item.parsed_count || 0} câu`}
         </span>
       ),
     },
     {
       title: 'Thao tác',
       key: 'actions',
+      width: 195,
       align: 'right',
       render: (_, item) => (
-        <Space size={12}>
+        <Space size={6}>
           {item.status === 'draft' && (
             <Button
-              type="link"
               size="small"
-              style={{ padding: 0, fontWeight: 600 }}
+              className="pill-btn pill-btn--blue"
+              icon={<FolderOpenOutlined />}
               onClick={() => handleReopenDraft(item.id)}
             >
               Mở lại bản nháp
@@ -362,9 +404,12 @@ export default function ImportPage() {
             okText="Xóa"
             cancelText="Hủy"
           >
-            <Button type="link" size="small" danger style={{ padding: 0 }}>
-              Xóa
-            </Button>
+            <Button
+              size="small"
+              className="pill-btn pill-btn--red"
+              icon={<DeleteOutlined />}
+              aria-label="Xóa bản ghi"
+            />
           </Popconfirm>
         </Space>
       ),
@@ -374,8 +419,12 @@ export default function ImportPage() {
   return (
     <div>
       <PageHeader
-        title="Bóc tách Đề thi Tự động"
-        subtitle="Chuyển đề Word / PDF thành ngân hàng câu hỏi chỉ trong vài bước."
+        title={importResult ? 'Rà soát đề thi sau khi bóc tách' : 'Bóc tách Đề thi từ file Word/PDF'}
+        subtitle={
+          importResult
+            ? 'Kiểm tra nội dung, sửa các câu hỏi có lỗi và lưu vào ngân hàng câu hỏi hoặc tạo đề thi cố định.'
+            : 'Tải lên file đề thi để hệ thống tự động nhận dạng và trích xuất câu hỏi.'
+        }
         backText={importResult ? 'Quay lại tải file' : undefined}
         onBack={
           importResult
@@ -388,12 +437,12 @@ export default function ImportPage() {
         }
         extra={
           !importResult ? (
-            <Button type="primary" onClick={() => setGuideOpen(true)}>
+            <Button icon={<QuestionCircleOutlined />} onClick={() => setGuideOpen(true)}>
               Hướng dẫn định dạng
             </Button>
           ) : (
             <Space wrap>
-              <Button icon={<SaveOutlined />} onClick={handleSaveDraftProgress}>
+              <Button icon={<SaveOutlined />} loading={savingDraft} onClick={handleSaveDraftProgress}>
                 Lưu bản nháp
               </Button>
               <Button
@@ -430,16 +479,7 @@ export default function ImportPage() {
 
       {!importResult ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          <div
-            className="import-upload"
-            style={{
-              background: '#ffffff',
-              borderRadius: 14,
-              border: '1.5px dashed #93c5fd',
-              padding: '38px 24px',
-              textAlign: 'center',
-            }}
-          >
+          <Card className="app-card upload-dropzone" variant="borderless">
             <Upload.Dragger
               disabled={uploading}
               accept=".docx,.pdf"
@@ -448,29 +488,16 @@ export default function ImportPage() {
                 return false;
               }}
               showUploadList={false}
-              style={{ background: 'transparent', border: 'none', padding: 0 }}
+              style={{ padding: '26px 16px' }}
             >
-              <div
-                style={{
-                  width: 52,
-                  height: 52,
-                  borderRadius: 12,
-                  background: '#eff6ff',
-                  border: '1px solid #bfdbfe',
-                  color: '#2563eb',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  marginBottom: 14,
-                }}
-              >
-                <FileWordOutlined style={{ fontSize: 24 }} />
+              <div className="upload-dropzone-icon">
+                <CloudUploadOutlined />
               </div>
               <h2
                 style={{
-                  fontSize: 18,
+                  fontSize: 17.5,
                   fontWeight: 700,
-                  color: '#0f172a',
+                  color: 'var(--text-primary)',
                   margin: '0 0 8px',
                 }}
               >
@@ -479,22 +506,24 @@ export default function ImportPage() {
               <p
                 style={{
                   fontSize: 13,
-                  color: '#64748b',
+                  color: 'var(--text-muted)',
                   maxWidth: 620,
                   margin: '0 auto 20px',
+                  lineHeight: 1.55,
                 }}
               >
-                Tự động nhận dạng Câu 1:, A. B. C. D., dấu sao *A., gạch chân / chữ đỏ hoặc bảng đáp án cuối bài.
+                Hệ thống tự động nhận dạng Câu 1, A. B. C. D., dấu sao *A. hoặc gạch chân / chữ đỏ
+                làm đáp án đúng, hoặc bảng đáp án cuối bài.
               </p>
-              <Button type="primary" size="large" loading={uploading} style={{ minWidth: 210 }}>
+              <Button type="primary" size="large" loading={uploading} style={{ minWidth: 215 }}>
                 Chọn file từ máy tính
               </Button>
             </Upload.Dragger>
 
-            <div style={{ marginTop: 12 }}>
+            <div style={{ marginTop: 14, textAlign: 'center' }}>
               <Button
                 disabled={uploading}
-                style={{ minWidth: 260 }}
+                icon={<FileWordOutlined />}
                 onClick={async () => {
                   try {
                     const response = await fetch('/storage/samples/de_thi_mau.docx');
@@ -510,12 +539,22 @@ export default function ImportPage() {
                 Nạp file Word mẫu (de_thi_mau.docx)
               </Button>
             </div>
-          </div>
+          </Card>
 
           <Card
             className="app-card"
             variant="borderless"
-            title="Lịch sử các file đã bóc tách gần đây"
+            title="Lịch sử bóc tách đề thi"
+            extra={
+              <Button
+                size="small"
+                icon={<ReloadOutlined />}
+                loading={historyLoading}
+                onClick={fetchHistory}
+              >
+                Làm mới
+              </Button>
+            }
             styles={{ body: { padding: 0 } }}
           >
             <Table
@@ -523,14 +562,22 @@ export default function ImportPage() {
               dataSource={importHistory}
               columns={historyColumns}
               rowKey="id"
+              loading={historyLoading}
+              scroll={{ x: 'max-content' }}
               pagination={{ pageSize: 8, hideOnSinglePage: true }}
-              locale={{ emptyText: 'Chưa có file nào được bóc tách gần đây' }}
+              locale={{
+                emptyText: (
+                  <Empty
+                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    description="Chưa có file nào được bóc tách gần đây"
+                  />
+                ),
+              }}
             />
           </Card>
         </div>
       ) : (
         <div>
-          {/* Top Control Bar */}
           <Card className="app-card" variant="borderless" style={{ marginBottom: 16 }}>
             <div
               style={{
@@ -541,12 +588,12 @@ export default function ImportPage() {
                 gap: 12,
               }}
             >
-              <Space size={16} wrap>
-                <span style={{ color: '#334155' }}>
-                  Tổng cộng: <strong style={{ color: '#0f172a' }}>{questions.length} câu hỏi</strong>
+              <Space size={12} wrap>
+                <span className="app-pill app-pill--slate">
+                  Tổng cộng: {questions.length} câu hỏi
                 </span>
-                <span style={{ color: '#334155' }}>
-                  Hợp lệ: <strong style={{ color: '#16a34a' }}>{totalValid} câu</strong>
+                <span className="app-pill app-pill--green">
+                  <CheckCircleOutlined /> Hợp lệ: {totalValid} câu
                 </span>
                 {totalErrors > 0 && (
                   <span className="app-pill app-pill--red">
@@ -563,9 +610,11 @@ export default function ImportPage() {
               </Space>
 
               <Space className="app-toolbar" wrap>
-                <span style={{ fontSize: 13, color: '#64748b' }}>Gán danh mục cho tất cả:</span>
+                <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 500 }}>
+                  Gán danh mục cho tất cả:
+                </span>
                 <Select
-                  style={{ width: 240 }}
+                  style={{ width: 230 }}
                   value={batchCatId}
                   onChange={handleApplyBatchCategory}
                   options={flattenCategories(categories)}
@@ -577,13 +626,14 @@ export default function ImportPage() {
                   okText="Xóa bản nháp"
                   cancelText="Giữ lại"
                 >
-                  <Button danger>Hủy &amp; Xóa nháp</Button>
+                  <Button danger icon={<DeleteOutlined />}>
+                    Hủy &amp; Xóa nháp
+                  </Button>
                 </Popconfirm>
               </Space>
             </div>
           </Card>
 
-          {/* Split-Screen */}
           <Row gutter={[16, 16]}>
             <Col xs={24} lg={11}>
               <Card
@@ -592,7 +642,7 @@ export default function ImportPage() {
                 title={
                   <Space>
                     {importResult.file_type === 'docx' ? <FileWordOutlined /> : <FilePdfOutlined />}
-                    <span>Bản xem trước file gốc ({importResult.original_filename})</span>
+                    <span>Xem trước tài liệu gốc ({importResult.original_filename})</span>
                   </Space>
                 }
               >
@@ -612,143 +662,192 @@ export default function ImportPage() {
             </Col>
 
             <Col xs={24} lg={13}>
-              <div className="import-questions">
-                {onlyErrors && totalErrors === 0 && (
-                  <Alert type="success" showIcon title="Không còn câu hỏi cần sửa lỗi." />
-                )}
-                {questions.map((q, qIndex) => (!onlyErrors || q.has_error) && (
-                  <Card
-                    key={q.temp_id || qIndex}
+              <Card
+                className="app-card"
+                variant="borderless"
+                title={`Danh sách câu hỏi (${questions.length} câu)`}
+                extra={
+                  <Input
                     size="small"
-                    className="app-card"
-                    style={{
-                      marginBottom: 14,
-                      borderColor: q.has_error ? '#dc2626' : '#e2e8f0',
-                      borderWidth: q.has_error ? 1.5 : 1,
-                    }}
-                    title={
-                      <div
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          flexWrap: 'wrap',
-                          gap: 8,
-                        }}
-                      >
-                        <Space size={8} wrap>
-                          <strong style={{ color: '#0f172a' }}>Câu {qIndex + 1}</strong>
-                          {q.source_page != null && (
-                            <span className="app-pill app-pill--blue">Trang {q.source_page}</span>
-                          )}
-                          {q.has_error ? (
-                            <span className="app-pill app-pill--red">Lỗi cú pháp</span>
-                          ) : (
-                            <span className="app-pill app-pill--green">Hợp lệ</span>
-                          )}
-                        </Space>
-                        <Space className="app-toolbar" size={8} wrap>
-                          <Select
-                            size="small"
-                            style={{ width: 135 }}
-                            value={q.difficulty}
-                            onChange={(val) => updateQuestion(qIndex, 'difficulty', val)}
-                            options={[
-                              { label: 'Nhận biết', value: 'remember' },
-                              { label: 'Thông hiểu', value: 'understand' },
-                              { label: 'Vận dụng', value: 'apply' },
-                              { label: 'Vận dụng cao', value: 'high_apply' },
-                            ]}
-                          />
-                          <Select
-                            size="small"
-                            style={{ width: 160 }}
-                            value={q.category_id}
-                            onChange={(val) => updateQuestion(qIndex, 'category_id', val)}
-                            options={flattenCategories(categories)}
-                          />
-                        </Space>
-                      </div>
-                    }
-                  >
-                    {q.has_error && (
-                      <Alert
-                        type="error"
-                        showIcon
-                        title={(q.errors || []).join(' | ')}
-                        style={{ marginBottom: 12 }}
-                      />
-                    )}
-
-                    <Input.TextArea
-                      rows={3}
-                      value={q.content}
-                      onChange={(e) => updateQuestion(qIndex, 'content', e.target.value)}
-                      style={{ marginBottom: 12 }}
+                    placeholder="Tìm theo nội dung câu hỏi..."
+                    prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+                    value={reviewSearch}
+                    onChange={(e) => setReviewSearch(e.target.value)}
+                    allowClear
+                    style={{ width: 220 }}
+                  />
+                }
+                style={{ marginBottom: 14 }}
+              >
+                <div className="import-questions">
+                  {filteredQuestionEntries.length === 0 && (
+                    <Empty
+                      image={Empty.PRESENTED_IMAGE_SIMPLE}
+                      description={
+                        onlyErrors && totalErrors === 0
+                          ? 'Không còn câu hỏi cần sửa lỗi.'
+                          : 'Không tìm thấy câu hỏi phù hợp.'
+                      }
                     />
+                  )}
+                  {filteredQuestionEntries.map(({ q, idx: qIndex }) => (
+                    <Card
+                      key={q.temp_id || qIndex}
+                      size="small"
+                      className="app-card"
+                      style={{
+                        marginBottom: 14,
+                        borderColor: q.has_error ? '#dc2626' : 'var(--border-color)',
+                        borderWidth: q.has_error ? 1.5 : 1,
+                      }}
+                      title={
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            flexWrap: 'wrap',
+                            gap: 8,
+                          }}
+                        >
+                          <Space size={8} wrap>
+                            <strong style={{ color: 'var(--text-primary)' }}>
+                              Câu {qIndex + 1}
+                            </strong>
+                            {q.source_page != null && (
+                              <span className="app-pill app-pill--blue">
+                                Trang {q.source_page}
+                              </span>
+                            )}
+                            {q.has_error ? (
+                              <span className="app-pill app-pill--red">Lỗi cú pháp</span>
+                            ) : (
+                              <span className="app-pill app-pill--green">Hợp lệ</span>
+                            )}
+                          </Space>
+                          <Space className="app-toolbar" size={8} wrap>
+                            <Select
+                              size="small"
+                              style={{ width: 135 }}
+                              value={q.difficulty}
+                              onChange={(val) => updateQuestion(qIndex, 'difficulty', val)}
+                              options={[
+                                { label: 'Nhận biết', value: 'remember' },
+                                { label: 'Thông hiểu', value: 'understand' },
+                                { label: 'Vận dụng', value: 'apply' },
+                                { label: 'Vận dụng cao', value: 'high_apply' },
+                              ]}
+                            />
+                            <Select
+                              size="small"
+                              style={{ width: 165 }}
+                              value={q.category_id}
+                              onChange={(val) => updateQuestion(qIndex, 'category_id', val)}
+                              options={flattenCategories(categories)}
+                            />
+                          </Space>
+                        </div>
+                      }
+                    >
+                      {q.has_error && (
+                        <Alert
+                          type="error"
+                          showIcon
+                          title={(q.errors || []).join(' | ')}
+                          style={{ marginBottom: 12 }}
+                        />
+                      )}
 
-                    <div className="question-preview">
-                      <div style={{ fontSize: 12, color: '#64748b', marginBottom: 6 }}>Xem trước câu hỏi</div>
-                      <MathContent content={q.content} />
-                      {(q.options || []).map((option, index) => (
-                        <div key={index}>
-                          <strong>{option.label}. </strong><MathContent content={option.content} />
+                      <Input.TextArea
+                        rows={3}
+                        value={q.content}
+                        onChange={(e) => updateQuestion(qIndex, 'content', e.target.value)}
+                        style={{ marginBottom: 10 }}
+                      />
+
+                      <div className="question-preview">
+                        <div
+                          style={{
+                            fontSize: 12,
+                            fontWeight: 600,
+                            color: 'var(--text-muted)',
+                            marginBottom: 6,
+                          }}
+                        >
+                          Xem trước hiển thị
+                        </div>
+                        <MathContent content={q.content} />
+                        {(q.options || []).map((option, index) => (
+                          <div key={index}>
+                            <strong>{option.label}. </strong>
+                            <MathContent content={option.content} />
+                          </div>
+                        ))}
+                        {q.explanation && (
+                          <div className="explanation-box">
+                            <strong>Lời giải: </strong>
+                            <MathContent content={q.explanation} />
+                          </div>
+                        )}
+                      </div>
+
+                      <div style={{ marginBottom: 8, fontSize: 12, color: 'var(--text-muted)' }}>
+                        Chọn nút tròn trước phương án để xác định đáp án đúng:
+                      </div>
+
+                      {(q.options || []).map((opt, optIndex) => (
+                        <div
+                          key={opt.label || optIndex}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            marginBottom: 8,
+                            background: opt.is_correct ? '#ecfdf5' : '#ffffff',
+                            border: opt.is_correct
+                              ? '1px solid #86efac'
+                              : '1px solid var(--border-color)',
+                            padding: '5px 10px',
+                            borderRadius: 8,
+                          }}
+                        >
+                          <Radio
+                            checked={opt.is_correct}
+                            onChange={() => handleSelectCorrectOption(qIndex, optIndex)}
+                            style={{ marginRight: 8 }}
+                          />
+                          <strong style={{ width: 24 }}>{opt.label}.</strong>
+                          <Input
+                            size="small"
+                            value={opt.content}
+                            onChange={(e) => {
+                              const newOpts = q.options.map((option, index) =>
+                                index === optIndex
+                                  ? { ...option, content: e.target.value }
+                                  : option
+                              );
+                              updateQuestion(qIndex, 'options', newOpts);
+                            }}
+                          />
                         </div>
                       ))}
-                      {q.explanation && <MathContent content={q.explanation} />}
-                    </div>
 
-                    <div style={{ marginBottom: 8, fontSize: 12, color: '#64748b' }}>
-                      Chọn nút tròn trước phương án để xác định đáp án đúng:
-                    </div>
-
-                    {(q.options || []).map((opt, optIndex) => (
-                      <div
-                        key={opt.label || optIndex}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          marginBottom: 8,
-                          background: opt.is_correct ? '#f0fdf4' : '#ffffff',
-                          border: opt.is_correct ? '1px solid #bbf7d0' : '1px solid transparent',
-                          padding: '4px 8px',
-                          borderRadius: 6,
-                        }}
-                      >
-                        <Radio
-                          checked={opt.is_correct}
-                          onChange={() => handleSelectCorrectOption(qIndex, optIndex)}
-                          style={{ marginRight: 8 }}
-                        />
-                        <strong style={{ width: 24 }}>{opt.label}.</strong>
+                      <div style={{ marginTop: 8 }}>
                         <Input
                           size="small"
-                          value={opt.content}
-                          onChange={(e) => {
-                            const newOpts = q.options.map((option, index) => index === optIndex ? { ...option, content: e.target.value } : option);
-                            updateQuestion(qIndex, 'options', newOpts);
-                          }}
+                          placeholder="Lời giải / Giải thích chi tiết..."
+                          value={q.explanation || ''}
+                          onChange={(e) => updateQuestion(qIndex, 'explanation', e.target.value)}
                         />
                       </div>
-                    ))}
-
-                    <div style={{ marginTop: 8 }}>
-                      <Input
-                        size="small"
-                        placeholder="Lời giải / Giải thích chi tiết..."
-                        value={q.explanation || ''}
-                        onChange={(e) => updateQuestion(qIndex, 'explanation', e.target.value)}
-                      />
-                    </div>
-                  </Card>
-                ))}
-              </div>
+                    </Card>
+                  ))}
+                </div>
+              </Card>
             </Col>
           </Row>
         </div>
       )}
 
-      {/* Modal Guide */}
       <Modal
         title="Hướng dẫn định dạng file Word / PDF chuẩn"
         open={guideOpen}
@@ -759,7 +858,7 @@ export default function ImportPage() {
           </Button>,
         ]}
       >
-        <div style={{ fontSize: 13, color: '#334155', lineHeight: 1.7 }}>
+        <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.7 }}>
           <p>Để hệ thống bóc tách tự động chính xác nhất, tài liệu nên tuân thủ cấu trúc sau:</p>
           <ul style={{ paddingLeft: 18, margin: '8px 0 12px' }}>
             <li>
@@ -780,7 +879,6 @@ export default function ImportPage() {
         </div>
       </Modal>
 
-      {/* Modal Quick Create Fixed Exam */}
       <Modal
         title="Tạo đề thi cố định từ bộ câu hỏi vừa bóc tách"
         forceRender
@@ -848,7 +946,9 @@ export default function ImportPage() {
                     validator(_, value) {
                       return !value || new Date(value) > new Date(getFieldValue('start_time'))
                         ? Promise.resolve()
-                        : Promise.reject(new Error('Thời gian kết thúc phải sau thời gian bắt đầu.'));
+                        : Promise.reject(
+                            new Error('Thời gian kết thúc phải sau thời gian bắt đầu.')
+                          );
                     },
                   }),
                 ]}

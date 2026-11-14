@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Layout, Dropdown, Drawer, Grid, message } from 'antd';
+import { Layout, Dropdown, Drawer, message } from 'antd';
 import {
   AppstoreOutlined,
   TeamOutlined,
@@ -13,13 +13,14 @@ import {
   MenuOutlined,
   UserOutlined,
   LogoutOutlined,
+  DownOutlined,
+  CloseOutlined,
 } from '@ant-design/icons';
 import { useAuthStore } from '../stores/authStore';
 import api from '../api/client';
-import BrandLogo from '../components/BrandLogo';
+import BrandLogo, { ExamCapSvg } from '../components/BrandLogo';
 
 const { Header, Sider, Content, Footer } = Layout;
-const { useBreakpoint } = Grid;
 
 const ROLE_CONFIG = {
   admin: {
@@ -60,15 +61,33 @@ const ROUTE_TITLES = {
 function getInitials(fullName) {
   if (!fullName) return 'U';
   const parts = fullName.trim().split(/\s+/);
-  return parts[parts.length - 1]?.[0]?.toUpperCase() || 'U';
+  if (parts.length >= 2) {
+    return `${parts[0][0] || ''}${parts[parts.length - 1][0] || ''}`.toUpperCase();
+  }
+  return parts[0]?.[0]?.toUpperCase() || 'U';
+}
+
+function useIsDrawerViewport() {
+  const [isDrawer, setIsDrawer] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 1023px)').matches : false,
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const mq = window.matchMedia('(max-width: 1023px)');
+    const handleChange = (e) => setIsDrawer(e.matches);
+    mq.addEventListener('change', handleChange);
+    return () => mq.removeEventListener('change', handleChange);
+  }, []);
+
+  return isDrawer;
 }
 
 export default function AppLayout() {
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
   const location = useLocation();
-  const screens = useBreakpoint();
-  const isMobile = !screens.lg;
+  const isMobile = useIsDrawerViewport();
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -103,7 +122,7 @@ export default function AppLayout() {
     if (role === 'teacher') {
       return [
         {
-          label: null,
+          label: 'GIẢNG DẠY',
           items: [
             { key: '/teacher/dashboard', label: 'Tổng quan giảng dạy', icon: <AppstoreOutlined /> },
             { key: '/teacher/classrooms', label: 'Lớp học & Sổ điểm', icon: <TeamOutlined /> },
@@ -117,7 +136,7 @@ export default function AppLayout() {
 
     return [
       {
-        label: null,
+        label: 'HỌC TẬP',
         items: [
           { key: '/student/dashboard', label: 'Góc học tập', icon: <AppstoreOutlined /> },
           { key: '/student/exams', label: 'Kỳ thi trực tuyến', icon: <FileDoneOutlined /> },
@@ -169,7 +188,7 @@ export default function AppLayout() {
     {
       key: 'profile',
       icon: <UserOutlined />,
-      label: 'Hồ sơ cá nhân',
+      label: 'Hồ sơ cá nhân & Đổi mật khẩu',
       onClick: () => navigate('/profile'),
     },
     { type: 'divider' },
@@ -184,29 +203,46 @@ export default function AppLayout() {
 
   const renderSidebarContent = (isCompact) => (
     <div className="app-sider-inner">
-      <button
-        type="button"
-        aria-label="Về trang tổng quan"
-        onClick={() => handleNavClick(`/${role}/dashboard`)}
-        style={{
-          height: 64,
-          display: 'flex',
-          alignItems: 'center',
-          padding: isCompact ? '0 20px' : '0 20px',
-          cursor: 'pointer',
-          flexShrink: 0,
-          background: 'transparent',
-          border: 0,
-          borderBottom: '1px solid #f1f5f9',
-          width: '100%',
-        }}
-      >
-        <BrandLogo collapsed={isCompact} />
-      </button>
+      {!isCompact && (
+        <div className="app-sider-watermark" aria-hidden="true">
+          <ExamCapSvg size={150} color="currentColor" accent="currentColor" />
+        </div>
+      )}
+
+      <div className="app-sider-brand-wrap" style={{ display: 'flex', alignItems: 'center' }}>
+        <button
+          type="button"
+          aria-label="Về trang tổng quan"
+          onClick={() => handleNavClick(`/${role}/dashboard`)}
+          className="app-sider-brand"
+          style={{ justifyContent: isCompact ? 'center' : 'flex-start', padding: isCompact ? '0 12px' : '0 18px' }}
+        >
+          <BrandLogo dark collapsed={isCompact} showTagline={!isCompact} />
+        </button>
+        {isMobile && (
+          <button
+            type="button"
+            aria-label="Đóng thanh điều hướng"
+            onClick={() => setMobileOpen(false)}
+            style={{
+              background: 'transparent',
+              border: 0,
+              color: '#cbd5e1',
+              padding: '0 16px',
+              height: 68,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+            }}
+          >
+            <CloseOutlined />
+          </button>
+        )}
+      </div>
 
       <div className="app-sider-nav">
         {navGroups.map((group, idx) => (
-          <div key={group.label || idx} style={{ marginBottom: 6 }}>
+          <div key={group.label || idx} style={{ marginBottom: 8 }}>
             {group.label && !isCompact && (
               <div className="app-nav-group-label">{group.label}</div>
             )}
@@ -223,15 +259,11 @@ export default function AppLayout() {
                   title={isCompact ? item.label : undefined}
                   style={{
                     justifyContent: isCompact ? 'center' : 'flex-start',
-                    padding: isCompact ? '10px 0' : '10px 14px',
+                    padding: isCompact ? '11px 0' : '10px 14px',
                   }}
                 >
                   <span className="app-nav-icon">{item.icon}</span>
-                  {!isCompact && (
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {item.label}
-                    </span>
-                  )}
+                  {!isCompact && <span className="app-nav-label">{item.label}</span>}
                 </button>
               );
             })}
@@ -239,45 +271,23 @@ export default function AppLayout() {
         ))}
       </div>
 
-      <div style={{ padding: '8px 12px 14px', borderTop: '1px solid #f1f5f9', flexShrink: 0 }}>
+      <div className="app-sider-footer">
         {!isCompact && (
-          <div
-            style={{
-              background: '#f8fafc',
-              border: '1px solid #e2e8f0',
-              borderRadius: 10,
-              padding: '10px 14px',
-              marginBottom: 8,
-            }}
-          >
-            <div
-              style={{
-                fontSize: 10,
-                fontWeight: 700,
-                letterSpacing: '0.04em',
-                color: '#64748b',
-                marginBottom: 2,
-              }}
-            >
-              HỌC KỲ HIỆN HÀNH
-            </div>
-            <div style={{ fontSize: 12, fontWeight: 600, color: '#0f172a' }}>
-              Học kỳ 1 · 2026 – 2027
-            </div>
+          <div className="app-sider-term">
+            <div className="app-sider-term-label">HỌC KỲ HIỆN HÀNH</div>
+            <div className="app-sider-term-value">Học kỳ 1 · 2026 – 2027</div>
           </div>
         )}
 
         <button
           type="button"
           onClick={handleLogout}
-          className="app-nav-item"
+          className="app-nav-item app-sider-logout"
           title={isCompact ? 'Đăng xuất' : undefined}
           aria-label="Đăng xuất"
           style={{
             justifyContent: isCompact ? 'center' : 'flex-start',
             padding: isCompact ? '10px 0' : '10px 14px',
-            color: '#475569',
-            marginBottom: 0,
           }}
         >
           <span className="app-nav-icon">
@@ -285,18 +295,20 @@ export default function AppLayout() {
           </span>
           {!isCompact && <span>Đăng xuất</span>}
         </button>
+
+        {!isCompact && <div className="app-sider-motto">HỌC · KIỂM TRA · PHÁT TRIỂN</div>}
       </div>
     </div>
   );
 
   return (
-    <Layout style={{ minHeight: '100vh', background: '#f8fafc' }}>
+    <Layout className="app-shell">
       {!isMobile && (
         <Sider
-          width={250}
-          collapsedWidth={74}
+          width={256}
+          collapsedWidth={76}
           collapsed={collapsed}
-          theme="light"
+          theme="dark"
           className="app-sider"
           style={{
             position: 'sticky',
@@ -313,145 +325,60 @@ export default function AppLayout() {
         placement="left"
         open={isMobile && mobileOpen}
         onClose={() => setMobileOpen(false)}
-        size="min(280px, 100vw)"
-        title="Điều hướng"
-        styles={{ body: { padding: 0 } }}
-        closable
+        size="min(280px, 88vw)"
+        className="app-sider-drawer"
+        closable={false}
       >
         {renderSidebarContent(false)}
       </Drawer>
 
-      <Layout style={{ background: '#f8fafc', minWidth: 0 }}>
-        <Header
-          style={{
-            height: 64,
-            lineHeight: '64px',
-            background: '#ffffff',
-            borderBottom: '1px solid #e2e8f0',
-            padding: isMobile ? '0 16px' : '0 28px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            position: 'sticky',
-            top: 0,
-            zIndex: 15,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
+      <Layout style={{ background: 'var(--bg-canvas)', minWidth: 0 }}>
+        <Header className="app-header">
+          <div className="app-header-left">
             <button
               type="button"
               onClick={() => (isMobile ? setMobileOpen(true) : setCollapsed((prev) => !prev))}
               aria-label="Mở hoặc thu gọn thanh điều hướng"
-              style={{
-                width: 34,
-                height: 34,
-                borderRadius: 8,
-                border: '1px solid transparent',
-                background: 'transparent',
-                color: '#334155',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                flexShrink: 0,
-              }}
+              className="app-header-toggle"
             >
               <MenuOutlined style={{ fontSize: 16 }} />
             </button>
 
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                fontSize: 13,
-                color: '#64748b',
-                overflow: 'hidden',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              <span className="app-header-section">{roleInfo.section}</span>
-              <span className="app-header-section" style={{ color: '#cbd5e1' }}>/</span>
-              <span
-                style={{
-                  color: '#334155',
-                  fontWeight: 500,
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
-                {breadcrumbTitle}
-              </span>
+            <div className="app-header-crumb">
+              <span className="app-header-crumb-section">{roleInfo.section}</span>
+              <span className="app-header-crumb-sep">/</span>
+              <span className="app-header-crumb-current">{breadcrumbTitle}</span>
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexShrink: 0 }}>
+          <div className="app-header-right">
             <span className={`app-pill app-header-role ${roleInfo.pillClass}`}>{roleInfo.label}</span>
 
             <Dropdown menu={{ items: userDropdownItems }} trigger={['click']} placement="bottomRight">
               <button
                 type="button"
                 aria-label={`Tài khoản ${user?.full_name || 'Người dùng'}`}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  border: 'none',
-                  background: 'transparent',
-                  cursor: 'pointer',
-                  padding: '4px 6px',
-                  borderRadius: 8,
-                  fontFamily: 'inherit',
-                }}
+                className="app-user-btn"
               >
-                <span
-                  style={{
-                    width: 34,
-                    height: 34,
-                    borderRadius: '50%',
-                    background: '#2563eb',
-                    color: '#ffffff',
-                    fontSize: 13,
-                    fontWeight: 700,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                  }}
-                >
-                  {getInitials(user?.full_name)}
-                </span>
-                {!isMobile && (
-                  <span title={user?.full_name} style={{ fontSize: 13, fontWeight: 600, color: '#0f172a', maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <span className="app-user-avatar">{getInitials(user?.full_name)}</span>
+                <div className="app-user-meta">
+                  <span title={user?.full_name} className="app-user-name">
                     {user?.full_name || 'Người dùng'}
                   </span>
-                )}
+                  <span className="app-user-role-sub">{roleInfo.label}</span>
+                </div>
+                <DownOutlined style={{ fontSize: 11, color: '#64748b' }} />
               </button>
             </Dropdown>
           </div>
         </Header>
 
-        <Content
-          style={{
-            padding: isMobile ? '18px 16px' : '24px 28px',
-            maxWidth: 1440,
-            width: '100%',
-            margin: '0 auto',
-          }}
-        >
+        <Content className="app-content">
           <Outlet />
         </Content>
 
-        <Footer
-          style={{
-            background: 'transparent',
-            textAlign: 'center',
-            padding: '12px 24px 20px',
-            fontSize: 11,
-            color: '#64748b',
-          }}
-        >
-          Hệ thống Thi Trắc nghiệm Trực tuyến ©2026
+        <Footer className="app-footer">
+          Exam System · Hệ thống Ngân hàng Câu hỏi &amp; Thi Trắc nghiệm Trực tuyến ©2026
         </Footer>
       </Layout>
     </Layout>

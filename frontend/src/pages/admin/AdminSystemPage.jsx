@@ -16,11 +16,24 @@ import {
   Descriptions,
   Row,
   Col,
+  Empty,
 } from 'antd';
-import { ReloadOutlined } from '@ant-design/icons';
+import {
+  CheckCircleOutlined,
+  CloseCircleOutlined,
+  CommentOutlined,
+  EyeOutlined,
+  FileTextOutlined,
+  ReloadOutlined,
+  SaveOutlined,
+  SwapOutlined,
+  WarningOutlined,
+} from '@ant-design/icons';
 import client from '../../api/client';
 import MathContent from '../../components/MathContent';
 import PageHeader from '../../components/PageHeader';
+import StatCard from '../../components/StatCard';
+import { getAvatarColor, getInitials } from '../../utils/ui';
 
 const DIFFICULTY_META = {
   remember: { label: 'Nhận biết', cls: 'app-pill--green' },
@@ -38,7 +51,6 @@ const LOG_CATEGORY_META = {
 export default function AdminSystemPage() {
   const [activeTab, setActiveTab] = useState('questions');
 
-  // 1. PENDING QUESTIONS STATE
   const [pendingQuestions, setPendingQuestions] = useState([]);
   const [loadingQuestions, setLoadingQuestions] = useState(false);
   const [questionPagination, setQuestionPagination] = useState({
@@ -48,20 +60,18 @@ export default function AdminSystemPage() {
   });
   const [previewQuestion, setPreviewQuestion] = useState(null);
 
-  // 2. CLASSROOMS STATE
   const [classrooms, setClassrooms] = useState([]);
   const [loadingClassrooms, setLoadingClassrooms] = useState(false);
   const [teachersList, setTeachersList] = useState([]);
   const [assignModal, setAssignModal] = useState({ visible: false, classroom: null });
+  const [assigningTeacher, setAssigningTeacher] = useState(false);
   const [assignForm] = Form.useForm();
 
-  // 3. AUDIT LOGS STATE
   const [auditLogs, setAuditLogs] = useState([]);
   const [loadingLogs, setLoadingLogs] = useState(false);
   const [logType, setLogType] = useState('all');
   const [logCounts, setLogCounts] = useState({ cheat: 0, import: 0, feedback: 0 });
 
-  // 4. SETTINGS STATE
   const [settingsForm] = Form.useForm();
   const [savingSettings, setSavingSettings] = useState(false);
 
@@ -84,7 +94,7 @@ export default function AdminSystemPage() {
         setLoadingQuestions(false);
       }
     },
-    [questionPagination.pageSize]
+    [questionPagination.pageSize],
   );
 
   const handleApproveQuestion = async (id) => {
@@ -131,16 +141,19 @@ export default function AdminSystemPage() {
   }, []);
 
   const handleAssignTeacher = async (values) => {
+    setAssigningTeacher(true);
     try {
       const res = await client.post(
         `/admin/system/classrooms/${assignModal.classroom.id}/assign-teacher`,
-        values
+        values,
       );
       message.success(res.data.message || 'Đổi giáo viên phụ trách thành công.');
       setAssignModal({ visible: false, classroom: null });
       fetchClassrooms();
     } catch (err) {
       message.error(err.response?.data?.message || 'Không thể đổi giáo viên.');
+    } finally {
+      setAssigningTeacher(false);
     }
   };
 
@@ -205,10 +218,10 @@ export default function AdminSystemPage() {
       width: 210,
       render: (_, r) => (
         <div>
-          <div style={{ fontWeight: 600, color: '#0f172a' }}>
+          <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
             {r.category?.subject?.name || 'Môn học'}
           </div>
-          <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
             {r.category?.name || '—'}
           </div>
         </div>
@@ -219,7 +232,7 @@ export default function AdminSystemPage() {
       dataIndex: 'content',
       key: 'content',
       render: (text) => (
-        <div style={{ maxHeight: 78, overflow: 'hidden', color: '#334155' }}>
+        <div style={{ maxHeight: 78, overflow: 'hidden', color: 'var(--text-secondary)' }}>
           <MathContent content={text} />
         </div>
       ),
@@ -228,7 +241,7 @@ export default function AdminSystemPage() {
       title: 'Độ khó',
       dataIndex: 'difficulty',
       key: 'difficulty',
-      width: 130,
+      width: 135,
       render: (diff) => {
         const item = DIFFICULTY_META[diff] || { label: diff, cls: 'app-pill--slate' };
         return <span className={`app-pill ${item.cls}`}>{item.label}</span>;
@@ -238,22 +251,27 @@ export default function AdminSystemPage() {
       title: 'Người đề xuất',
       dataIndex: 'creator',
       key: 'creator',
-      width: 160,
+      width: 185,
       render: (creator) => (
-        <span style={{ color: '#334155', fontWeight: 500 }}>{creator?.full_name || '—'}</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span className="user-avatar-chip" style={{ width: 28, height: 28, fontSize: 11, background: getAvatarColor(creator?.full_name) }}>
+            {getInitials(creator?.full_name)}
+          </span>
+          <span style={{ color: 'var(--text-primary)', fontWeight: 500 }}>{creator?.full_name || '—'}</span>
+        </div>
       ),
     },
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 170,
+      width: 225,
       align: 'right',
       render: (_, r) => (
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+        <Space size={6}>
           <Button
-            type="link"
             size="small"
-            style={{ padding: 0 }}
+            className="pill-btn pill-btn--blue"
+            icon={<EyeOutlined />}
             onClick={() => setPreviewQuestion(r)}
           >
             Xem
@@ -264,7 +282,7 @@ export default function AdminSystemPage() {
             okText="Duyệt"
             cancelText="Hủy"
           >
-            <Button type="link" size="small" style={{ padding: 0 }}>
+            <Button size="small" className="pill-btn pill-btn--green" icon={<CheckCircleOutlined />}>
               Duyệt
             </Button>
           </Popconfirm>
@@ -274,11 +292,11 @@ export default function AdminSystemPage() {
             okText="Từ chối"
             cancelText="Hủy"
           >
-            <Button type="link" size="small" danger style={{ padding: 0 }}>
+            <Button size="small" className="pill-btn pill-btn--red" icon={<CloseCircleOutlined />}>
               Từ chối
             </Button>
           </Popconfirm>
-        </div>
+        </Space>
       ),
     },
   ];
@@ -297,8 +315,8 @@ export default function AdminSystemPage() {
       key: 'name',
       render: (text, r) => (
         <div>
-          <div style={{ fontWeight: 600, color: '#0f172a' }}>{text}</div>
-          <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+          <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{text}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
             {r.subject?.name} · {r.academic_year || '—'}
           </div>
         </div>
@@ -309,18 +327,23 @@ export default function AdminSystemPage() {
       dataIndex: 'teacher',
       key: 'teacher',
       render: (teacher) => (
-        <div>
-          <div style={{ fontWeight: 500, color: '#0f172a' }}>
-            {teacher?.full_name || 'Chưa phân công'}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+          <span className="user-avatar-chip" style={{ width: 30, height: 30, fontSize: 11, background: getAvatarColor(teacher?.email || teacher?.full_name) }}>
+            {getInitials(teacher?.full_name)}
+          </span>
+          <div>
+            <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+              {teacher?.full_name || 'Chưa phân công'}
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{teacher?.email}</div>
           </div>
-          <div style={{ fontSize: 12, color: '#64748b' }}>{teacher?.email}</div>
         </div>
       ),
     },
     {
       title: 'Sĩ số',
       key: 'students',
-      width: 170,
+      width: 165,
       render: (_, r) => (
         <Space size={6}>
           <span className="app-pill app-pill--blue">{r.approved_students_count || 0} HS</span>
@@ -335,18 +358,18 @@ export default function AdminSystemPage() {
       dataIndex: 'exams_count',
       key: 'exams_count',
       width: 110,
-      render: (cnt) => <span style={{ fontWeight: 600, color: '#334155' }}>{cnt || 0} bài</span>,
+      render: (cnt) => <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{cnt || 0} bài</span>,
     },
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 130,
+      width: 155,
       align: 'right',
       render: (_, r) => (
         <Button
           size="small"
-          type="link"
-          style={{ padding: 0 }}
+          className="pill-btn pill-btn--blue"
+          icon={<SwapOutlined />}
           onClick={() => {
             setAssignModal({ visible: true, classroom: r });
             assignForm.setFieldsValue({ teacher_id: r.teacher_id });
@@ -365,7 +388,7 @@ export default function AdminSystemPage() {
       key: 'created_at',
       width: 170,
       render: (time) => (
-        <span style={{ color: '#64748b', fontSize: 12 }}>
+        <span style={{ color: 'var(--text-muted)', fontSize: 12.5 }}>
           {new Date(time).toLocaleString('vi-VN')}
         </span>
       ),
@@ -383,11 +406,11 @@ export default function AdminSystemPage() {
     {
       title: 'Người thực hiện',
       key: 'user',
-      width: 190,
+      width: 195,
       render: (_, r) => (
         <div>
-          <div style={{ fontWeight: 600, color: '#0f172a' }}>{r.user_name}</div>
-          {r.user_code && <div style={{ fontSize: 12, color: '#64748b' }}>{r.user_code}</div>}
+          <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{r.user_name}</div>
+          {r.user_code && <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{r.user_code}</div>}
         </div>
       ),
     },
@@ -397,21 +420,21 @@ export default function AdminSystemPage() {
       key: 'target',
       width: 220,
       ellipsis: true,
-      render: (t) => <span style={{ fontWeight: 500, color: '#334155' }}>{t}</span>,
+      render: (t) => <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{t}</span>,
     },
     {
       title: 'Chi tiết hành động',
       dataIndex: 'details',
       key: 'details',
-      render: (d) => <span style={{ color: '#475569' }}>{d}</span>,
+      render: (d) => <span style={{ color: 'var(--text-secondary)' }}>{d}</span>,
     },
   ];
 
   return (
     <div>
       <PageHeader
-        title="Quản Trị Hệ Thống & Kiểm Duyệt"
-        subtitle="Quản lý kho chung, hoạt động đào tạo và tham số vận hành."
+        title="Kiểm duyệt & Cấu hình Hệ thống"
+        subtitle="Quản lý kho câu hỏi chung, điều phối lớp học và thiết lập tham số vận hành."
         extra={
           <Button type="primary" icon={<ReloadOutlined />} onClick={refreshAll}>
             Làm mới
@@ -430,9 +453,14 @@ export default function AdminSystemPage() {
             children: (
               <div>
                 <div className="soft-banner soft-banner--blue" style={{ marginBottom: 16 }}>
-                  <span>
-                    {questionPagination.total} câu hỏi đang chờ duyệt. Kiểm tra nội dung và đáp án trước khi đưa vào Ngân hàng câu hỏi chung.
-                  </span>
+                  <div className="soft-banner-content">
+                    <span className="soft-banner-icon" style={{ color: 'var(--brand-primary)' }}>
+                      <CheckCircleOutlined />
+                    </span>
+                    <span>
+                      Hiện có <strong>{questionPagination.total}</strong> câu hỏi đang chờ duyệt. Vui lòng kiểm tra nội dung và đáp án trước khi đưa vào Ngân hàng câu hỏi chung.
+                    </span>
+                  </div>
                 </div>
 
                 <Card
@@ -447,11 +475,16 @@ export default function AdminSystemPage() {
                     dataSource={pendingQuestions}
                     rowKey="id"
                     loading={loadingQuestions}
+                    scroll={{ x: 860 }}
+                    locale={{
+                      emptyText: (
+                        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có câu hỏi nào đang chờ kiểm duyệt" />
+                      ),
+                    }}
                     pagination={{
                       ...questionPagination,
                       onChange: (page) => fetchPendingQuestions(page),
                       showTotal: (total) => `Tổng cộng ${total} câu hỏi chờ duyệt`,
-                      style: { padding: '12px 20px', margin: 0 },
                     }}
                   />
                 </Card>
@@ -474,10 +507,11 @@ export default function AdminSystemPage() {
                   dataSource={classrooms}
                   rowKey="id"
                   loading={loadingClassrooms}
-                  pagination={{
-                    pageSize: 10,
-                    style: { padding: '12px 20px', margin: 0 },
+                  scroll={{ x: 840 }}
+                  locale={{
+                    emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có lớp học nào" />,
                   }}
+                  pagination={{ pageSize: 10 }}
                 />
               </Card>
             ),
@@ -489,50 +523,52 @@ export default function AdminSystemPage() {
               <div>
                 <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
                   <Col xs={24} md={8}>
-                    <div className="kpi-card">
-                      <div className="kpi-label">Vi phạm quy chế thi (Cheat)</div>
-                      <div className="kpi-value" style={{ color: '#dc2626' }}>
-                        {logCounts.cheat}
-                      </div>
-                      <div className="kpi-sub">Sự kiện được ghi nhận tự động</div>
-                    </div>
+                    <StatCard
+                      icon={<WarningOutlined />}
+                      tone="red"
+                      value={logCounts.cheat}
+                      label="Vi phạm quy chế thi"
+                      sub="Sự kiện được ghi nhận tự động"
+                    />
                   </Col>
                   <Col xs={24} md={8}>
-                    <div className="kpi-card">
-                      <div className="kpi-label">Lịch sử bóc tách Word/PDF</div>
-                      <div className="kpi-value" style={{ color: '#2563eb' }}>
-                        {logCounts.import}
-                      </div>
-                      <div className="kpi-sub">Tài liệu đã xử lý trên hệ thống</div>
-                    </div>
+                    <StatCard
+                      icon={<FileTextOutlined />}
+                      tone="blue"
+                      value={logCounts.import}
+                      label="Lịch sử bóc tách Word/PDF"
+                      sub="Tài liệu đã xử lý trên hệ thống"
+                    />
                   </Col>
                   <Col xs={24} md={8}>
-                    <div className="kpi-card">
-                      <div className="kpi-label">Báo lỗi / Thắc mắc từ SV</div>
-                      <div className="kpi-value" style={{ color: '#d97706' }}>
-                        {logCounts.feedback}
-                      </div>
-                      <div className="kpi-sub">Phản hồi câu hỏi từ sinh viên</div>
-                    </div>
+                    <StatCard
+                      icon={<CommentOutlined />}
+                      tone="amber"
+                      value={logCounts.feedback}
+                      label="Báo lỗi / Thắc mắc từ HS"
+                      sub="Phản hồi câu hỏi từ học sinh"
+                    />
                   </Col>
                 </Row>
 
-                <div style={{ marginBottom: 16 }}>
-                  <Select
-                    value={logType}
-                    onChange={(val) => {
-                      setLogType(val);
-                      fetchAuditLogs(val);
-                    }}
-                    style={{ width: 260 }}
-                    options={[
-                      { label: 'Tất cả nhật ký', value: 'all' },
-                      { label: 'Chỉ vi phạm gian lận (CheatLog)', value: 'cheat' },
-                      { label: 'Chỉ bóc tách đề (DocumentImport)', value: 'import' },
-                      { label: 'Chỉ báo lỗi câu hỏi (Feedback)', value: 'feedback' },
-                    ]}
-                  />
-                </div>
+                <Card className="app-card" variant="borderless" style={{ marginBottom: 16 }} styles={{ body: { padding: 14 } }}>
+                  <div className="app-toolbar">
+                    <Select
+                      value={logType}
+                      onChange={(val) => {
+                        setLogType(val);
+                        fetchAuditLogs(val);
+                      }}
+                      style={{ width: 280 }}
+                      options={[
+                        { label: 'Tất cả nhật ký hoạt động', value: 'all' },
+                        { label: 'Chỉ vi phạm quy chế thi (CheatLog)', value: 'cheat' },
+                        { label: 'Chỉ bóc tách đề (DocumentImport)', value: 'import' },
+                        { label: 'Chỉ báo lỗi câu hỏi (Feedback)', value: 'feedback' },
+                      ]}
+                    />
+                  </div>
+                </Card>
 
                 <Card
                   className="app-card"
@@ -546,10 +582,11 @@ export default function AdminSystemPage() {
                     dataSource={auditLogs}
                     rowKey="id"
                     loading={loadingLogs}
-                    pagination={{
-                      pageSize: 15,
-                      style: { padding: '12px 20px', margin: 0 },
+                    scroll={{ x: 840 }}
+                    locale={{
+                      emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có nhật ký hoạt động" />,
                     }}
+                    pagination={{ pageSize: 15 }}
                   />
                 </Card>
               </div>
@@ -563,7 +600,7 @@ export default function AdminSystemPage() {
                 className="app-card"
                 variant="borderless"
                 title="Cấu hình tham số vận hành toàn hệ thống"
-                style={{ maxWidth: 740 }}
+                style={{ maxWidth: 760 }}
               >
                 <Form
                   form={settingsForm}
@@ -571,13 +608,18 @@ export default function AdminSystemPage() {
                   requiredMark={false}
                   onFinish={handleSaveSettings}
                 >
-                  <Form.Item label="Tên đơn vị / Trường học" name="school_name">
-                    <Input placeholder="Ví dụ: Đại học Bách Khoa" />
-                  </Form.Item>
-
-                  <Form.Item label="Học kỳ hiện hành" name="current_semester">
-                    <Input placeholder="Ví dụ: Học kỳ 1 (2026 - 2027)" />
-                  </Form.Item>
+                  <Row gutter={16}>
+                    <Col xs={24} sm={12}>
+                      <Form.Item label="Tên đơn vị / Trường học" name="school_name">
+                        <Input placeholder="Ví dụ: Đại học Bách Khoa" />
+                      </Form.Item>
+                    </Col>
+                    <Col xs={24} sm={12}>
+                      <Form.Item label="Học kỳ hiện hành" name="current_semester">
+                        <Input placeholder="Ví dụ: Học kỳ 1 (2026 - 2027)" />
+                      </Form.Item>
+                    </Col>
+                  </Row>
 
                   <Row gutter={16}>
                     <Col xs={24} sm={12}>
@@ -606,7 +648,7 @@ export default function AdminSystemPage() {
                     </Col>
                     <Col xs={24} sm={12}>
                       <Form.Item
-                        label="Cho phép Sinh viên tự tải file ôn tập"
+                        label="Cho phép Học sinh tự tải file ôn tập"
                         name="student_practice_enabled"
                         valuePropName="checked"
                       >
@@ -616,7 +658,7 @@ export default function AdminSystemPage() {
                   </Row>
 
                   <Form.Item style={{ marginTop: 12, marginBottom: 0 }}>
-                    <Button type="primary" htmlType="submit" loading={savingSettings} size="large">
+                    <Button type="primary" htmlType="submit" icon={<SaveOutlined />} loading={savingSettings} size="large">
                       Lưu Cấu Hình Toàn Hệ Thống
                     </Button>
                   </Form.Item>
@@ -627,12 +669,11 @@ export default function AdminSystemPage() {
         ]}
       />
 
-      {/* Modal Preview Question */}
       <Modal
         title="Chi tiết câu hỏi đề xuất"
         open={!!previewQuestion}
         onCancel={() => setPreviewQuestion(null)}
-        width={700}
+        width={720}
         footer={[
           <Button key="close" onClick={() => setPreviewQuestion(null)}>
             Đóng
@@ -641,6 +682,8 @@ export default function AdminSystemPage() {
             key="reject"
             title="Từ chối câu hỏi này?"
             onConfirm={() => handleRejectQuestion(previewQuestion?.id)}
+            okText="Từ chối"
+            cancelText="Hủy"
           >
             <Button danger>Từ chối</Button>
           </Popconfirm>,
@@ -655,7 +698,7 @@ export default function AdminSystemPage() {
       >
         {previewQuestion && (
           <div>
-            <Descriptions bordered size="small" column={2} style={{ marginBottom: 16 }}>
+            <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} style={{ marginBottom: 16 }}>
               <Descriptions.Item label="Môn học">
                 {previewQuestion.category?.subject?.name}
               </Descriptions.Item>
@@ -672,15 +715,15 @@ export default function AdminSystemPage() {
             </Descriptions>
 
             <div style={{ marginBottom: 16 }}>
-              <div style={{ fontWeight: 600, color: '#0f172a', marginBottom: 6 }}>
+              <div style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: 6 }}>
                 Nội dung câu hỏi:
               </div>
               <div
                 style={{
-                  padding: '10px 14px',
+                  padding: '12px 14px',
                   background: '#f8fafc',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: 8,
+                  border: '1px solid var(--border-color)',
+                  borderRadius: 10,
                 }}
               >
                 <MathContent content={previewQuestion.content} />
@@ -688,7 +731,7 @@ export default function AdminSystemPage() {
             </div>
 
             <div>
-              <div style={{ fontWeight: 600, color: '#0f172a', marginBottom: 8 }}>
+              <div style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: 8 }}>
                 Các phương án lựa chọn:
               </div>
               <div>
@@ -697,16 +740,16 @@ export default function AdminSystemPage() {
                     key={opt.id}
                     style={{
                       padding: '10px 14px',
-                      borderRadius: 8,
+                      borderRadius: 10,
                       marginBottom: 8,
-                      background: opt.is_correct ? '#f0fdf4' : '#ffffff',
-                      border: opt.is_correct ? '1px solid #bbf7d0' : '1px solid #e2e8f0',
+                      background: opt.is_correct ? 'var(--success-soft)' : '#ffffff',
+                      border: opt.is_correct ? '1px solid var(--success-border)' : '1px solid var(--border-color)',
                       display: 'flex',
                       alignItems: 'center',
-                      gap: 8,
+                      gap: 10,
                     }}
                   >
-                    <span style={{ fontWeight: 700, width: 22 }}>{opt.label}.</span>
+                    <span style={{ fontWeight: 700, minWidth: 22 }}>{opt.label}.</span>
                     <div style={{ flex: 1 }}>
                       <MathContent content={opt.content} />
                     </div>
@@ -717,27 +760,15 @@ export default function AdminSystemPage() {
             </div>
 
             {previewQuestion.explanation && (
-              <div style={{ marginTop: 14 }}>
-                <div style={{ fontWeight: 600, color: '#0f172a', marginBottom: 6 }}>
-                  Lời giải chi tiết:
-                </div>
-                <div
-                  style={{
-                    padding: '10px 14px',
-                    background: '#eff6ff',
-                    border: '1px solid #bfdbfe',
-                    borderRadius: 8,
-                  }}
-                >
-                  <MathContent content={previewQuestion.explanation} />
-                </div>
+              <div className="soft-banner soft-banner--blue" style={{ marginTop: 14, display: 'block' }}>
+                <div style={{ fontWeight: 700, marginBottom: 4 }}>Lời giải chi tiết:</div>
+                <MathContent content={previewQuestion.explanation} />
               </div>
             )}
           </div>
         )}
       </Modal>
 
-      {/* Modal Assign Teacher */}
       <Modal
         title={`Đổi giáo viên phụ trách lớp: ${assignModal.classroom?.name || ''}`}
         open={assignModal.visible}
@@ -765,7 +796,7 @@ export default function AdminSystemPage() {
               <Button onClick={() => setAssignModal({ visible: false, classroom: null })}>
                 Hủy
               </Button>
-              <Button type="primary" htmlType="submit">
+              <Button type="primary" htmlType="submit" loading={assigningTeacher}>
                 Xác nhận chuyển giao
               </Button>
             </Space>
