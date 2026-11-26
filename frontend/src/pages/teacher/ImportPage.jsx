@@ -66,15 +66,18 @@ export default function ImportPage() {
   const [batchCatId, setBatchCatId] = useState(null);
   const [guideOpen, setGuideOpen] = useState(false);
   const [previewDrawerOpen, setPreviewDrawerOpen] = useState(false);
-  const [docxLoading, setDocxLoading] = useState(false);
-  const [docxError, setDocxError] = useState('');
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState('');
+  const [pdfPreviewUrl, setPdfPreviewUrl] = useState('');
 
   const [isExamModalOpen, setIsExamModalOpen] = useState(false);
   const [examForm] = Form.useForm();
+  const modalSubjectId = Form.useWatch('subject_id', examForm);
   const [saving, setSaving] = useState(false);
 
   const docxContainerRef = useRef(null);
-  const docxRenderedUrlRef = useRef(null);
+  const previewLoadedKeyRef = useRef(null);
+  const pdfBlobUrlRef = useRef('');
   const editorHandleRef = useRef(null);
   const questionCardRefs = useRef({});
   const editorTextRef = useRef(editorText);
@@ -153,36 +156,63 @@ export default function ImportPage() {
     return flatten(categories);
   }, [categories]);
 
-  const loadDocxPreview = useCallback(async (url) => {
-    if (!url || docxRenderedUrlRef.current === url) return;
-    setDocxLoading(true);
-    setDocxError('');
-    try {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error('Không thể tải file Word gốc.');
-      const blob = await res.blob();
-      if (docxContainerRef.current) {
-        docxContainerRef.current.innerHTML = '';
-        await renderAsync(blob, docxContainerRef.current);
-        docxRenderedUrlRef.current = url;
-      }
-    } catch (e) {
-      console.error('Docx preview error:', e);
-      setDocxError('Không thể hiển thị xem trước tài liệu Word này.');
-    } finally {
-      setDocxLoading(false);
+  const revokePdfPreviewUrl = useCallback(() => {
+    if (pdfBlobUrlRef.current) {
+      URL.revokeObjectURL(pdfBlobUrlRef.current);
+      pdfBlobUrlRef.current = '';
     }
+    setPdfPreviewUrl('');
   }, []);
 
+  useEffect(() => () => revokePdfPreviewUrl(), [revokePdfPreviewUrl]);
+
+  const loadSourcePreview = useCallback(
+    async (importId, fileType) => {
+      const key = `${importId}:${fileType}`;
+      if (!importId || previewLoadedKeyRef.current === key) return;
+
+      setPreviewLoading(true);
+      setPreviewError('');
+      try {
+        const res = await api.get(`/teacher/imports/${importId}/file`, {
+          responseType: 'blob',
+        });
+
+        if (fileType === 'pdf') {
+          const pdfBlob = new Blob([res.data], { type: 'application/pdf' });
+          const nextUrl = URL.createObjectURL(pdfBlob);
+          revokePdfPreviewUrl();
+          pdfBlobUrlRef.current = nextUrl;
+          setPdfPreviewUrl(nextUrl);
+          previewLoadedKeyRef.current = key;
+        } else if (docxContainerRef.current) {
+          docxContainerRef.current.innerHTML = '';
+          await renderAsync(res.data, docxContainerRef.current);
+          previewLoadedKeyRef.current = key;
+        }
+      } catch (e) {
+        console.error('Source preview error:', e);
+        setPreviewError(
+          fileType === 'pdf'
+            ? 'Không thể tải tài liệu PDF gốc.'
+            : 'Không thể hiển thị xem trước tài liệu Word này.',
+        );
+      } finally {
+        setPreviewLoading(false);
+      }
+    },
+    [revokePdfPreviewUrl],
+  );
+
   useEffect(() => {
-    if (previewDrawerOpen && importResult?.file_type === 'docx' && importResult?.file_url) {
+    if (previewDrawerOpen && importResult?.import_id && importResult?.file_type) {
       const timer = setTimeout(() => {
-        loadDocxPreview(importResult.file_url);
+        void loadSourcePreview(importResult.import_id, importResult.file_type);
       }, 60);
       return () => clearTimeout(timer);
     }
     return undefined;
-  }, [previewDrawerOpen, importResult, loadDocxPreview]);
+  }, [previewDrawerOpen, importResult, loadSourcePreview]);
 
   const resetReviewSession = useCallback(() => {
     editorTextRef.current = '';
@@ -196,9 +226,10 @@ export default function ImportPage() {
     setOnlyErrors(false);
     setReviewSearch('');
     setPreviewDrawerOpen(false);
-    setDocxError('');
-    docxRenderedUrlRef.current = null;
-  }, []);
+    setPreviewError('');
+    previewLoadedKeyRef.current = null;
+    revokePdfPreviewUrl();
+  }, [revokePdfPreviewUrl]);
 
   const initializeReviewSession = useCallback(
     (data) => {
@@ -220,10 +251,11 @@ export default function ImportPage() {
       setOnlyErrors(false);
       setReviewSearch('');
       setPreviewDrawerOpen(false);
-      setDocxError('');
-      docxRenderedUrlRef.current = null;
+      setPreviewError('');
+      previewLoadedKeyRef.current = null;
+      revokePdfPreviewUrl();
     },
-    [batchCatId, categories],
+    [batchCatId, categories, revokePdfPreviewUrl],
   );
 
   const scrollLeftCardIntoView = useCallback((qIndex, block = 'nearest') => {
@@ -952,21 +984,23 @@ export default function ImportPage() {
         size="min(780px, 94vw)"
         className="exam-review-source-drawer"
       >
-        {importResult?.file_type === 'pdf' ? (
-          <iframe
-            src={importResult.file_url}
-            title="Xem trước tài liệu PDF gốc"
-            className="exam-review-drawer-pdf"
-          />
-        ) : (
-          <Spin spinning={docxLoading}>
-            {docxError ? (
-              <Alert type="error" showIcon title={docxError} />
+        <Spin spinning={previewLoading}>
+          {previewError ? (
+            <Alert type="error" showIcon title={previewError} />
+          ) : importResult?.file_type === 'pdf' ? (
+            pdfPreviewUrl ? (
+              <iframe
+                src={pdfPreviewUrl}
+                title="Xem trước tài liệu PDF gốc"
+                className="exam-review-drawer-pdf"
+              />
             ) : (
-              <div ref={docxContainerRef} className="exam-review-drawer-docx" />
-            )}
-          </Spin>
-        )}
+              <div style={{ minHeight: 240 }} />
+            )
+          ) : (
+            <div ref={docxContainerRef} className="exam-review-drawer-docx" />
+          )}
+        </Spin>
       </Drawer>
 
       <Modal
@@ -1030,6 +1064,15 @@ export default function ImportPage() {
 
           <Form.Item name="subject_id" label="Môn học" rules={[{ required: true }]}>
             <Select
+              onChange={(nextSubjectId) => {
+                const selectedClassId = examForm.getFieldValue('classroom_id');
+                if (selectedClassId) {
+                  const matched = classrooms.find((c) => c.id === selectedClassId);
+                  if (matched && matched.subject_id !== nextSubjectId) {
+                    examForm.setFieldValue('classroom_id', undefined);
+                  }
+                }
+              }}
               options={subjects.map((s) => ({ label: `${s.code} - ${s.name}`, value: s.id }))}
             />
           </Form.Item>
@@ -1038,10 +1081,12 @@ export default function ImportPage() {
             <Select
               allowClear
               placeholder="Chọn lớp học nhận đề"
-              options={classrooms.map((c) => ({
-                label: `${c.name} (${c.class_code})`,
-                value: c.id,
-              }))}
+              options={classrooms
+                .filter((c) => !modalSubjectId || c.subject_id === modalSubjectId)
+                .map((c) => ({
+                  label: `${c.name} (${c.class_code})`,
+                  value: c.id,
+                }))}
             />
           </Form.Item>
 

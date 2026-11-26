@@ -340,7 +340,7 @@
 }
 
 @media (pointer: coarse) {
-  .pill-btn.ant-btn, .page-header-back { min-height: 44px; min-width: 44px; }
+  .pill-btn, .pill-btn.ant-btn, .page-header-back { min-height: 44px; min-width: 44px; }
   .question-palette-item { min-height: 44px; }
 }
 
@@ -363,57 +363,81 @@
 }
 
 /* Compact Table Row Action Buttons (matching Canva rounded pills) */
+.pill-btn,
 .pill-btn.ant-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   height: 28px;
   padding: 0 11px;
   font-size: 12px;
   font-weight: 600;
   border-radius: 8px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-family: inherit;
+  line-height: 1;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
+.pill-btn:disabled,
+.pill-btn.ant-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.pill-btn--blue,
 .pill-btn--blue.ant-btn {
   background: #eef4ff;
   border-color: #c7dcfe;
   color: #2269eb;
 }
 
-.pill-btn--blue.ant-btn:hover {
+.pill-btn--blue:hover:not(:disabled),
+.pill-btn--blue.ant-btn:hover:not(:disabled) {
   background: #dce8ff !important;
   border-color: #93bbfc !important;
   color: #1a56cc !important;
 }
 
+.pill-btn--green,
 .pill-btn--green.ant-btn {
   background: #ecfdf5;
   border-color: #a7f3d0;
   color: #15803d;
 }
 
-.pill-btn--green.ant-btn:hover {
+.pill-btn--green:hover:not(:disabled),
+.pill-btn--green.ant-btn:hover:not(:disabled) {
   background: #d1fae5 !important;
   border-color: #6ee7b7 !important;
   color: #166534 !important;
 }
 
+.pill-btn--amber,
 .pill-btn--amber.ant-btn {
   background: #fffbeb;
   border-color: #fde68a;
   color: #b45309;
 }
 
-.pill-btn--amber.ant-btn:hover {
+.pill-btn--amber:hover:not(:disabled),
+.pill-btn--amber.ant-btn:hover:not(:disabled) {
   background: #fef3c7 !important;
   border-color: #fcd34d !important;
   color: #92400e !important;
 }
 
+.pill-btn--red,
 .pill-btn--red.ant-btn {
   background: #fef2f2;
   border-color: #fecaca;
   color: #dc2626;
 }
 
-.pill-btn--red.ant-btn:hover {
+.pill-btn--red:hover:not(:disabled),
+.pill-btn--red.ant-btn:hover:not(:disabled) {
   background: #fee2e2 !important;
   border-color: #fca5a5 !important;
   color: #b91c1c !important;

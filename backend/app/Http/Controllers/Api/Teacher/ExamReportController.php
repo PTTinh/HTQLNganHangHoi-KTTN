@@ -97,7 +97,7 @@ class ExamReportController extends Controller
             ->where('exam_id', $examId)
             ->findOrFail($attemptId);
 
-        $result = $this->gradingService->formatReviewResult($attempt);
+        $result = $this->gradingService->formatReviewResult($attempt, true);
         $result['student'] = $attempt->student;
         $result['cheat_logs'] = $attempt->cheatLogs;
 
@@ -113,20 +113,29 @@ class ExamReportController extends Controller
             'minutes' => 'required|integer|min:1|max:60',
         ]);
 
-        $attempt = ExamAttempt::where('exam_id', $examId)->findOrFail($attemptId);
+        return DB::transaction(function () use ($examId, $attemptId, $validated) {
+            $lockedExam = Exam::whereKey($examId)->lockForUpdate()->firstOrFail();
+            if ($lockedExam->status === 'closed') {
+                return response()->json(['message' => 'Không thể cộng thêm giờ khi kỳ thi đã đóng.'], 422);
+            }
 
-        if (! $attempt->isInProgress()) {
-            return response()->json(['message' => 'Lượt thi không còn trong trạng thái đang làm bài.'], 422);
-        }
+            $attempt = ExamAttempt::where('exam_id', $examId)->lockForUpdate()->findOrFail($attemptId);
 
-        $attempt->update([
-            'expires_at' => $attempt->expires_at->copy()->addMinutes((int) $validated['minutes']),
-        ]);
+            if (! $attempt->isInProgress()) {
+                return response()->json(['message' => 'Lượt thi không còn trong trạng thái đang làm bài.'], 422);
+            }
 
-        return response()->json([
-            'message' => "Đã cộng thêm {$validated['minutes']} phút cho thí sinh.",
-            'remaining_seconds' => $attempt->remainingSeconds(),
-        ]);
+            $baseTime = $attempt->expires_at->gt(now()) ? $attempt->expires_at : now();
+            $attempt->update([
+                'expires_at' => $baseTime->copy()->addMinutes((int) $validated['minutes']),
+                'is_time_extended' => true,
+            ]);
+
+            return response()->json([
+                'message' => "Đã cộng thêm {$validated['minutes']} phút cho thí sinh.",
+                'remaining_seconds' => $attempt->remainingSeconds(),
+            ]);
+        });
     }
 
     public function forceSubmit(Request $request, int $examId, int $attemptId): JsonResponse

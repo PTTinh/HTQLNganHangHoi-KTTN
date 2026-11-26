@@ -65,6 +65,7 @@ export default function ExamCreateEditPage() {
 
   const [form] = Form.useForm();
   const examType = Form.useWatch('exam_type', form);
+  const watchedSubjectId = Form.useWatch('subject_id', form);
   const shuffleQuestions = Form.useWatch('shuffle_questions', form);
   const shuffleOptions = Form.useWatch('shuffle_options', form);
   const watchedClassroomIds = Form.useWatch('classroom_ids', form);
@@ -244,12 +245,17 @@ export default function ExamCreateEditPage() {
     );
   }, [availableQuestions, questionSearch]);
 
+  const subjectClassrooms = useMemo(
+    () => classrooms.filter((c) => !watchedSubjectId || c.subject_id === watchedSubjectId),
+    [classrooms, watchedSubjectId],
+  );
+
   const selectedClassroomStats = useMemo(() => {
     const selectedSet = new Set(watchedClassroomIds || []);
-    const matched = classrooms.filter((c) => selectedSet.has(c.id));
+    const matched = subjectClassrooms.filter((c) => selectedSet.has(c.id));
     const students = matched.reduce((sum, c) => sum + (c.total_students || 0), 0);
     return { count: matched.length, students };
-  }, [classrooms, watchedClassroomIds]);
+  }, [subjectClassrooms, watchedClassroomIds]);
 
   const handleFinish = async () => {
     try {
@@ -466,6 +472,16 @@ export default function ExamCreateEditPage() {
                   <Select
                     disabled={isEdit || Boolean(savedExamId)}
                     placeholder="Chọn môn học"
+                    onChange={(nextSubjectId) => {
+                      const allowedIds = new Set(
+                        classrooms.filter((c) => c.subject_id === nextSubjectId).map((c) => c.id),
+                      );
+                      const currentIds = form.getFieldValue('classroom_ids') || [];
+                      form.setFieldValue(
+                        'classroom_ids',
+                        currentIds.filter((cid) => allowedIds.has(cid)),
+                      );
+                    }}
                     options={subjects.map((s) => ({
                       label: `${s.name} (${s.code})`,
                       value: s.id,
@@ -1000,9 +1016,13 @@ export default function ExamCreateEditPage() {
                   <Select
                     mode="multiple"
                     disabled={structureLocked}
-                    placeholder="Chọn lớp học"
+                    placeholder={
+                      watchedSubjectId
+                        ? 'Chọn lớp học thuộc môn này'
+                        : 'Vui lòng chọn môn học ở bước 1 trước'
+                    }
                     style={{ width: '100%' }}
-                    options={classrooms.map((c) => ({
+                    options={subjectClassrooms.map((c) => ({
                       label: `${c.name} (${c.class_code}) - ${c.total_students || 0} HS`,
                       value: c.id,
                     }))}

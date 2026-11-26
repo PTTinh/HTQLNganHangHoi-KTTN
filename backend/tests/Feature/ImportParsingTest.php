@@ -15,10 +15,14 @@ class ImportParsingTest extends TestCase
 {
     use DatabaseMigrations;
 
-    private function login(string $role = 'teacher'): void
+    private function login(string $role = 'teacher'): User
     {
-        Sanctum::actingAs(User::create(['full_name' => 'Import test', 'email' => uniqid().'@test.local', 'password' => 'password', 'role' => $role, 'status' => 'active']));
+        $user = User::create(['full_name' => 'Import test', 'email' => uniqid().'@test.local', 'password' => 'password', 'role' => $role, 'status' => 'active']);
+        Sanctum::actingAs($user);
         Storage::fake('public');
+        Storage::fake('local');
+
+        return $user;
     }
 
     private function exampleDocx(): string
@@ -168,5 +172,37 @@ class ImportParsingTest extends TestCase
         $this->postJson('/api/student/practice/parse-file', [
             'file' => UploadedFile::fake()->createWithContent('bold.docx', DocumentFixtures::boldAnswersDocx()),
         ])->assertOk()->assertJsonPath('error_count', 0)->assertJsonPath('draft_questions', $questions);
+    }
+
+    public function test_original_import_file_is_private_and_requires_owner_or_admin_authorization(): void
+    {
+        $owner = $this->login('teacher');
+        $docxBytes = $this->exampleDocx();
+
+        $parseRes = $this->postJson('/api/teacher/imports/parse', [
+            'file' => UploadedFile::fake()->createWithContent('secret_exam.docx', $docxBytes),
+        ])->assertOk();
+
+        $importId = $parseRes->json('import_id');
+        $import = DocumentImport::findOrFail($importId);
+
+        $this->assertSame("/api/teacher/imports/{$importId}/file", $parseRes->json('file_url'));
+        Storage::disk('local')->assertExists($import->file_path);
+        Storage::disk('public')->assertMissing($import->file_path);
+        $this->get('/storage/'.$import->file_path)->assertNotFound();
+
+        $this->get("/api/teacher/imports/{$importId}/file")->assertOk();
+
+        $otherTeacher = User::create(['full_name' => 'Other Teacher', 'email' => uniqid().'@test.local', 'password' => 'password', 'role' => 'teacher', 'status' => 'active']);
+        Sanctum::actingAs($otherTeacher);
+        $this->getJson("/api/teacher/imports/{$importId}/file")->assertForbidden();
+
+        $student = User::create(['full_name' => 'Student', 'email' => uniqid().'@test.local', 'password' => 'password', 'role' => 'student', 'status' => 'active']);
+        Sanctum::actingAs($student);
+        $this->getJson("/api/teacher/imports/{$importId}/file")->assertForbidden();
+
+        $admin = User::create(['full_name' => 'Admin', 'email' => uniqid().'@test.local', 'password' => 'password', 'role' => 'admin', 'status' => 'active']);
+        Sanctum::actingAs($admin);
+        $this->get("/api/teacher/imports/{$importId}/file")->assertOk();
     }
 }

@@ -1,0 +1,20 @@
+---
+# Kênh triển khai chính thức là GitHub Actions (.github/workflows/deploy-cpanel.yml)
+# vì backend/vendor và frontend/dist không commit vào Git.
+# File này đóng vai trò phương án dự phòng khi dùng cPanel Git Version Control
+# trên hosting có sẵn composer và đã build frontend/dist trước.
+deployment:
+  tasks:
+    - export APP_DIR=$HOME/exam_app/backend
+    - export PUBLIC_DIR=$HOME/public_html
+    - /bin/mkdir -p $APP_DIR
+    - /bin/mkdir -p $PUBLIC_DIR
+    - /bin/cp -R backend/* $APP_DIR/
+    - if [ -d frontend/dist ]; then /bin/cp -R frontend/dist/. $PUBLIC_DIR/; fi
+    - if [ ! -d $APP_DIR/vendor ] && command -v composer >/dev/null 2>&1; then cd $APP_DIR && composer install --no-dev --optimize-autoloader --no-interaction; fi
+    - /bin/cp backend/public/.htaccess $PUBLIC_DIR/.htaccess
+    - /bin/cp backend/public/.user.ini $PUBLIC_DIR/.user.ini
+    - /bin/cp backend/public/index.php $PUBLIC_DIR/index.php
+    - /bin/mkdir -p $APP_DIR/storage/app/public/questions $APP_DIR/storage/app/public/samples $APP_DIR/storage/app/private/imports $APP_DIR/storage/framework/cache/data $APP_DIR/storage/framework/sessions $APP_DIR/storage/framework/views $APP_DIR/storage/logs $APP_DIR/bootstrap/cache
+    - /bin/chmod -R 775 $APP_DIR/storage $APP_DIR/bootstrap/cache
+    - /bin/ln -sfn $APP_DIR/storage/app/public $PUBLIC_DIR/storage

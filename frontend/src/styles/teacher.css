@@ -1,5 +1,19 @@
 /* Canva pages 7–14: teaching workspace, editing panels and report. */
 .teacher-page { min-width: 0; }
+.classroom-detail-panel .ant-drawer-header { align-items: flex-start; }
+.classroom-detail-panel .ant-drawer-title { line-height: 1.5; overflow-wrap: anywhere; }
+.classroom-detail-panel .ant-drawer-body { overscroll-behavior: contain; }
+.classroom-detail-panel .soft-banner-content { flex: initial; width: 100%; gap: 8px 12px; }
+.classroom-detail-panel .ant-tabs-content-holder { min-width: 0; }
+.classroom-gradebook-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.classroom-gradebook-summary .kpi-card { min-width: 0; padding: 20px; }
+.classroom-gradebook-summary .kpi-value { white-space: nowrap; }
+.classroom-detail-panel .ant-table-cell { overflow-wrap: anywhere; }
 .teacher-section-title { display: inline-flex; align-items: center; gap: 8px; }
 .teacher-section-title > .anticon { color: var(--brand-primary); }
 .teacher-filterbar { padding: 12px 16px; background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: 12px; }
@@ -367,13 +381,13 @@
 .teacher-builder-column { min-width: 0; }
 .teacher-builder-column .ant-card-head-title { white-space: normal; line-height: 1.6; padding-block: 4px; }
 @media (min-width: 1200px) {
-  .teacher-classrooms.has-sidepanel, .teacher-exams.has-sidepanel { padding-right: 544px; min-height: calc(100vh - 160px); }
+  .teacher-exams.has-sidepanel { padding-right: 544px; min-height: calc(100vh - 160px); }
   .teacher-question-bank.has-sidepanel { padding-right: 444px; min-height: calc(100vh - 160px); }
   .teacher-docked-panel { position: fixed !important; inset: 64px 0 0 auto !important; width: 520px; z-index: 90; }
   .teacher-docked-panel.question-editor-panel { width: 420px; }
   .teacher-docked-panel .ant-drawer-content-wrapper { box-shadow: -8px 0 32px #10223d0b !important; }
   .teacher-docked-panel .ant-drawer-section { border-left: 1px solid var(--border-color); }
-  .teacher-classrooms.has-sidepanel .page-header-actions, .teacher-question-bank.has-sidepanel .page-header-actions, .teacher-exams.has-sidepanel .page-header-actions { width: 100%; }
+  .teacher-question-bank.has-sidepanel .page-header-actions, .teacher-exams.has-sidepanel .page-header-actions { width: 100%; }
   .teacher-question-bank.has-sidepanel .teacher-question-workspace { display: grid; grid-template-columns: 210px minmax(0, 1fr); }
   .teacher-question-bank.has-sidepanel .teacher-question-workspace > .ant-col:first-child .ant-card-head-wrapper { flex-direction: column; align-items: stretch; }
   .teacher-question-bank.has-sidepanel .teacher-question-workspace > .ant-col:first-child .ant-card-head-title { flex: none; }
@@ -407,6 +421,8 @@
   }
 }
 @media (max-width: 767px) {
+  .classroom-detail-panel .ant-drawer-header-title { flex: 1 1 100%; }
+  .classroom-detail-panel .ant-drawer-extra { margin-left: 32px; }
   .teacher-upload-layout, .teacher-distribution-layout { grid-template-columns: minmax(0, 1fr); }
   .teacher-import-art { display: none; }
   .teacher-import-review .import-preview { height: 400px; }

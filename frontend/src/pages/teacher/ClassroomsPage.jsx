@@ -13,9 +13,8 @@ import {
   Popconfirm,
   Tabs,
   Switch,
-  Row,
-  Col,
   Empty,
+  Grid,
 } from 'antd';
 import {
   BarChartOutlined,
@@ -43,6 +42,7 @@ const MEMBER_STATUS_META = {
 };
 
 export default function ClassroomsPage() {
+  const screens = Grid.useBreakpoint();
   const [classrooms, setClassrooms] = useState([]);
   const [subjects, setSubjects] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -511,7 +511,7 @@ export default function ClassroomsPage() {
         title: 'MSSV',
         dataIndex: 'student_code',
         key: 'student_code',
-        fixed: 'left',
+        fixed: screens.lg ? 'left' : undefined,
         width: 110,
         render: (code) => code || '—',
       },
@@ -519,7 +519,7 @@ export default function ClassroomsPage() {
         title: 'Họ và tên',
         dataIndex: 'full_name',
         key: 'full_name',
-        fixed: 'left',
+        fixed: screens.lg ? 'left' : undefined,
         width: 175,
         render: (name) => (
           <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{name}</span>
@@ -571,7 +571,7 @@ export default function ClassroomsPage() {
         title: 'Điểm TB tích lũy',
         dataIndex: 'cumulative_average',
         key: 'cumulative_average',
-        fixed: 'right',
+        fixed: screens.lg ? 'right' : undefined,
         width: 148,
         align: 'center',
         render: (avg) =>
@@ -594,7 +594,7 @@ export default function ClassroomsPage() {
   };
 
   return (
-    <div className={`teacher-page teacher-classrooms${selectedClass ? ' has-sidepanel' : ''}`}>
+    <div className="teacher-page teacher-classrooms">
       <PageHeader
         title="Quản lý Lớp học & Sổ điểm"
         subtitle="Tạo và quản lý lớp học, theo dõi thành viên và kết quả học tập."
@@ -734,9 +734,7 @@ export default function ClassroomsPage() {
       </Modal>
 
       <Drawer
-        rootClassName="teacher-docked-panel classroom-detail-panel"
-        getContainer={false}
-        mask={false}
+        rootClassName="classroom-detail-panel"
         title={
           selectedClass ? (
             <div>
@@ -763,7 +761,7 @@ export default function ClassroomsPage() {
             'Chi tiết lớp học'
           )
         }
-        size="min(520px, 100vw)"
+        size="min(1360px, 100vw)"
         open={Boolean(selectedClass)}
         onClose={() => {
           setSelectedClass(null);
@@ -873,36 +871,30 @@ export default function ClassroomsPage() {
                   children: (
                     <div>
                       {gradebook && (
-                        <Row gutter={[14, 14]} style={{ marginBottom: 16 }}>
-                          <Col xs={24} sm={8}>
-                            <StatCard
-                              icon={<TeamOutlined />}
-                              tone="blue"
-                              value={`${gradebook.summary?.student_count || 0} HS`}
-                              label="Sĩ số lớp"
-                            />
-                          </Col>
-                          <Col xs={24} sm={8}>
-                            <StatCard
-                              icon={<FileTextOutlined />}
-                              tone="green"
-                              value={`${gradebook.summary?.exam_count || 0} bài`}
-                              label="Số bài thi đã giao"
-                            />
-                          </Col>
-                          <Col xs={24} sm={8}>
-                            <StatCard
-                              icon={<BarChartOutlined />}
-                              tone="purple"
-                              value={
-                                gradebook.summary?.class_average !== null
-                                  ? Number(gradebook.summary.class_average).toFixed(2)
-                                  : '—'
-                              }
-                              label="Điểm trung bình cả lớp"
-                            />
-                          </Col>
-                        </Row>
+                        <div className="classroom-gradebook-summary">
+                          <StatCard
+                            icon={<TeamOutlined />}
+                            tone="blue"
+                            value={`${gradebook.summary?.student_count || 0} HS`}
+                            label="Sĩ số lớp"
+                          />
+                          <StatCard
+                            icon={<FileTextOutlined />}
+                            tone="green"
+                            value={`${gradebook.summary?.exam_count || 0} bài`}
+                            label="Số bài thi đã giao"
+                          />
+                          <StatCard
+                            icon={<BarChartOutlined />}
+                            tone="purple"
+                            value={
+                              gradebook.summary?.class_average != null
+                                ? Number(gradebook.summary.class_average).toFixed(2)
+                                : '—'
+                            }
+                            label="Điểm trung bình cả lớp"
+                          />
+                        </div>
                       )}
 
                       <div

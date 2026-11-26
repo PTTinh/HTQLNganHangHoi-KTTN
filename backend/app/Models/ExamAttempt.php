@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\AttemptStatus;
+use App\Models\Concerns\NormalizesAppTimezone;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ExamAttempt extends Model
 {
-    use HasFactory;
+    use HasFactory, NormalizesAppTimezone;
 
     protected $fillable = [
         'exam_id',
@@ -18,6 +19,7 @@ class ExamAttempt extends Model
         'attempt_number',
         'started_at',
         'expires_at',
+        'is_time_extended',
         'submitted_at',
         'total_questions',
         'correct_count',
@@ -33,6 +35,7 @@ class ExamAttempt extends Model
             'status' => AttemptStatus::class,
             'started_at' => 'datetime',
             'expires_at' => 'datetime',
+            'is_time_extended' => 'boolean',
             'submitted_at' => 'datetime',
             'total_score' => 'float',
             'correct_count' => 'integer',
@@ -65,6 +68,21 @@ class ExamAttempt extends Model
     public function isInProgress(): bool
     {
         return $this->status === AttemptStatus::InProgress;
+    }
+
+    public function isExamClosedForAttempt(): bool
+    {
+        if (! $this->exam) {
+            return false;
+        }
+        if ($this->exam->status === 'closed') {
+            return true;
+        }
+        if ($this->is_time_extended) {
+            return false;
+        }
+
+        return $this->exam->isClosed();
     }
 
     public function isExpired(): bool

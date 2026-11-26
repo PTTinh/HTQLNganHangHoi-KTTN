@@ -1,0 +1,17 @@
+# OS & Editor temporary files
+.DS_Store
+Thumbs.db
+~$*
+*.bkp
+*.tmp
+*.log
+
+# Dependencies & Build outputs
+/backend/vendor
+/backend/node_modules
+/frontend/node_modules
+/frontend/dist
+/deploy_bundle
+/build_artifact
+*.zip
+*.tar.gz

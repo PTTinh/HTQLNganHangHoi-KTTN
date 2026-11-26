@@ -24,6 +24,12 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        if (User::where('email', 'admin@demo.vn')->exists()) {
+            $this->command?->info('Dữ liệu mẫu đã tồn tại (admin@demo.vn), bỏ qua bước seed lặp lại.');
+
+            return;
+        }
+
         $password = Hash::make('password');
 
         // 1. Users
@@ -53,7 +59,7 @@ class DatabaseSeeder extends Seeder
 
         $students = [];
         for ($i = 1; $i <= 30; $i++) {
-            $code = 'SV' . str_pad($i, 4, '0', STR_PAD_LEFT);
+            $code = 'SV'.str_pad($i, 4, '0', STR_PAD_LEFT);
             $students[] = User::create([
                 'full_name' => "Sinh viên {$i}",
                 'email' => "student{$i}@demo.vn",

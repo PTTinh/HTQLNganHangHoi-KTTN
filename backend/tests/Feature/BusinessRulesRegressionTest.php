@@ -18,6 +18,11 @@ use App\Services\AttemptService;
 use App\Services\GradingService;
 use App\Services\StatisticsService;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -228,7 +233,32 @@ class BusinessRulesRegressionTest extends TestCase
             unset($opt);
             $this->postJson('/api/student/practice/decks', ['title' => 'Deck', 'questions' => [$question]])->assertUnprocessable();
         }
-        $this->postJson('/api/student/practice/decks', ['title' => 'Deck', 'questions' => [$this->questionPayload()]])->assertCreated();
+        $duplicate = $this->questionPayload();
+        $duplicate['options'][1]['label'] = 'A';
+        $this->postJson('/api/student/practice/decks', ['title' => 'Deck', 'questions' => [$duplicate]])->assertUnprocessable();
+
+        $deckId = $this->postJson('/api/student/practice/decks', ['title' => 'Deck', 'questions' => [$this->questionPayload()]])->assertCreated()->json('deck.id');
+
+        $updatedQuestion = $this->questionPayload();
+        $updatedQuestion['options'][0]['is_correct'] = false;
+        $updatedQuestion['options'][1]['is_correct'] = true;
+
+        $this->putJson("/api/student/practice/decks/{$deckId}", [
+            'title' => 'Updated Deck',
+            'description' => 'Fixed key',
+            'questions' => [$updatedQuestion],
+        ])->assertOk()->assertJsonPath('deck.title', 'Updated Deck');
+
+        $this->postJson("/api/student/practice/decks/{$deckId}/submit", [
+            'answers' => [['question_idx' => 0, 'selected_label' => 'B']],
+        ])->assertOk()->assertJsonPath('correct_count', 1)->assertJsonPath('score', 10);
+
+        $otherStudent = User::create(['full_name' => 'Other Student', 'email' => 'other-practice@regression.invalid', 'password' => 'password', 'role' => 'student', 'status' => 'active']);
+        Sanctum::actingAs($otherStudent);
+        $this->putJson("/api/student/practice/decks/{$deckId}", [
+            'title' => 'Hijack',
+            'questions' => [$updatedQuestion],
+        ])->assertNotFound();
     }
 
     public function test_mistake_notebook_filters_by_subject_and_obeys_review_policy(): void
@@ -284,5 +314,250 @@ class BusinessRulesRegressionTest extends TestCase
         $items = app(StatisticsService::class)->getItemAnalysis($this->exam);
         $this->assertSame(2, $items[0]['attempt_count']);
         $this->assertEquals(1, $items[0]['discrimination_d']);
+    }
+
+    public function test_exam_and_attempt_datetimes_do_not_drift_under_asia_ho_chi_minh_timezone(): void
+    {
+        $prevTz = config('app.timezone');
+        $prevPhpTz = date_default_timezone_get();
+
+        config(['app.timezone' => 'Asia/Ho_Chi_Minh']);
+        date_default_timezone_set('Asia/Ho_Chi_Minh');
+
+        try {
+            $exam = Exam::create([
+                'teacher_id' => $this->teacher->id,
+                'subject_id' => $this->exam->subject_id,
+                'title' => 'Timezone Check',
+                'exam_code' => 'TZCHECK1',
+                'exam_type' => 'fixed',
+                'duration_minutes' => 60,
+                'start_time' => '2026-11-25T03:00:00.000Z',
+                'end_time' => '2026-11-25T05:00:00.000Z',
+                'status' => 'published',
+            ]);
+
+            $raw = DB::table('exams')->where('id', $exam->id)->first(['start_time', 'end_time']);
+            $this->assertSame('2026-11-25 10:00:00', $raw->start_time);
+            $this->assertSame('2026-11-25 12:00:00', $raw->end_time);
+
+            $reloaded = Exam::findOrFail($exam->id);
+            $this->assertSame('2026-11-25T03:00:00.000000Z', $reloaded->start_time->toISOString());
+            $this->assertSame('2026-11-25T05:00:00.000000Z', $reloaded->end_time->toISOString());
+        } finally {
+            config(['app.timezone' => $prevTz]);
+            date_default_timezone_set($prevPhpTz);
+        }
+    }
+
+    public function test_add_time_allows_sync_resume_and_submit_after_exam_end_time(): void
+    {
+        $attempt = $this->startAttempt();
+        $attempt->update(['expires_at' => now()->addSeconds(5)]);
+        $this->exam->update(['end_time' => now()->subSeconds(5)]);
+
+        Sanctum::actingAs($this->teacher);
+        $this->postJson("/api/teacher/exams/{$this->exam->id}/attempts/{$attempt->id}/add-time", [
+            'minutes' => 5,
+        ])->assertOk();
+
+        $this->assertTrue($attempt->fresh()->is_time_extended);
+
+        Sanctum::actingAs($this->student);
+        // F5 resume still returns active paper even though exam.end_time passed
+        $this->postJson("/api/student/exams/{$this->exam->id}/start")->assertOk()->assertJsonPath('attempt_id', $attempt->id);
+        $this->getJson("/api/student/attempts/{$attempt->id}")->assertOk()->assertJsonPath('status', 'in_progress');
+        $this->putJson("/api/student/attempts/{$attempt->id}/sync-answers", $this->answers())->assertOk();
+        $this->postJson("/api/student/attempts/{$attempt->id}/submit", $this->answers())
+            ->assertOk()
+            ->assertJsonPath('result.status', 'submitted')
+            ->assertJsonPath('result.total_score', 10);
+    }
+
+    public function test_token_revocation_and_last_active_admin_protection(): void
+    {
+        $admin = User::create(['full_name' => 'Only Admin', 'email' => 'only-admin@regression.invalid', 'password' => 'password', 'role' => 'admin', 'status' => 'active']);
+        $adminToken = $admin->createToken('admin-session')->plainTextToken;
+        $studentToken = $this->student->createToken('student-session')->plainTextToken;
+
+        // Admin cannot demote or lock the sole active admin via update()
+        $this->withHeader('Authorization', "Bearer {$adminToken}")
+            ->putJson("/api/admin/users/{$admin->id}", [
+                'full_name' => 'Only Admin',
+                'email' => $admin->email,
+                'role' => 'teacher',
+                'status' => 'active',
+            ])->assertUnprocessable();
+
+        $this->withHeader('Authorization', "Bearer {$adminToken}")
+            ->putJson("/api/admin/users/{$admin->id}", [
+                'full_name' => 'Only Admin',
+                'email' => $admin->email,
+                'role' => 'admin',
+                'status' => 'locked',
+            ])->assertUnprocessable();
+
+        // Locking student revokes all Sanctum tokens
+        $this->assertSame(1, PersonalAccessToken::where('tokenable_id', $this->student->id)->count());
+        $this->withHeader('Authorization', "Bearer {$adminToken}")
+            ->patchJson("/api/admin/users/{$this->student->id}/toggle-status")
+            ->assertOk()
+            ->assertJsonPath('status', 'locked');
+        $this->assertSame(0, PersonalAccessToken::where('tokenable_id', $this->student->id)->count());
+
+        // Resetting password revokes all existing tokens
+        $this->withHeader('Authorization', "Bearer {$adminToken}")
+            ->patchJson("/api/admin/users/{$this->student->id}/toggle-status")
+            ->assertOk();
+        $this->student->createToken('old-student-token');
+        $this->withHeader('Authorization', "Bearer {$adminToken}")
+            ->postJson("/api/admin/users/{$this->student->id}/reset-password", ['password' => 'newpass123'])
+            ->assertOk();
+        $this->assertSame(0, PersonalAccessToken::where('tokenable_id', $this->student->id)->count());
+
+        // Student changing password revokes other devices while keeping current token
+        $this->student->update(['password' => Hash::make('oldpass123')]);
+        $currentToken = $this->student->createToken('current-device')->plainTextToken;
+        $otherToken = $this->student->createToken('other-device')->plainTextToken;
+        $this->assertNotEmpty($studentToken);
+
+        $this->app['auth']->forgetGuards();
+        $this->withHeader('Authorization', "Bearer {$currentToken}")
+            ->putJson('/api/auth/password', [
+                'current_password' => 'oldpass123',
+                'new_password' => 'updatedpass123',
+                'new_password_confirmation' => 'updatedpass123',
+            ])->assertOk();
+        $this->assertSame(1, PersonalAccessToken::where('tokenable_id', $this->student->id)->count());
+
+        $this->app['auth']->forgetGuards();
+        $this->withHeader('Authorization', "Bearer {$otherToken}")
+            ->getJson('/api/auth/me')
+            ->assertUnauthorized();
+
+        $this->app['auth']->forgetGuards();
+        $this->withHeader('Authorization', "Bearer {$currentToken}")
+            ->getJson('/api/auth/me')
+            ->assertOk();
+    }
+
+    public function test_exam_classroom_assignment_enforces_ownership_and_subject_match(): void
+    {
+        $otherTeacher = User::create(['full_name' => 'Other Teacher', 'email' => 'other-teacher@regression.invalid', 'password' => 'password', 'role' => 'teacher', 'status' => 'active']);
+        $otherSubject = Subject::create(['code' => 'OTH2', 'name' => 'Other Subject']);
+
+        $foreignClass = Classroom::create(['teacher_id' => $otherTeacher->id, 'subject_id' => $this->exam->subject_id, 'name' => 'Foreign Class', 'class_code' => 'FOR1']);
+        $wrongSubjectClass = Classroom::create(['teacher_id' => $this->teacher->id, 'subject_id' => $otherSubject->id, 'name' => 'Wrong Subject Class', 'class_code' => 'WRG1']);
+
+        Sanctum::actingAs($this->teacher);
+
+        $basePayload = [
+            'subject_id' => $this->exam->subject_id,
+            'title' => 'Assigned Exam',
+            'exam_type' => 'fixed',
+            'duration_minutes' => 30,
+            'start_time' => now()->toISOString(),
+            'end_time' => now()->addDay()->toISOString(),
+        ];
+
+        $this->postJson('/api/teacher/exams', array_merge($basePayload, ['classroom_ids' => [$foreignClass->id]]))->assertForbidden();
+        $this->postJson('/api/teacher/exams', array_merge($basePayload, ['classroom_ids' => [$wrongSubjectClass->id]]))->assertUnprocessable();
+    }
+
+    public function test_category_rejects_cross_subject_and_descendant_cycle_parents(): void
+    {
+        $root = $this->question->category;
+        $child = QuestionCategory::create(['subject_id' => $root->subject_id, 'parent_id' => $root->id, 'created_by' => $this->teacher->id, 'name' => 'Child']);
+        $otherSubject = Subject::create(['code' => 'CAT2', 'name' => 'Other Cat Subject']);
+        $otherCat = QuestionCategory::create(['subject_id' => $otherSubject->id, 'created_by' => $this->teacher->id, 'name' => 'Foreign Cat']);
+
+        Sanctum::actingAs($this->teacher);
+
+        $this->postJson('/api/teacher/categories', [
+            'subject_id' => $root->subject_id,
+            'parent_id' => $otherCat->id,
+            'name' => 'Cross Subject',
+        ])->assertUnprocessable();
+
+        $this->putJson("/api/teacher/categories/{$root->id}", [
+            'name' => 'Root',
+            'parent_id' => $child->id,
+        ])->assertUnprocessable();
+
+        // Even with a corrupted DB cycle, getAllDescendantIds terminates safely
+        DB::table('question_categories')->where('id', $root->id)->update(['parent_id' => $child->id]);
+        $descendants = $root->fresh()->getAllDescendantIds();
+        $this->assertEqualsCanonicalizing([$root->id, $child->id], $descendants);
+    }
+
+    public function test_teacher_attempt_detail_always_shows_answers_and_student_sees_closed_after_closed_exams(): void
+    {
+        $classroom = Classroom::create(['teacher_id' => $this->teacher->id, 'subject_id' => $this->exam->subject_id, 'name' => 'Review Class', 'class_code' => 'REV1']);
+        $this->exam->classrooms()->attach($classroom);
+        ClassroomMember::create(['classroom_id' => $classroom->id, 'student_id' => $this->student->id, 'status' => 'approved']);
+
+        $attempt = $this->startAttempt();
+        app(GradingService::class)->grade($attempt, AttemptStatus::Submitted->value, $this->answers()['answers']);
+
+        // Under no_review, student cannot view score/details, but teacher still sees full attempt details
+        $this->exam->update(['review_mode' => 'no_review']);
+        Sanctum::actingAs($this->teacher);
+        $this->getJson("/api/teacher/exams/{$this->exam->id}/attempts/{$attempt->id}")
+            ->assertOk()
+            ->assertJsonPath('can_view_score', true)
+            ->assertJsonPath('can_view_details', true)
+            ->assertJsonPath('questions.0.is_correct', true);
+
+        // Under after_closed + closed status, student still sees the exam in their list to review answers
+        $this->exam->update(['review_mode' => 'after_closed']);
+        app(GradingService::class)->closeExam($this->exam);
+
+        Sanctum::actingAs($this->student);
+        $this->getJson('/api/student/exams')
+            ->assertOk()
+            ->assertJsonPath('0.id', $this->exam->id)
+            ->assertJsonPath('0.can_take', false);
+
+        $this->getJson("/api/student/attempts/{$attempt->id}/result")
+            ->assertOk()
+            ->assertJsonPath('can_view_details', true);
+    }
+
+    public function test_practice_deck_cleanup_removes_unused_extracted_images(): void
+    {
+        Storage::fake('public');
+        Sanctum::actingAs($this->student);
+
+        $path = tempnam(sys_get_temp_dir(), 'prac_clean');
+        try {
+            $zip = new \ZipArchive;
+            $zip->open($path, \ZipArchive::OVERWRITE);
+            $zip->addFromString('word/document.xml', '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Câu 1: Test</w:t></w:r></w:p></w:body></w:document>');
+            $zip->addFromString('word/_rels/document.xml.rels', '<Relationships><Relationship Id="rId1" Target="media/image1.png" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"/></Relationships>');
+            $zip->addFromString('word/media/image1.png', 'img-bytes');
+            $zip->close();
+
+            $upload = new UploadedFile($path, 'practice.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', null, true);
+            $this->postJson('/api/student/practice/parse-file', ['file' => $upload])->assertOk();
+        } finally {
+            if (file_exists($path)) {
+                unlink($path);
+            }
+        }
+
+        $files = Storage::disk('public')->allFiles('questions');
+        $this->assertCount(1, $files);
+        $imageUrl = Storage::disk('public')->url($files[0]);
+
+        $question = $this->questionPayload();
+        $question['content'] = 'Question with <img src="'.$imageUrl.'" />';
+
+        $deckId = $this->postJson('/api/student/practice/decks', [
+            'title' => 'Image Deck',
+            'questions' => [$question],
+        ])->assertCreated()->json('deck.id');
+
+        $this->deleteJson("/api/student/practice/decks/{$deckId}")->assertOk();
+        $this->assertCount(0, Storage::disk('public')->allFiles('questions'));
     }
 }

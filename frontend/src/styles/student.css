@@ -170,10 +170,21 @@
   height: 100%;
   border: 1px solid var(--border-color);
   box-shadow: var(--shadow-card);
+  min-width: 0;
+  background: var(--bg-surface);
+  border-radius: var(--radius-card);
+  overflow: hidden;
 }
 
 .student-classrooms .classroom-card-body {
-  flex: 1;
+  flex: 1 0 auto;
+  min-width: 0;
+  padding: 24px;
+  overflow-wrap: anywhere;
+}
+
+.student-class-heading > div {
+  min-width: 0;
 }
 
 .student-class-heading {
@@ -223,16 +234,27 @@
   background: var(--brand-soft);
   font-weight: 600;
   cursor: pointer;
+  min-height: 44px;
+  font-family: inherit;
+  overflow-wrap: anywhere;
+}
+
+.student-class-code button:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
 }
 
 .student-classrooms .classroom-card-footer {
   background: var(--brand-soft);
-  padding: 10px 16px;
+  padding: 12px 24px;
   border-top: 1px solid var(--border-subtle);
 }
 
 .student-classrooms .classroom-card-footer > .ant-btn {
   width: 100%;
+  min-height: 44px;
+  height: auto;
+  white-space: normal;
 }
 
 .student-practice-decks {
@@ -285,6 +307,220 @@
   font-size: 12px;
   color: var(--text-secondary);
   margin-top: 18px;
+}
+
+.practice-review-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.practice-review-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid var(--border-color);
+}
+
+.practice-palette-btn {
+  min-width: 30px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 7px;
+  border: 1px solid var(--border-color);
+  background: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.14s ease;
+}
+
+.practice-palette-btn.is-valid {
+  background: #ecfdf5;
+  border-color: #86efac;
+  color: #15803d;
+}
+
+.practice-palette-btn.is-incomplete {
+  background: #fffbeb;
+  border-color: #fcd34d;
+  color: #b45309;
+}
+
+.practice-palette-btn.is-active {
+  box-shadow: 0 0 0 2px rgba(34, 105, 235, 0.25);
+  border-color: var(--brand-primary);
+}
+
+.practice-review-list {
+  max-height: 640px;
+  overflow-y: auto;
+  padding-right: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.practice-review-card {
+  padding: 16px;
+  background: #f8fafc;
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.practice-review-card.is-incomplete {
+  border-color: #fcd34d;
+  background: #fffdf7;
+}
+
+.practice-review-card.is-active {
+  border-color: var(--brand-primary);
+  box-shadow: 0 4px 14px rgba(34, 105, 235, 0.08);
+}
+
+.practice-review-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.practice-review-card-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.practice-review-stem {
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.6;
+  margin-bottom: 12px;
+}
+
+.practice-review-empty {
+  color: var(--text-muted);
+  font-style: italic;
+  font-weight: 400;
+}
+
+.practice-review-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.practice-review-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: #ffffff;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.practice-review-option:hover,
+.practice-review-option:focus-visible {
+  border-color: #60a5fa;
+  background: #f0f7ff;
+  outline: none;
+}
+
+.practice-review-option.is-correct {
+  background: #ecfdf5;
+  border-color: #16a34a;
+  box-shadow: inset 0 0 0 1px rgba(22, 163, 74, 0.14);
+}
+
+.practice-review-option-badge {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: var(--text-primary);
+  margin-top: 1px;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.practice-review-option.is-correct .practice-review-option-badge {
+  background: #16a34a;
+  border-color: #16a34a;
+  color: #ffffff;
+}
+
+.practice-review-option-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text-primary);
+}
+
+.practice-review-option-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #15803d;
+  flex-shrink: 0;
+  margin-top: 2px;
+  white-space: nowrap;
+}
+
+.practice-review-option-hint {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  opacity: 0.55;
+  transition: opacity 0.14s ease, color 0.14s ease;
+}
+
+.practice-review-option:hover .practice-review-option-hint,
+.practice-review-option:focus-visible .practice-review-option-hint {
+  opacity: 1;
+  color: var(--brand-primary);
+}
+
+.practice-inline-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.practice-inline-option-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 767px) {
+  .practice-review-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .student-exam-room {

@@ -40,7 +40,7 @@ export default function StudentExamsPage() {
     setError('');
     try {
       const res = await api.get('/student/exams');
-      setExams(res.data?.exams || []);
+      setExams(Array.isArray(res.data) ? res.data : res.data?.exams || []);
     } catch (err) {
       const msg = err.response?.data?.message || 'Không thể tải danh sách kỳ thi.';
       setError(msg);
@@ -162,14 +162,15 @@ export default function StudentExamsPage() {
       key: 'duration',
       width: 185,
       render: (_, record) => {
-        const isExpired = record.end_time && dayjs(record.end_time).isBefore(dayjs());
+        const isClosed = record.status === 'closed';
+        const isExpired = isClosed || (record.end_time && dayjs(record.end_time).isBefore(dayjs()));
         return (
           <div>
             <div style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: 13 }}>
               {record.duration_minutes} phút
             </div>
             <div style={{ fontSize: 12, color: isExpired ? '#dc2626' : 'var(--text-muted)', marginTop: 2 }}>
-              {isExpired ? 'Đã kết thúc' : `Hạn: ${formatDate(record.end_time)}`}
+              {isClosed ? 'Đã đóng' : isExpired ? 'Đã kết thúc' : `Hạn: ${formatDate(record.end_time)}`}
             </div>
           </div>
         );

@@ -1,35 +1,17 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import AppLayout from './layouts/AppLayout';
 import RoleGuard from './components/RoleGuard';
 import HomeRedirect from './components/HomeRedirect';
-
-// Auth
+import PageLoader from './components/PageLoader';
 import LoginPage from './pages/auth/LoginPage';
-import ProfilePage from './pages/auth/ProfilePage';
 
-// Admin
-import AdminDashboardPage from './pages/admin/AdminDashboardPage';
-import UsersPage from './pages/admin/UsersPage';
-import SubjectsPage from './pages/admin/SubjectsPage';
-import AdminSystemPage from './pages/admin/AdminSystemPage';
-
-// Teacher
-import TeacherDashboardPage from './pages/teacher/TeacherDashboardPage';
-import ClassroomsPage from './pages/teacher/ClassroomsPage';
-import QuestionBankPage from './pages/teacher/QuestionBankPage';
-import ImportPage from './pages/teacher/ImportPage';
-import ExamsPage from './pages/teacher/ExamsPage';
-import ExamCreateEditPage from './pages/teacher/ExamCreateEditPage';
-import ExamReportPage from './pages/teacher/ExamReportPage';
-
-// Student
-import StudentDashboardPage from './pages/student/StudentDashboardPage';
-import StudentClassroomsPage from './pages/student/StudentClassroomsPage';
-import StudentExamsPage from './pages/student/StudentExamsPage';
-import StudentPracticePage from './pages/student/StudentPracticePage';
-import ExamRoomPage from './pages/student/ExamRoomPage';
-import ExamResultPage from './pages/student/ExamResultPage';
+// Lazy-loaded pages so students entering the exam room do not preload teacher/admin bundles
+const lazyPage = (loader) => (
+  <Suspense fallback={<PageLoader />}>
+    {React.createElement(lazy(loader))}
+  </Suspense>
+);
 
 export const router = createBrowserRouter([
   {
@@ -50,7 +32,7 @@ export const router = createBrowserRouter([
       },
       {
         path: 'profile',
-        element: <ProfilePage />,
+        element: lazyPage(() => import('./pages/auth/ProfilePage')),
       },
 
       // Admin routes
@@ -58,7 +40,7 @@ export const router = createBrowserRouter([
         path: 'admin/dashboard',
         element: (
           <RoleGuard roles={['admin']}>
-            <AdminDashboardPage />
+            {lazyPage(() => import('./pages/admin/AdminDashboardPage'))}
           </RoleGuard>
         ),
       },
@@ -66,7 +48,7 @@ export const router = createBrowserRouter([
         path: 'admin/users',
         element: (
           <RoleGuard roles={['admin']}>
-            <UsersPage />
+            {lazyPage(() => import('./pages/admin/UsersPage'))}
           </RoleGuard>
         ),
       },
@@ -74,7 +56,7 @@ export const router = createBrowserRouter([
         path: 'admin/subjects',
         element: (
           <RoleGuard roles={['admin']}>
-            <SubjectsPage />
+            {lazyPage(() => import('./pages/admin/SubjectsPage'))}
           </RoleGuard>
         ),
       },
@@ -82,7 +64,7 @@ export const router = createBrowserRouter([
         path: 'admin/system',
         element: (
           <RoleGuard roles={['admin']}>
-            <AdminSystemPage />
+            {lazyPage(() => import('./pages/admin/AdminSystemPage'))}
           </RoleGuard>
         ),
       },
@@ -92,7 +74,7 @@ export const router = createBrowserRouter([
         path: 'teacher/dashboard',
         element: (
           <RoleGuard roles={['teacher', 'admin']}>
-            <TeacherDashboardPage />
+            {lazyPage(() => import('./pages/teacher/TeacherDashboardPage'))}
           </RoleGuard>
         ),
       },
@@ -100,7 +82,7 @@ export const router = createBrowserRouter([
         path: 'teacher/classrooms',
         element: (
           <RoleGuard roles={['teacher', 'admin']}>
-            <ClassroomsPage />
+            {lazyPage(() => import('./pages/teacher/ClassroomsPage'))}
           </RoleGuard>
         ),
       },
@@ -108,7 +90,7 @@ export const router = createBrowserRouter([
         path: 'teacher/questions',
         element: (
           <RoleGuard roles={['teacher', 'admin']}>
-            <QuestionBankPage />
+            {lazyPage(() => import('./pages/teacher/QuestionBankPage'))}
           </RoleGuard>
         ),
       },
@@ -116,7 +98,7 @@ export const router = createBrowserRouter([
         path: 'teacher/imports',
         element: (
           <RoleGuard roles={['teacher', 'admin']}>
-            <ImportPage />
+            {lazyPage(() => import('./pages/teacher/ImportPage'))}
           </RoleGuard>
         ),
       },
@@ -124,7 +106,7 @@ export const router = createBrowserRouter([
         path: 'teacher/exams',
         element: (
           <RoleGuard roles={['teacher', 'admin']}>
-            <ExamsPage />
+            {lazyPage(() => import('./pages/teacher/ExamsPage'))}
           </RoleGuard>
         ),
       },
@@ -132,7 +114,7 @@ export const router = createBrowserRouter([
         path: 'teacher/exams/create',
         element: (
           <RoleGuard roles={['teacher', 'admin']}>
-            <ExamCreateEditPage />
+            {lazyPage(() => import('./pages/teacher/ExamCreateEditPage'))}
           </RoleGuard>
         ),
       },
@@ -140,7 +122,7 @@ export const router = createBrowserRouter([
         path: 'teacher/exams/:id/edit',
         element: (
           <RoleGuard roles={['teacher', 'admin']}>
-            <ExamCreateEditPage />
+            {lazyPage(() => import('./pages/teacher/ExamCreateEditPage'))}
           </RoleGuard>
         ),
       },
@@ -148,7 +130,7 @@ export const router = createBrowserRouter([
         path: 'teacher/exams/:id/report',
         element: (
           <RoleGuard roles={['teacher', 'admin']}>
-            <ExamReportPage />
+            {lazyPage(() => import('./pages/teacher/ExamReportPage'))}
           </RoleGuard>
         ),
       },
@@ -158,7 +140,7 @@ export const router = createBrowserRouter([
         path: 'student/dashboard',
         element: (
           <RoleGuard roles={['student']}>
-            <StudentDashboardPage />
+            {lazyPage(() => import('./pages/student/StudentDashboardPage'))}
           </RoleGuard>
         ),
       },
@@ -166,7 +148,7 @@ export const router = createBrowserRouter([
         path: 'student/classrooms',
         element: (
           <RoleGuard roles={['student']}>
-            <StudentClassroomsPage />
+            {lazyPage(() => import('./pages/student/StudentClassroomsPage'))}
           </RoleGuard>
         ),
       },
@@ -174,7 +156,7 @@ export const router = createBrowserRouter([
         path: 'student/exams',
         element: (
           <RoleGuard roles={['student']}>
-            <StudentExamsPage />
+            {lazyPage(() => import('./pages/student/StudentExamsPage'))}
           </RoleGuard>
         ),
       },
@@ -182,7 +164,7 @@ export const router = createBrowserRouter([
         path: 'student/practice',
         element: (
           <RoleGuard roles={['student']}>
-            <StudentPracticePage />
+            {lazyPage(() => import('./pages/student/StudentPracticePage'))}
           </RoleGuard>
         ),
       },
@@ -190,7 +172,7 @@ export const router = createBrowserRouter([
         path: 'student/exam-result/:attemptId',
         element: (
           <RoleGuard roles={['student', 'teacher', 'admin']}>
-            <ExamResultPage />
+            {lazyPage(() => import('./pages/student/ExamResultPage'))}
           </RoleGuard>
         ),
       },
@@ -201,7 +183,7 @@ export const router = createBrowserRouter([
     path: '/student/exam-room/:examId',
     element: (
       <RoleGuard roles={['student']}>
-        <ExamRoomPage />
+        {lazyPage(() => import('./pages/student/ExamRoomPage'))}
       </RoleGuard>
     ),
   },
@@ -210,4 +192,3 @@ export const router = createBrowserRouter([
     element: <Navigate to="/login" replace />,
   },
 ]);
-
