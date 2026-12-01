@@ -13,6 +13,7 @@ import { useAuthStore } from '../../stores/authStore';
 import PageHeader from '../../components/PageHeader';
 import SectionCard from '../../components/ui/SectionCard';
 import InitialsAvatar from '../../components/ui/InitialsAvatar';
+import ProfileEmailActions from './ProfileEmailActions';
 
 const ROLE_BADGE = {
   admin: { label: 'Quản trị viên', cls: 'app-pill--red' },
@@ -153,6 +154,7 @@ export default function ProfilePage() {
                 Lưu thay đổi
               </Button>
             </Form>
+            <ProfileEmailActions />
           </SectionCard>
         </Col>
 

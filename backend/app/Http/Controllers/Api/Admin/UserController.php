@@ -7,15 +7,19 @@ use App\Exports\UserTemplateExport;
 use App\Http\Controllers\Controller;
 use App\Imports\UsersImport;
 use App\Models\User;
+use App\Services\AccountEmailService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Laravel\Sanctum\PersonalAccessToken;
 use Maatwebsite\Excel\Facades\Excel;
 
 class UserController extends Controller
 {
+    public function __construct(private AccountEmailService $emails) {}
+
     private function isLastActiveAdmin(User $user): bool
     {
         return $user->isAdmin()
@@ -102,11 +106,19 @@ class UserController extends Controller
             unset($validated['password']);
         }
 
-        $user->update($validated);
+        $user = DB::transaction(function () use ($id, $validated) {
+            $user = User::query()->lockForUpdate()->findOrFail($id);
+            $emailChanged = AccountEmailService::normalize($user->email) !== AccountEmailService::normalize($validated['email']);
+            if ($emailChanged || isset($validated['password']) || $validated['status'] === 'locked') {
+                $this->emails->invalidateCredentials($user);
+            }
+            if ($emailChanged) {
+                $user->email_verified_at = null;
+            }
+            $user->fill($validated)->save();
 
-        if ($validated['status'] === 'locked') {
-            $user->tokens()->delete();
-        }
+            return $user;
+        });
 
         return response()->json([
             'message' => 'Cập nhật tài khoản thành công.',
@@ -180,10 +192,12 @@ class UserController extends Controller
 
         $customPassword = $validated['password'] ?? null;
         $newPassword = $customPassword ?? '123456';
-        $user->update([
-            'password' => Hash::make($newPassword),
-        ]);
-        $user->tokens()->delete();
+        DB::transaction(function () use ($user, $newPassword) {
+            $lockedUser = User::query()->lockForUpdate()->findOrFail($user->id);
+            $lockedUser->password = Hash::make($newPassword);
+            $lockedUser->save();
+            $this->emails->invalidateCredentials($lockedUser);
+        });
 
         return response()->json([
             'message' => "Đã đặt lại mật khẩu cho tài khoản {$user->email}.",

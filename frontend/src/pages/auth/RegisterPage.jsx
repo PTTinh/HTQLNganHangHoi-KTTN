@@ -15,7 +15,6 @@ import {
   UserOutlined,
 } from '@ant-design/icons';
 import api from '../../api/client';
-import { useAuthStore } from '../../stores/authStore';
 import BrandLogo, { ExamCapSvg } from '../../components/BrandLogo';
 import AppFooter from '../../components/AppFooter';
 import SystemPolicyModal from '../../components/SystemPolicyModal';
@@ -44,7 +43,6 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [activePolicy, setActivePolicy] = useState(null);
-  const { login } = useAuthStore();
   const navigate = useNavigate();
   const [form] = Form.useForm();
   const selectedRole = Form.useWatch('role', form) || 'student';
@@ -64,15 +62,8 @@ export default function RegisterPage() {
         terms_accepted: values.terms_accepted,
       };
       const res = await api.post('/auth/register', payload);
-      const { user, access_token } = res.data;
-      login(user, access_token);
-      message.success(`Đăng ký thành công! Xin chào ${user.full_name}.`);
-
-      if (user.role === 'teacher') {
-        navigate('/teacher/dashboard');
-      } else {
-        navigate('/student/dashboard');
-      }
+      message.success(res.data.message);
+      navigate('/verify-email', { replace: true, state: { email: res.data.email } });
     } catch (err) {
       const serverErrors = err.response?.data?.errors;
       if (serverErrors && typeof serverErrors === 'object') {

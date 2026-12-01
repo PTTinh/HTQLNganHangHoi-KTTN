@@ -4,15 +4,20 @@ namespace App\Http\Controllers\Api;
 
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
+use App\Jobs\SendAccountMail;
 use App\Models\User;
+use App\Services\AccountEmailService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
+    public function __construct(private AccountEmailService $emails) {}
+
     public function register(Request $request): JsonResponse
     {
         $studentCodeInput = trim((string) $request->input('student_code', ''));
@@ -20,7 +25,7 @@ class AuthController extends Controller
 
         $request->merge([
             'full_name' => trim((string) $request->input('full_name', '')),
-            'email' => strtolower(trim((string) $request->input('email', ''))),
+            'email' => AccountEmailService::normalize((string) $request->input('email', '')),
             'role' => $roleInput !== '' ? $roleInput : Role::Student->value,
             'student_code' => $studentCodeInput !== '' ? $studentCodeInput : null,
         ]);
@@ -52,22 +57,24 @@ class AuthController extends Controller
             ? null
             : ($validated['student_code'] ?? null);
 
-        $user = User::create([
-            'full_name' => $validated['full_name'],
-            'email' => $validated['email'],
-            'password' => Hash::make($validated['password']),
-            'role' => $validated['role'],
-            'student_code' => $studentCode,
-            'status' => 'active',
-        ]);
-
-        $token = $user->createToken('auth_token')->plainTextToken;
+        DB::transaction(function () use ($validated, $studentCode) {
+            $user = new User([
+                'full_name' => $validated['full_name'],
+                'email' => $validated['email'],
+                'password' => Hash::make($validated['password']),
+                'role' => $validated['role'],
+                'student_code' => $studentCode,
+                'status' => 'active',
+            ]);
+            $user->email_verification_required = true;
+            $user->save();
+            $this->emails->issue($user, AccountEmailService::VERIFY, $user->email);
+        });
 
         return response()->json([
-            'message' => 'Đăng ký tài khoản thành công.',
-            'access_token' => $token,
-            'token_type' => 'Bearer',
-            'user' => $this->userPayload($user),
+            'message' => 'Đăng ký thành công. Hãy kiểm tra email để xác minh tài khoản.',
+            'email' => $validated['email'],
+            'email_verification_required' => true,
         ], 201);
     }
 
@@ -78,28 +85,35 @@ class AuthController extends Controller
             'password' => 'required|string',
         ]);
 
-        $user = User::where('email', $validated['email'])->first();
+        return DB::transaction(function () use ($validated) {
+            $user = User::where('email', AccountEmailService::normalize($validated['email']))->lockForUpdate()->first();
 
-        if (! $user || ! Hash::check($validated['password'], $user->password)) {
-            throw ValidationException::withMessages([
-                'email' => ['Thông tin đăng nhập không chính xác.'],
-            ]);
-        }
+            if (! $user || ! Hash::check($validated['password'], $user->password)) {
+                throw ValidationException::withMessages([
+                    'email' => ['Thông tin đăng nhập không chính xác.'],
+                ]);
+            }
 
-        if ($user->status === 'locked') {
+            if (! $user->isActive()) {
+                return response()->json([
+                    'message' => 'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.',
+                ], 403);
+            }
+
+            if ($user->email_verification_required && ! $user->email_verified_at) {
+                return response()->json([
+                    'message' => 'Vui lòng xác minh email trước khi đăng nhập.',
+                    'code' => 'EMAIL_VERIFICATION_REQUIRED',
+                ], 403);
+            }
+
             return response()->json([
-                'message' => 'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.',
-            ], 403);
-        }
-
-        $token = $user->createToken('auth_token')->plainTextToken;
-
-        return response()->json([
-            'message' => 'Đăng nhập thành công.',
-            'access_token' => $token,
-            'token_type' => 'Bearer',
-            'user' => $this->userPayload($user),
-        ]);
+                'message' => 'Đăng nhập thành công.',
+                'access_token' => $user->createToken('auth_token')->plainTextToken,
+                'token_type' => 'Bearer',
+                'user' => $this->userPayload($user),
+            ]);
+        });
     }
 
     public function logout(Request $request): JsonResponse
@@ -141,6 +155,7 @@ class AuthController extends Controller
             'id' => $user->id,
             'full_name' => $user->full_name,
             'email' => $user->email,
+            'email_verified_at' => $user->email_verified_at,
             'role' => $user->role instanceof Role ? $user->role->value : (string) $user->role,
             'student_code' => $user->student_code,
             'avatar_url' => $user->avatar_url,
@@ -150,28 +165,29 @@ class AuthController extends Controller
 
     public function changePassword(Request $request): JsonResponse
     {
-        $user = $request->user();
-
         $validated = $request->validate([
             'current_password' => 'required|string',
-            'new_password' => 'required|string|min:6|confirmed',
+            'new_password' => 'required|string|min:6|max:100|confirmed',
         ]);
 
-        if (! Hash::check($validated['current_password'], $user->password)) {
-            throw ValidationException::withMessages([
-                'current_password' => ['Mật khẩu hiện tại không đúng.'],
-            ]);
-        }
+        DB::transaction(function () use ($request, $validated) {
+            $user = User::query()->lockForUpdate()->findOrFail($request->user()->id);
+            $tokenId = $request->user()->currentAccessToken()?->id;
+            abort_unless($user->isActive(), 403, 'Tài khoản của bạn đã bị khóa.');
+            abort_unless($user->tokens()->whereKey($tokenId)->exists(), 401);
+            if (! Hash::check($validated['current_password'], $user->password)) {
+                throw ValidationException::withMessages([
+                    'current_password' => ['Mật khẩu hiện tại không đúng.'],
+                ]);
+            }
 
-        $user->update([
-            'password' => Hash::make($validated['new_password']),
-        ]);
-
-        // Revoke any other active Sanctum tokens after a password change
-        $currentTokenId = $request->user()->currentAccessToken()?->id;
-        $user->tokens()
-            ->when($currentTokenId, fn ($q) => $q->where('id', '!=', $currentTokenId))
-            ->delete();
+            $user->password = Hash::make($validated['new_password']);
+            $user->save();
+            $this->emails->invalidateCredentials($user, $tokenId);
+            if ($user->email_verified_at) {
+                SendAccountMail::enqueue($user, $user->email, SendAccountMail::PASSWORD_CHANGED);
+            }
+        });
 
         return response()->json([
             'message' => 'Đổi mật khẩu thành công.',

@@ -159,6 +159,32 @@
   margin-bottom: 0;
 }
 
+.account-recovery h1 {
+  margin: 20px 0 8px;
+  font-size: 24px;
+}
+
+.account-recovery p {
+  margin-bottom: 18px;
+  color: var(--text-secondary);
+}
+
+.account-feedback {
+  margin-bottom: 16px;
+}
+
+.account-action-stack {
+  width: 100%;
+}
+
+.profile-email-actions {
+  margin-top: 16px;
+}
+
+.profile-email-actions .ant-btn-link {
+  padding-inline: 4px;
+}
+
 .auth-role-picker .ant-radio-button-wrapper::before {
   display: none !important;
 }

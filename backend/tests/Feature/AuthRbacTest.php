@@ -142,11 +142,9 @@ class AuthRbacTest extends TestCase
         ]);
 
         $response->assertStatus(201)
-            ->assertJsonStructure(['access_token', 'user' => ['id', 'full_name', 'email', 'role', 'student_code', 'status']])
-            ->assertJsonPath('user.email', 'student.new@demo.vn')
-            ->assertJsonPath('user.role', 'student')
-            ->assertJsonPath('user.student_code', 'SV2026999')
-            ->assertJsonPath('user.status', 'active');
+            ->assertJsonPath('email', 'student.new@demo.vn')
+            ->assertJsonPath('email_verification_required', true)
+            ->assertJsonMissingPath('access_token');
 
         $this->assertDatabaseHas('users', [
             'email' => 'student.new@demo.vn',
@@ -169,8 +167,8 @@ class AuthRbacTest extends TestCase
         ]);
 
         $response->assertStatus(201)
-            ->assertJsonPath('user.role', 'teacher')
-            ->assertJsonPath('user.student_code', null);
+            ->assertJsonPath('email', 'teacher.new@demo.vn')
+            ->assertJsonMissingPath('access_token');
 
         $this->assertDatabaseHas('users', [
             'email' => 'teacher.new@demo.vn',
@@ -234,8 +232,8 @@ class AuthRbacTest extends TestCase
             'password' => 'secret123',
             'terms_accepted' => true,
             'password_confirmation' => 'secret123',
-        ])->assertStatus(201)
-            ->assertJsonPath('user.student_code', null);
+        ])->assertStatus(201);
+        $this->assertDatabaseHas('users', ['email' => 'hs1@demo.vn', 'student_code' => null]);
 
         // Second student also with blank student_code should succeed without unique collision
         $this->postJson('/api/auth/register', [
@@ -246,8 +244,8 @@ class AuthRbacTest extends TestCase
             'password' => 'secret123',
             'terms_accepted' => true,
             'password_confirmation' => 'secret123',
-        ])->assertStatus(201)
-            ->assertJsonPath('user.student_code', null);
+        ])->assertStatus(201);
+        $this->assertDatabaseHas('users', ['email' => 'hs2@demo.vn', 'student_code' => null]);
 
         // Duplicate email rejected
         $this->postJson('/api/auth/register', [

@@ -1,0 +1,212 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Jobs\SendAccountMail;
+use App\Mail\AccountMessage;
+use App\Models\User;
+use App\Services\AccountEmailService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Queue;
+use Tests\TestCase;
+
+class AccountSecurityTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_registration_requires_current_code_before_issuing_a_token(): void
+    {
+        Queue::fake();
+        Mail::fake();
+        $email = 'registration@example.com';
+        $this->postJson('/api/auth/register', [
+            'full_name' => 'Người dùng mới',
+            'email' => $email,
+            'password' => 'start123',
+            'password_confirmation' => 'start123',
+            'terms_accepted' => true,
+        ])->assertCreated()->assertJsonMissingPath('access_token');
+        $this->postJson('/api/auth/login', ['email' => $email, 'password' => 'start123'])
+            ->assertForbidden()->assertJsonPath('code', 'EMAIL_VERIFICATION_REQUIRED');
+        $first = $this->lastMail(AccountEmailService::VERIFY);
+        $this->postJson('/api/auth/email/verification/resend', ['email' => $email])->assertAccepted();
+        Queue::assertPushed(SendAccountMail::class, 1);
+
+        $this->travel(61)->seconds();
+        $this->postJson('/api/auth/email/verification/resend', ['email' => $email])->assertAccepted();
+        $latest = $this->lastMail(AccountEmailService::VERIFY);
+        $first->handle(app(AccountEmailService::class));
+        Mail::assertNothingSent();
+        $latest->handle(app(AccountEmailService::class));
+        Mail::assertSent(AccountMessage::class, fn (AccountMessage $mail) => $mail->hasTo($email));
+
+        $this->verify($email, $first->secret)->assertUnprocessable()->assertJsonValidationErrors('code');
+        $this->verify($email, $latest->secret)->assertNoContent();
+        $this->verify($email, $latest->secret)->assertUnprocessable();
+        $this->postJson('/api/auth/login', ['email' => $email, 'password' => 'start123'])
+            ->assertOk()->assertJsonStructure(['access_token', 'user' => ['email_verified_at']]);
+    }
+
+    public function test_legacy_user_can_log_in_and_failed_attempts_and_expiry_invalidate_codes(): void
+    {
+        Queue::fake();
+        $user = User::factory()->unverified()->create();
+        $this->postJson('/api/auth/login', ['email' => $user->email, 'password' => 'password'])
+            ->assertOk()->assertJsonPath('user.email_verified_at', null);
+        $this->signIn($user);
+        $this->postJson('/api/auth/email/verification/send')->assertAccepted();
+        $secret = $this->lastMail(AccountEmailService::VERIFY)->secret;
+        $wrongCode = $secret === '000000' ? '000001' : '000000';
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $this->verify($user->email, $wrongCode)->assertUnprocessable();
+        }
+        $this->verify($user->email, $secret)->assertUnprocessable();
+        $this->travel(61)->seconds();
+        $this->postJson('/api/auth/email/verification/send')->assertAccepted();
+        $secret = $this->lastMail(AccountEmailService::VERIFY)->secret;
+        $this->travel(11)->minutes();
+        $this->verify($user->email, $secret)->assertUnprocessable();
+        $this->assertNull($user->fresh()->email_verified_at);
+    }
+
+    public function test_email_change_rechecks_uniqueness_and_revokes_old_credentials(): void
+    {
+        Queue::fake();
+        $user = User::factory()->create();
+        $oldEmail = $user->email;
+        $newEmail = 'New@example.com';
+        $credentials = ['new_email' => $newEmail, 'current_password' => 'password'];
+        $this->signIn($user);
+        $user->createToken('other-browser');
+        Password::createToken($user);
+
+        $this->postJson('/api/auth/email/change/request', ['current_password' => 'wrong'] + $credentials)
+            ->assertUnprocessable()->assertJsonValidationErrors('current_password');
+        $this->postJson('/api/auth/email/change/request', $credentials)->assertAccepted();
+        $job = $this->lastMail(AccountEmailService::CHANGE);
+        $this->assertSame(strtolower($newEmail), $job->email);
+        $this->assertSame($oldEmail, $user->fresh()->email);
+        $taken = User::factory()->create(['email' => strtolower($newEmail)]);
+        $payload = ['new_email' => $newEmail, 'code' => $job->secret];
+        $this->postJson('/api/auth/email/change/confirm', $payload)->assertUnprocessable()->assertJsonValidationErrors('new_email');
+        $taken->delete();
+        $this->postJson('/api/auth/email/change/confirm', $payload)->assertNoContent();
+
+        $this->assertSame(strtolower($newEmail), $user->fresh()->email);
+        $this->assertNotNull($user->fresh()->email_verified_at);
+        $this->assertSame($oldEmail, $this->lastMail(SendAccountMail::EMAIL_CHANGED)->email);
+        $this->assertDatabaseMissing('password_reset_tokens', ['email' => $oldEmail]);
+        $this->assertSame(0, $user->tokens()->count());
+    }
+
+    public function test_password_recovery_is_generic_and_uses_one_time_links(): void
+    {
+        Queue::fake();
+        Mail::fake();
+        $user = User::factory()->create();
+        $locked = User::factory()->create(['status' => 'locked']);
+        $unverified = User::factory()->unverified()->create();
+        $user->createToken('active-session');
+        $response = $this->postJson('/api/auth/forgot-password', ['email' => $user->email])->assertAccepted();
+        foreach ([$locked->email, $unverified->email, 'unknown@example.com'] as $email) {
+            $this->postJson('/api/auth/forgot-password', ['email' => $email])->assertAccepted()->assertExactJson($response->json());
+        }
+        Queue::assertPushed(SendAccountMail::class, 1);
+        $link = $this->lastMail(SendAccountMail::RESET);
+        config(['app.frontend_url' => 'https://exam.example.com']);
+        $link->handle(app(AccountEmailService::class));
+        Mail::assertSent(AccountMessage::class, function (AccountMessage $mail) use ($user) {
+            $this->assertStringContainsString('https://exam.example.com/reset-password#email=', $mail->render());
+
+            return $mail->hasTo($user->email);
+        });
+        $payload = [
+            'email' => $user->email,
+            'token' => $link->secret,
+            'password' => 'new-password',
+            'password_confirmation' => 'new-password',
+        ];
+        $this->postJson('/api/auth/reset-password', $payload)->assertOk();
+        $this->postJson('/api/auth/reset-password', $payload)->assertUnprocessable()->assertJsonValidationErrors('token');
+        $this->assertTrue(Hash::check('new-password', $user->fresh()->password));
+        $this->assertSame(0, $user->tokens()->count());
+        $this->assertSame($user->email, $this->lastMail(SendAccountMail::PASSWORD_CHANGED)->email);
+
+        $this->postJson('/api/auth/forgot-password', ['email' => $user->email])->assertAccepted();
+        $payload['token'] = $this->lastMail(SendAccountMail::RESET)->secret;
+        $this->travel(31)->minutes();
+        $this->postJson('/api/auth/reset-password', $payload)->assertUnprocessable()->assertJsonValidationErrors('token');
+    }
+
+    public function test_signed_in_password_change_invalidates_reset_link_and_keeps_current_session(): void
+    {
+        Queue::fake();
+        $user = User::factory()->create();
+        $this->signIn($user);
+        $user->createToken('other-browser');
+        $reset = Password::createToken($user);
+
+        $this->putJson('/api/auth/password', [
+            'current_password' => 'password',
+            'new_password' => 'new-password',
+            'new_password_confirmation' => 'new-password',
+        ])->assertOk();
+        $this->assertFalse(Password::tokenExists($user, $reset));
+        $this->assertSame(1, $user->tokens()->count());
+        $this->getJson('/api/auth/me')->assertOk();
+        $this->assertSame($user->email, $this->lastMail(SendAccountMail::PASSWORD_CHANGED)->email);
+    }
+
+    public function test_admin_email_edit_clears_verification_and_queued_credentials(): void
+    {
+        Queue::fake();
+        $target = User::factory()->create(['role' => 'student']);
+        $target->createToken('student');
+        Password::createToken($target);
+        $this->signIn(User::factory()->create(['role' => 'admin']));
+        $this->putJson("/api/admin/users/{$target->id}", [
+            'full_name' => $target->full_name,
+            'email' => 'edited@example.com',
+            'role' => 'student',
+            'status' => 'active',
+        ])->assertOk();
+        $this->assertNull($target->fresh()->email_verified_at);
+        $this->assertSame(0, $target->tokens()->count());
+        $this->assertDatabaseMissing('password_reset_tokens', ['email' => $target->email]);
+    }
+
+    public function test_database_queue_stores_encrypted_account_mail(): void
+    {
+        $email = 'payload@example.com';
+        $this->postJson('/api/auth/register', [
+            'full_name' => 'Người dùng mới',
+            'email' => $email,
+            'password' => 'start123',
+            'password_confirmation' => 'start123',
+            'terms_accepted' => true,
+        ])->assertCreated();
+        $payload = DB::table('jobs')->where('queue', 'account-mail')->value('payload');
+        $this->assertNotNull($payload);
+        $this->assertStringNotContainsString($email, $payload);
+        $this->assertSame(64, strlen(DB::table('account_email_codes')->value('digest')));
+    }
+
+    private function lastMail(string $purpose): SendAccountMail
+    {
+        return Queue::pushed(SendAccountMail::class, fn (SendAccountMail $job) => $job->purpose === $purpose)->last();
+    }
+
+    private function signIn(User $user): void
+    {
+        $this->withToken($user->createToken('test-browser')->plainTextToken);
+    }
+
+    private function verify(string $email, string $code)
+    {
+        return $this->postJson('/api/auth/email/verification/confirm', compact('email', 'code'));
+    }
+}

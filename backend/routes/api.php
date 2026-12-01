@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\Admin\DashboardController as AdminDashboardControll
 use App\Http\Controllers\Api\Admin\SubjectController as AdminSubjectController;
 use App\Http\Controllers\Api\Admin\SystemManageController as AdminSystemManageController;
 use App\Http\Controllers\Api\Admin\UserController as AdminUserController;
+use App\Http\Controllers\Api\AccountSecurityController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\Student\AttemptController as StudentAttemptController;
 use App\Http\Controllers\Api\Student\ClassroomController as StudentClassroomController;
@@ -22,6 +23,10 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('auth')->group(function () {
     Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+    Route::post('/email/verification/resend', [AccountSecurityController::class, 'resendVerification'])->middleware('throttle:account-mail');
+    Route::post('/email/verification/confirm', [AccountSecurityController::class, 'confirmVerification'])->middleware('throttle:account-confirm');
+    Route::post('/forgot-password', [AccountSecurityController::class, 'forgotPassword'])->middleware('throttle:account-mail');
+    Route::post('/reset-password', [AccountSecurityController::class, 'resetPassword'])->middleware('throttle:account-confirm');
 });
 
 // Authenticated routes
@@ -33,7 +38,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::prefix('auth')->group(function () {
             Route::get('/me', [AuthController::class, 'me']);
             Route::put('/profile', [AuthController::class, 'updateProfile']);
-            Route::put('/password', [AuthController::class, 'changePassword']);
+            Route::put('/password', [AuthController::class, 'changePassword'])->middleware('throttle:account-confirm');
+            Route::post('/email/verification/send', [AccountSecurityController::class, 'sendVerification'])->middleware('throttle:account-mail');
+            Route::post('/email/change/request', [AccountSecurityController::class, 'requestEmailChange'])->middleware('throttle:account-mail');
+            Route::post('/email/change/confirm', [AccountSecurityController::class, 'confirmEmailChange'])->middleware('throttle:account-confirm');
         });
 
         // Shared read-only metadata for all active authenticated roles

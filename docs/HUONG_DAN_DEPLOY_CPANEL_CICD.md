@@ -65,6 +65,7 @@ APP_ENV=production
 APP_KEY=base64:... # Sinh tự động bằng lệnh: php artisan key:generate --force
 APP_DEBUG=false
 APP_URL=https://ten-mien-cua-ban.com
+FRONTEND_URL=https://ten-mien-cua-ban.com
 APP_TIMEZONE=Asia/Ho_Chi_Minh
 
 APP_LOCALE=vi
@@ -96,6 +97,15 @@ PUBLIC_STORAGE_URL=/storage
 QUEUE_CONNECTION=sync
 CACHE_STORE=file
 
+MAIL_MAILER=smtp
+MAIL_SCHEME=smtp
+MAIL_HOST=smtp.gmail.com
+MAIL_PORT=587
+MAIL_USERNAME=hop-thu-du-an@gmail.com
+MAIL_PASSWORD="mat-khau-ung-dung-google"
+MAIL_FROM_ADDRESS=hop-thu-du-an@gmail.com
+MAIL_FROM_NAME="Exam System"
+
 EXAM_MAX_UPLOAD_SIZE_KB=15360
 ```
 
@@ -116,6 +126,12 @@ Hệ thống có lệnh `php artisan attempts:auto-submit` được lập lịch
      ```
      *(Thay `<cpanel_user>` bằng tên tài khoản cPanel thực tế của bạn).*
 3. Nhấn **Add New Cron Job**.
+
+### Gửi thư xác minh và khôi phục tài khoản
+
+- Bật Xác minh 2 bước cho hộp thư gửi, tạo mật khẩu ứng dụng Google và lưu trong `MAIL_PASSWORD` trên cPanel. Đặt `FRONTEND_URL` là URL HTTPS mà người dùng dùng để truy cập React. [Mật khẩu ứng dụng Google](https://support.google.com/accounts/answer/185833) · [Cấu hình Gmail SMTP](https://support.google.com/mail/answer/7104828)
+- Chạy migration trước khi đưa luồng đăng ký mới vào sử dụng. Cron `schedule:run` mỗi phút chạy hàng đợi `account-mail` trên database, kể cả khi `QUEUE_CONNECTION=sync`. Khi chạy cục bộ, dùng `php artisan schedule:work` hoặc `php artisan queue:work database --queue=account-mail`. Có thể dùng SMTP của hộp thư thử nghiệm hoặc Mailpit khi phát triển. Mailer `array` chỉ dùng cho kiểm thử.
+- Sau khi triển khai, đăng ký một tài khoản thử bằng hộp thư bạn kiểm soát, xác minh mã rồi thử **Quên mật khẩu**. Kiểm tra liên kết mở đúng tên miền. Nếu thư chưa đến, kiểm tra cron, thư rác và `php artisan queue:failed`. Sau khi sửa lỗi, yêu cầu mã hoặc liên kết mới nếu thư cũ đã hết hạn.
 
 ---
 
