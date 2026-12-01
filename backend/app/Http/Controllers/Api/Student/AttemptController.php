@@ -9,7 +9,6 @@ use App\Models\CheatLog;
 use App\Models\Exam;
 use App\Models\ExamAttempt;
 use App\Models\QuestionFeedback;
-use App\Models\SystemSetting;
 use App\Services\AttemptService;
 use App\Services\GradingService;
 use Illuminate\Http\JsonResponse;
@@ -46,25 +45,21 @@ class AttemptController extends Controller
             return response()->json(['message' => 'Bạn không có quyền truy cập lượt thi này.'], 403);
         }
 
-        if ($attempt->isInProgress()) {
-            if ($attempt->isExamClosedForAttempt() || now()->gt($attempt->expires_at->copy()->addSeconds((int) SystemSetting::getValue('grace_period_seconds', config('exam.default_grace_period_seconds', 10))))) {
-                $attempt = $this->gradingService->grade($attempt, AttemptStatus::AutoSubmitted->value);
-
-                return response()->json($this->gradingService->formatReviewResult($attempt));
-            }
-
-            return response()->json($this->attemptService->formatAttemptPaper($attempt));
+        if ($attempt->isInProgress() && $attempt->shouldAutoSubmitNow()) {
+            $attempt = $this->gradingService->autoSubmitIfDue($attempt);
         }
 
-        return response()->json($this->gradingService->formatReviewResult($attempt));
+        return response()->json($attempt->isInProgress()
+            ? $this->attemptService->formatAttemptPaper($attempt)
+            : $this->gradingService->formatReviewResult($attempt));
     }
 
     public function syncAnswers(Request $request, int $id): JsonResponse
     {
-        return DB::transaction(function () use ($request, $id) {
-            $attempt = ExamAttempt::with('exam')->findOrFail($id);
-            Exam::whereKey($attempt->exam_id)->lockForUpdate()->firstOrFail();
-            $attempt = ExamAttempt::with('exam')->whereKey($id)->lockForUpdate()->firstOrFail();
+        $attempt = ExamAttempt::findOrFail($id);
+
+        return DB::transaction(function () use ($request, $attempt) {
+            $attempt = $this->lockAttemptWithExam($attempt);
 
             if ($attempt->student_id !== $request->user()->id) {
                 return response()->json(['message' => 'Bạn không sở hữu lượt thi này.'], 403);
@@ -75,8 +70,7 @@ class AttemptController extends Controller
             }
 
             // Allow a configurable grace period (System Settings) past expires_at
-            $graceSeconds = (int) SystemSetting::getValue('grace_period_seconds', config('exam.default_grace_period_seconds', 10));
-            if (now()->gt($attempt->expires_at->copy()->addSeconds($graceSeconds))) {
+            if ($attempt->isPastGracePeriod()) {
                 $this->gradingService->grade($attempt, AttemptStatus::AutoSubmitted->value);
 
                 return response()->json(['message' => 'Hết thời gian làm bài.', 'is_expired' => true], 422);
@@ -84,13 +78,16 @@ class AttemptController extends Controller
 
             $validated = $request->validate([
                 'answers' => 'required|array',
-                'answers.*.question_id' => 'required|integer',
+                'answers.*.question_id' => 'required|integer|distinct',
                 'answers.*.selected_option_id' => 'nullable|integer',
                 'answers.*.is_flagged' => 'nullable|boolean',
+                'answers.*.base_version' => 'nullable|integer|min:0',
             ]);
 
             $answersMap = $attempt->answers->keyBy('question_id');
             $syncedCount = 0;
+            $syncedVersions = [];
+            $conflicts = [];
 
             foreach ($validated['answers'] as $item) {
                 $qId = (int) $item['question_id'];
@@ -99,25 +96,39 @@ class AttemptController extends Controller
                 }
 
                 $attemptAns = $answersMap[$qId];
-                $selectedOptId = ! empty($item['selected_option_id']) ? (int) $item['selected_option_id'] : null;
+                $selectedOptId = isset($item['selected_option_id']) ? (int) $item['selected_option_id'] : null;
 
                 // Security check: verify selected option is in the question's options_order
-                if ($selectedOptId !== null && ! in_array($selectedOptId, $attemptAns->options_order, true)) {
+                if (! $attemptAns->acceptsOption($selectedOptId)) {
                     continue;
                 }
 
+                if ($attemptAns->conflictsWith($item)) {
+                    $conflicts[] = $attemptAns->syncState();
+
+                    continue;
+                }
+
+                $newFlag = (bool) ($item['is_flagged'] ?? $attemptAns->is_flagged);
+                $changed = ($attemptAns->selected_option_id !== $selectedOptId) || ((bool) $attemptAns->is_flagged !== $newFlag);
+                $nextVersion = (int) $attemptAns->sync_version + ($changed ? 1 : 0);
+
                 $attemptAns->update([
                     'selected_option_id' => $selectedOptId,
-                    'is_flagged' => ! empty($item['is_flagged']),
+                    'is_flagged' => $newFlag,
+                    'sync_version' => $nextVersion,
                     'updated_at' => now(),
                 ]);
 
+                $syncedVersions[$qId] = $nextVersion;
                 $syncedCount++;
             }
 
             return response()->json([
                 'message' => 'Đã lưu đáp án thành công.',
                 'synced_count' => $syncedCount,
+                'versions' => $syncedVersions,
+                'conflicts' => $conflicts,
                 'remaining_seconds' => $attempt->remainingSeconds(),
             ]);
         });
@@ -125,10 +136,10 @@ class AttemptController extends Controller
 
     public function cheatLog(Request $request, int $id): JsonResponse
     {
-        return DB::transaction(function () use ($request, $id) {
-            $attempt = ExamAttempt::with('exam')->findOrFail($id);
-            Exam::whereKey($attempt->exam_id)->lockForUpdate()->firstOrFail();
-            $attempt = ExamAttempt::with('exam')->whereKey($id)->lockForUpdate()->firstOrFail();
+        $attempt = ExamAttempt::findOrFail($id);
+
+        return DB::transaction(function () use ($request, $attempt) {
+            $attempt = $this->lockAttemptWithExam($attempt);
 
             if ($attempt->student_id !== $request->user()->id) {
                 return response()->json(['message' => 'Bạn không sở hữu lượt thi này.'], 403);
@@ -178,10 +189,10 @@ class AttemptController extends Controller
 
     public function submit(Request $request, int $id): JsonResponse
     {
-        return DB::transaction(function () use ($request, $id) {
-            $attempt = ExamAttempt::with('exam')->findOrFail($id);
-            Exam::whereKey($attempt->exam_id)->lockForUpdate()->firstOrFail();
-            $attempt = ExamAttempt::with('exam')->whereKey($id)->lockForUpdate()->firstOrFail();
+        $attempt = ExamAttempt::findOrFail($id);
+
+        return DB::transaction(function () use ($request, $attempt) {
+            $attempt = $this->lockAttemptWithExam($attempt);
 
             if ($attempt->student_id !== $request->user()->id) {
                 return response()->json(['message' => 'Bạn không sở hữu lượt thi này.'], 403);
@@ -191,17 +202,32 @@ class AttemptController extends Controller
                 return response()->json($this->gradingService->formatReviewResult($attempt));
             }
 
-            $graceSeconds = (int) SystemSetting::getValue('grace_period_seconds', config('exam.default_grace_period_seconds', 10));
-            if ($attempt->isExamClosedForAttempt() || now()->gt($attempt->expires_at->copy()->addSeconds($graceSeconds))) {
+            if ($attempt->shouldAutoSubmitNow()) {
                 $gradedAttempt = $this->gradingService->grade($attempt, AttemptStatus::AutoSubmitted->value);
             } else {
                 $validated = $request->validate([
                     'answers' => 'sometimes|array',
-                    'answers.*.question_id' => 'required|integer',
+                    'answers.*.question_id' => 'required|integer|distinct',
                     'answers.*.selected_option_id' => 'nullable|integer',
                     'answers.*.is_flagged' => 'nullable|boolean',
+                    'answers.*.base_version' => 'nullable|integer|min:0',
                 ]);
-                $gradedAttempt = $this->gradingService->grade($attempt, AttemptStatus::Submitted->value, $validated['answers'] ?? []);
+                $finalAnswers = $validated['answers'] ?? [];
+                $versionedAnswers = collect($finalAnswers)->filter(fn ($item) => isset($item['base_version']))->keyBy('question_id');
+                if ($versionedAnswers->isNotEmpty()) {
+                    $conflicts = $attempt->answers()->whereIn('question_id', $versionedAnswers->keys())->get()
+                        ->filter(fn ($answer) => $answer->conflictsWith($versionedAnswers[$answer->question_id]))
+                        ->map(fn ($answer) => $answer->syncState())->values();
+
+                    if ($conflicts->isNotEmpty()) {
+                        return response()->json([
+                            'message' => 'Một số đáp án đã thay đổi trên máy chủ. Vui lòng kiểm tra lại trước khi nộp.',
+                            'conflicts' => $conflicts,
+                        ], 409);
+                    }
+                }
+
+                $gradedAttempt = $this->gradingService->grade($attempt, AttemptStatus::Submitted->value, $finalAnswers);
             }
 
             $result = $this->gradingService->formatReviewResult($gradedAttempt);
@@ -216,19 +242,25 @@ class AttemptController extends Controller
     public function result(Request $request, int $id): JsonResponse
     {
         $attempt = ExamAttempt::with('exam')->findOrFail($id);
-
         if ($attempt->student_id !== $request->user()->id && ! $request->user()->isTeacher() && ! $request->user()->isAdmin()) {
             return response()->json(['message' => 'Bạn không có quyền xem kết quả này.'], 403);
         }
 
-        if ($attempt->isInProgress() && ($attempt->isExamClosedForAttempt() || now()->gt($attempt->expires_at))) {
-            $attempt = $this->gradingService->grade($attempt, AttemptStatus::AutoSubmitted->value);
+        if ($attempt->isInProgress() && $attempt->shouldAutoSubmitNow()) {
+            $attempt = $this->gradingService->autoSubmitIfDue($attempt);
         }
         if ($attempt->isInProgress()) {
             return response()->json(['message' => 'Bài thi đang trong quá trình làm bài, vui lòng nộp bài trước khi xem kết quả.'], 422);
         }
 
         return response()->json($this->gradingService->formatReviewResult($attempt));
+    }
+
+    private function lockAttemptWithExam(ExamAttempt $attempt): ExamAttempt
+    {
+        $exam = Exam::whereKey($attempt->exam_id)->lockForUpdate()->firstOrFail();
+
+        return ExamAttempt::whereKey($attempt->id)->lockForUpdate()->firstOrFail()->setRelation('exam', $exam);
     }
 
     public function reportQuestion(Request $request, int $id): JsonResponse

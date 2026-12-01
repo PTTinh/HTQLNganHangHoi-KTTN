@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\AttemptStatus;
+use App\Jobs\SendAccountMail;
 use App\Models\Exam;
 use App\Models\ExamAttempt;
 use App\Models\Question;
@@ -16,6 +17,7 @@ use App\Services\MatrixGeneratorService;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -169,12 +171,33 @@ class SystemRegressionTest extends TestCase
         $this->getJson("/api/student/attempts/{$attempt->id}")->assertOk()->assertJsonPath('can_view_details', true);
     }
 
-    public function test_reset_password_without_password_uses_default(): void
+    public function test_reset_password_without_password_sends_one_time_link_and_disables_default_password(): void
     {
+        Queue::fake();
         Sanctum::actingAs($this->user('admin'));
         $this->student->update(['password' => 'previous-password']);
-        $this->postJson("/api/admin/users/{$this->student->id}/reset-password", [])->assertOk()->assertJsonPath('default_password', '123456');
-        $this->assertTrue(Hash::check('123456', $this->student->fresh()->password));
+
+        $this->postJson("/api/admin/users/{$this->student->id}/reset-password", [])
+            ->assertOk()
+            ->assertJsonPath('reset_link_sent', true)
+            ->assertJsonPath('default_password', null);
+
+        $freshStudent = $this->student->fresh();
+        $this->assertFalse(Hash::check('123456', $freshStudent->password));
+        $this->assertFalse(Hash::check('previous-password', $freshStudent->password));
+
+        $mail = Queue::pushed(SendAccountMail::class)->last();
+        $this->assertNotNull($mail);
+
+        $resetPayload = [
+            'email' => $this->student->email,
+            'token' => $mail->secret,
+            'password' => 'chosen-pass-99',
+            'password_confirmation' => 'chosen-pass-99',
+        ];
+        $this->postJson('/api/auth/reset-password', $resetPayload)->assertOk();
+        $this->assertTrue(Hash::check('chosen-pass-99', $this->student->fresh()->password));
+        $this->postJson('/api/auth/reset-password', $resetPayload)->assertUnprocessable();
     }
 
     public function test_practice_uploads_with_same_image_relationship_do_not_overwrite(): void

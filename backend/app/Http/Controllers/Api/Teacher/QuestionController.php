@@ -281,7 +281,7 @@ class QuestionController extends Controller
 
     public function destroy(Request $request, int $id): JsonResponse
     {
-        $question = Question::withCount(['examQuestions', 'attemptAnswers'])->findOrFail($id);
+        $question = Question::withCount(['examQuestions', 'attemptAnswers', 'examQuestionSnapshots'])->findOrFail($id);
 
         if ($request->user()->isTeacher() && $question->created_by !== $request->user()->id) {
             return response()->json([
@@ -289,7 +289,7 @@ class QuestionController extends Controller
             ], 403);
         }
 
-        if ($question->attempt_answers_count > 0 || $question->exam_questions_count > 0) {
+        if ($question->attempt_answers_count > 0 || $question->exam_questions_count > 0 || $question->exam_question_snapshots_count > 0) {
             // Soft deactivate to protect exam history
             $question->update(['is_active' => false]);
 
@@ -446,7 +446,7 @@ class QuestionController extends Controller
             'question_ids.*' => 'integer|exists:questions,id',
         ]);
 
-        $query = Question::withCount(['examQuestions', 'attemptAnswers'])
+        $query = Question::withCount(['examQuestions', 'attemptAnswers', 'examQuestionSnapshots'])
             ->whereIn('id', $validated['question_ids']);
 
         if ($request->user()->isTeacher()) {
@@ -458,7 +458,7 @@ class QuestionController extends Controller
         $hiddenCount = 0;
 
         foreach ($questions as $q) {
-            if ($q->attempt_answers_count > 0 || $q->exam_questions_count > 0) {
+            if ($q->attempt_answers_count > 0 || $q->exam_questions_count > 0 || $q->exam_question_snapshots_count > 0) {
                 $q->update(['is_active' => false]);
                 $hiddenCount++;
             } else {

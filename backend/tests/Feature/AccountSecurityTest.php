@@ -45,9 +45,17 @@ class AccountSecurityTest extends TestCase
         Mail::assertSent(AccountMessage::class, fn (AccountMessage $mail) => $mail->hasTo($email));
 
         $this->verify($email, $first->secret)->assertUnprocessable()->assertJsonValidationErrors('code');
-        $this->verify($email, $latest->secret)->assertNoContent();
+        $this->verify($email, $latest->secret)->assertUnprocessable()->assertJsonValidationErrors('password');
+        $this->postJson('/api/auth/email/verification/confirm', [
+            'email' => $email,
+            'code' => $latest->secret,
+            'password' => 'chosen123',
+            'password_confirmation' => 'chosen123',
+        ])->assertNoContent();
         $this->verify($email, $latest->secret)->assertUnprocessable();
         $this->postJson('/api/auth/login', ['email' => $email, 'password' => 'start123'])
+            ->assertUnprocessable();
+        $this->postJson('/api/auth/login', ['email' => $email, 'password' => 'chosen123'])
             ->assertOk()->assertJsonStructure(['access_token', 'user' => ['email_verified_at']]);
     }
 

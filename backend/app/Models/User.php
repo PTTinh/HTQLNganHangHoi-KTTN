@@ -38,7 +38,26 @@ class User extends Authenticatable
             'password' => 'hashed',
             'email_verified_at' => 'datetime',
             'email_verification_required' => 'boolean',
+            'student_code_verified' => 'boolean',
+            'pending_registration_expires_at' => 'datetime',
         ];
+    }
+
+    public function isPendingRegistration(): bool
+    {
+        return $this->email_verification_required
+            && $this->email_verified_at === null
+            && $this->pending_registration_expires_at !== null;
+    }
+
+    public function isPendingRegistrationExpired(): bool
+    {
+        return $this->isPendingRegistration() && $this->pending_registration_expires_at->lte(now());
+    }
+
+    public function isEmailVerifiedOrNotRequired(): bool
+    {
+        return ! $this->email_verification_required || $this->email_verified_at !== null;
     }
 
     public function isAdmin(): bool

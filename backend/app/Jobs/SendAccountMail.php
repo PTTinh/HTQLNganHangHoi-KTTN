@@ -11,6 +11,7 @@ use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
 use RuntimeException;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 class SendAccountMail implements ShouldBeEncrypted, ShouldQueue
 {
@@ -23,6 +24,8 @@ class SendAccountMail implements ShouldBeEncrypted, ShouldQueue
     public array $backoff = [15, 60];
 
     public const RESET = 'password_reset';
+
+    public const ACTIVATE = 'account_activate';
 
     public const PASSWORD_CHANGED = 'password_changed';
 
@@ -61,6 +64,15 @@ class SendAccountMail implements ShouldBeEncrypted, ShouldQueue
             }
         }
 
+        if ($this->purpose === self::ACTIVATE) {
+            $user = User::find($this->userId);
+            if (! $user?->isActive()
+                || AccountEmailService::normalize($user->email) !== $this->email
+                || ! Password::tokenExists($user, $this->secret)) {
+                return;
+            }
+        }
+
         $this->deliver();
     }
 
@@ -79,6 +91,10 @@ class SendAccountMail implements ShouldBeEncrypted, ShouldQueue
                 'Đặt lại mật khẩu Exam System',
                 "Mở liên kết sau để đặt lại mật khẩu trong vòng 30 phút:\n".$this->resetUrl(),
             ],
+            self::ACTIVATE => [
+                'Kích hoạt tài khoản Exam System',
+                "Tài khoản của bạn đã được tạo trên Exam System. Mở liên kết sau để đặt mật khẩu và kích hoạt tài khoản trong vòng 30 phút:\n".$this->resetUrl(),
+            ],
             self::PASSWORD_CHANGED => [
                 'Mật khẩu Exam System đã thay đổi',
                 'Mật khẩu tài khoản của bạn vừa được thay đổi.',
@@ -96,7 +112,7 @@ class SendAccountMail implements ShouldBeEncrypted, ShouldQueue
         // Avoid persisting provider exceptions that may include recipient addresses.
         try {
             Mail::to($this->email)->send(new AccountMessage($subject, $body));
-        } catch (\Symfony\Component\Mailer\Exception\TransportExceptionInterface) {
+        } catch (TransportExceptionInterface) {
             throw new RuntimeException('Account email transport failed.');
         }
     }

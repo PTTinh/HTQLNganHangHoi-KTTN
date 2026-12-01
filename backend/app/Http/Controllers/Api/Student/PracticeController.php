@@ -47,7 +47,7 @@ class PracticeController extends Controller
                 return true;
             }
             if ($exam->review_mode === ReviewMode::AfterClosed) {
-                return $exam->isClosed();
+                return $exam->canRevealAfterClosedReview();
             }
 
             return false;
@@ -86,24 +86,36 @@ class PracticeController extends Controller
             $q->options->each->makeVisible('is_correct');
 
             $lastAnswer = $answers->sortByDesc('id')->first();
+            $snap = is_array($lastAnswer->question_snapshot) && ! empty($lastAnswer->question_snapshot)
+                ? $lastAnswer->question_snapshot
+                : null;
+
+            $options = $snap
+                ? collect($snap['options'] ?? [])->map(fn ($o) => [
+                    'id' => (int) ($o['id'] ?? 0),
+                    'label' => $o['label'] ?? '',
+                    'content' => $o['content'] ?? '',
+                    'is_correct' => (bool) ($o['is_correct'] ?? false),
+                ])->values()->all()
+                : $q->options->map(fn ($o) => [
+                    'id' => $o->id,
+                    'label' => $o->label,
+                    'content' => $o->content,
+                    'is_correct' => (bool) $o->is_correct,
+                ])->values()->all();
 
             $mistakes[] = [
                 'question_id' => $q->id,
-                'content' => $q->content,
+                'content' => $snap['content'] ?? $q->content,
                 'difficulty' => $q->difficulty?->value,
-                'explanation' => $q->explanation,
+                'explanation' => $snap ? ($snap['explanation'] ?? null) : $q->explanation,
                 'subject' => $q->category?->subject?->name ?? 'Môn chung',
                 'subject_id' => $q->category?->subject_id,
                 'category' => $q->category?->name ?? '---',
                 'fail_count' => $answers->count(),
                 'last_exam' => $lastAnswer->attempt?->exam?->title ?? '---',
                 'last_selected_option_id' => $lastAnswer->selected_option_id,
-                'options' => $q->options->map(fn ($o) => [
-                    'id' => $o->id,
-                    'label' => $o->label,
-                    'content' => $o->content,
-                    'is_correct' => (bool) $o->is_correct,
-                ])->values()->all(),
+                'options' => $options,
             ];
         }
 

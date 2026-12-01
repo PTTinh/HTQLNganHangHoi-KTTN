@@ -9,8 +9,8 @@ use App\Models\User;
 use App\Services\AccountEmailService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -30,28 +30,51 @@ class AuthController extends Controller
             'student_code' => $studentCodeInput !== '' ? $studentCodeInput : null,
         ]);
 
-        $validated = $request->validate([
-            'full_name' => 'required|string|min:2|max:100',
-            'email' => 'required|email|max:150|unique:users,email',
-            'role' => ['required', Rule::in([Role::Student->value, Role::Teacher->value])],
-            'student_code' => 'nullable|string|max:50|unique:users,student_code',
-            'password' => 'required|string|min:6|max:100|confirmed',
-            'terms_accepted' => 'accepted',
-        ], [
-            'full_name.required' => 'Vui lòng nhập họ và tên.',
-            'full_name.min' => 'Họ và tên phải có ít nhất 2 ký tự.',
-            'full_name.max' => 'Họ và tên tối đa 100 ký tự.',
-            'email.required' => 'Vui lòng nhập địa chỉ email.',
-            'email.email' => 'Địa chỉ email không đúng định dạng.',
-            'email.unique' => 'Địa chỉ email này đã được đăng ký.',
-            'role.in' => 'Vai trò đăng ký chỉ hỗ trợ Học sinh hoặc Giáo viên.',
-            'student_code.max' => 'Mã học sinh / sinh viên tối đa 50 ký tự.',
-            'student_code.unique' => 'Mã học sinh / sinh viên này đã tồn tại trên hệ thống.',
-            'password.required' => 'Vui lòng nhập mật khẩu.',
-            'password.min' => 'Mật khẩu phải có ít nhất 6 ký tự.',
-            'password.confirmed' => 'Xác nhận mật khẩu không khớp.',
-            'terms_accepted.accepted' => 'Vui lòng đồng ý với Điều khoản sử dụng để đăng ký.',
-        ]);
+        $this->emails->pruneExpiredPendingRegistrations(
+            $request->input('email'),
+            $request->input('student_code')
+        );
+
+        try {
+            $validated = $request->validate([
+                'full_name' => 'required|string|min:2|max:100',
+                'email' => 'required|email|max:150|unique:users,email',
+                'role' => ['required', Rule::in([Role::Student->value, Role::Teacher->value])],
+                'student_code' => 'nullable|string|max:50|unique:users,student_code',
+                'password' => 'required|string|min:6|max:100|confirmed',
+                'terms_accepted' => 'accepted',
+            ], [
+                'full_name.required' => 'Vui lòng nhập họ và tên.',
+                'full_name.min' => 'Họ và tên phải có ít nhất 2 ký tự.',
+                'full_name.max' => 'Họ và tên tối đa 100 ký tự.',
+                'email.required' => 'Vui lòng nhập địa chỉ email.',
+                'email.email' => 'Địa chỉ email không đúng định dạng.',
+                'email.unique' => 'Địa chỉ email này đã được đăng ký.',
+                'role.in' => 'Vai trò đăng ký chỉ hỗ trợ Học sinh hoặc Giáo viên.',
+                'student_code.max' => 'Mã học sinh / sinh viên tối đa 50 ký tự.',
+                'student_code.unique' => 'Mã học sinh / sinh viên này đã tồn tại trên hệ thống.',
+                'password.required' => 'Vui lòng nhập mật khẩu.',
+                'password.min' => 'Mật khẩu phải có ít nhất 6 ký tự.',
+                'password.confirmed' => 'Xác nhận mật khẩu không khớp.',
+                'terms_accepted.accepted' => 'Vui lòng đồng ý với Điều khoản sử dụng để đăng ký.',
+            ]);
+        } catch (ValidationException $e) {
+            if (count($e->errors()) === 1 && array_key_exists('email', $e->errors())) {
+                $existing = User::where('email', $request->input('email'))->first();
+                if ($existing && $existing->isPendingRegistration()) {
+                    return response()->json([
+                        'message' => 'Email này đang có đăng ký chờ xác minh. Nếu bạn là chủ sở hữu email, hãy dùng mã xác minh để tiếp quản đăng ký hoặc thử lại sau khi đăng ký chờ hết hạn.',
+                        'code' => 'PENDING_REGISTRATION_EXISTS',
+                        'email' => $request->input('email'),
+                        'errors' => [
+                            'email' => ['Email này đang có đăng ký chờ xác minh. Bạn có thể xác minh và tiếp quản đăng ký bằng mã gửi tới email này.'],
+                        ],
+                    ], 422);
+                }
+            }
+
+            throw $e;
+        }
 
         $studentCode = $validated['role'] === Role::Teacher->value
             ? null
@@ -67,6 +90,8 @@ class AuthController extends Controller
                 'status' => 'active',
             ]);
             $user->email_verification_required = true;
+            $user->student_code_verified = false;
+            $user->pending_registration_expires_at = now()->addMinutes(AccountEmailService::PENDING_REGISTRATION_TTL_MINUTES);
             $user->save();
             $this->emails->issue($user, AccountEmailService::VERIFY, $user->email);
         });
@@ -97,6 +122,15 @@ class AuthController extends Controller
             if (! $user->isActive()) {
                 return response()->json([
                     'message' => 'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.',
+                ], 403);
+            }
+
+            if ($user->isPendingRegistrationExpired()) {
+                $this->emails->pruneExpiredPendingRegistrations($user->email);
+
+                return response()->json([
+                    'message' => 'Đăng ký chờ xác minh đã hết hạn. Vui lòng đăng ký lại.',
+                    'code' => 'PENDING_REGISTRATION_EXPIRED',
                 ], 403);
             }
 
@@ -158,6 +192,7 @@ class AuthController extends Controller
             'email_verified_at' => $user->email_verified_at,
             'role' => $user->role instanceof Role ? $user->role->value : (string) $user->role,
             'student_code' => $user->student_code,
+            'student_code_verified' => (bool) $user->student_code_verified,
             'avatar_url' => $user->avatar_url,
             'status' => $user->status,
         ];

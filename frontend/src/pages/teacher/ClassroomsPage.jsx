@@ -259,6 +259,15 @@ export default function ClassroomsPage() {
         identifiers,
       });
       message.success(res.data.message);
+      if (res.data.unverified_student_codes?.length > 0) {
+        message.warning(
+          `MSSV chưa được nhà trường xác thực (vui lòng thêm bằng email đã xác minh hoặc nhờ Admin xác thực MSSV): ${res.data.unverified_student_codes.join(', ')}`,
+          6,
+        );
+      }
+      if (res.data.not_found?.length > 0) {
+        message.info(`Không tìm thấy hoặc chưa xác minh email: ${res.data.not_found.join(', ')}`, 5);
+      }
       setIsAddStudentsOpen(false);
       setStudentInput('');
       const classRes = await api.get(`/teacher/classrooms/${selectedClass.id}`);

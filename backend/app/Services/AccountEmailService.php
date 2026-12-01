@@ -15,9 +15,50 @@ class AccountEmailService
 
     public const CHANGE = 'change';
 
+    public const PENDING_REGISTRATION_TTL_MINUTES = 30;
+
     public static function normalize(string $email): string
     {
         return Str::lower(trim($email));
+    }
+
+    public function pruneExpiredPendingRegistrations(?string $email = null, ?string $studentCode = null, ?int $exceptUserId = null): int
+    {
+        $normalizedEmail = $email !== null ? self::normalize($email) : '';
+        $trimmedCode = $studentCode !== null ? trim($studentCode) : '';
+        if (($email !== null || $studentCode !== null) && $normalizedEmail === '' && $trimmedCode === '') {
+            return 0;
+        }
+
+        $query = User::query()
+            ->where('email_verification_required', true)
+            ->whereNull('email_verified_at')
+            ->whereNotNull('pending_registration_expires_at')
+            ->where('pending_registration_expires_at', '<=', now())
+            ->where('student_code_verified', false)
+            ->whereDoesntHave('classroomMemberships')
+            ->whereDoesntHave('tokens')
+            ->whereDoesntHave('examAttempts')
+            ->whereDoesntHave('taughtClassrooms')
+            ->whereDoesntHave('createdExams');
+
+        if ($exceptUserId !== null) {
+            $query->whereKeyNot($exceptUserId);
+        }
+
+        if ($normalizedEmail !== '' || $trimmedCode !== '') {
+            $query->where(function ($q) use ($normalizedEmail, $trimmedCode) {
+                if ($normalizedEmail !== '' && $trimmedCode !== '') {
+                    $q->where('email', $normalizedEmail)->orWhere('student_code', $trimmedCode);
+                } elseif ($normalizedEmail !== '') {
+                    $q->where('email', $normalizedEmail);
+                } else {
+                    $q->where('student_code', $trimmedCode);
+                }
+            });
+        }
+
+        return $query->delete();
     }
 
     // Call while holding the user's row lock, or inside the transaction creating the user.

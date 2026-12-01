@@ -86,4 +86,9 @@ class Question extends Model
     {
         return $this->hasMany(AttemptAnswer::class);
     }
+
+    public function examQuestionSnapshots(): HasMany
+    {
+        return $this->hasMany(ExamQuestionSnapshot::class);
+    }
 }

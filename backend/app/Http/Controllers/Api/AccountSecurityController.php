@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Jobs\SendAccountMail;
 use App\Models\User;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class AccountSecurityController extends Controller
@@ -27,6 +29,11 @@ class AccountSecurityController extends Controller
         $email = $this->email($request);
         DB::transaction(function () use ($email) {
             $user = $this->activeUserByEmail($email);
+            if ($user && $user->isPendingRegistrationExpired()) {
+                $this->emails->pruneExpiredPendingRegistrations($email);
+
+                return;
+            }
             if ($user && $user->email_verification_required && ! $user->email_verified_at) {
                 $this->emails->issue($user, AccountEmailService::VERIFY, $email);
             }
@@ -55,13 +62,78 @@ class AccountSecurityController extends Controller
     {
         $email = $this->email($request);
         $code = $this->code($request);
-        $verified = DB::transaction(function () use ($email, $code) {
+        $takeover = $request->validate([
+            'full_name' => 'nullable|string|min:2|max:100',
+            'role' => ['nullable', Rule::in([Role::Student->value, Role::Teacher->value])],
+            'student_code' => 'nullable|string|max:50',
+            'password' => 'nullable|string|min:6|max:100|confirmed',
+        ], [
+            'full_name.min' => 'Họ và tên phải có ít nhất 2 ký tự.',
+            'full_name.max' => 'Họ và tên tối đa 100 ký tự.',
+            'role.in' => 'Vai trò đăng ký chỉ hỗ trợ Học sinh hoặc Giáo viên.',
+            'student_code.max' => 'Mã học sinh / sinh viên tối đa 50 ký tự.',
+            'password.min' => 'Mật khẩu phải có ít nhất 6 ký tự.',
+            'password.confirmed' => 'Xác nhận mật khẩu không khớp.',
+        ]);
+
+        $hasProfileChanges = $request->filled('full_name')
+            || $request->filled('role')
+            || $request->exists('student_code');
+
+        $verified = DB::transaction(function () use ($request, $email, $code, $takeover, $hasProfileChanges) {
             $user = $this->activeUserByEmail($email);
-            if (! $user || $user->email_verified_at || ! $this->emails->consume($user, AccountEmailService::VERIFY, $email, $code)) {
+            if (! $user || $user->email_verified_at || $user->isPendingRegistrationExpired()) {
+                return false;
+            }
+            if (! $this->emails->consume($user, AccountEmailService::VERIFY, $email, $code)) {
                 return false;
             }
 
-            $user->forceFill(['email_verified_at' => now()])->save();
+            if ($user->email_verification_required) {
+                if (! isset($takeover['password'])) {
+                    throw ValidationException::withMessages([
+                        'password' => 'Vui lòng đặt mật khẩu để hoàn tất xác minh email.',
+                    ]);
+                }
+                $user->password = Hash::make($takeover['password']);
+                $this->emails->invalidateCredentials($user);
+            }
+
+            if ($user->isPendingRegistration() && $hasProfileChanges) {
+                $targetRole = $takeover['role']
+                    ?? ($user->role instanceof Role ? $user->role->value : (string) $user->role);
+
+                $targetStudentCode = $user->student_code;
+                if ($targetRole === Role::Teacher->value) {
+                    $targetStudentCode = null;
+                } elseif ($request->exists('student_code')) {
+                    $trimmedCode = trim((string) ($takeover['student_code'] ?? ''));
+                    $targetStudentCode = $trimmedCode !== '' ? $trimmedCode : null;
+                }
+
+                if ($targetStudentCode !== null) {
+                    $this->emails->pruneExpiredPendingRegistrations(null, $targetStudentCode);
+                    if (User::where('student_code', $targetStudentCode)->whereKeyNot($user->id)->exists()) {
+                        throw ValidationException::withMessages([
+                            'student_code' => 'Mã học sinh / sinh viên này đã tồn tại trên hệ thống.',
+                        ]);
+                    }
+                }
+
+                if (! empty($takeover['full_name'])) {
+                    $user->full_name = trim((string) $takeover['full_name']);
+                }
+                $user->role = $targetRole;
+                if ($user->student_code !== $targetStudentCode) {
+                    $user->student_code_verified = false;
+                }
+                $user->student_code = $targetStudentCode;
+            }
+
+            $user->forceFill([
+                'email_verified_at' => now(),
+                'pending_registration_expires_at' => null,
+            ])->save();
 
             return true;
         });
@@ -129,7 +201,7 @@ class AccountSecurityController extends Controller
         $email = $this->email($request);
         DB::transaction(function () use ($email) {
             Password::sendResetLink(
-                $this->resetCredentials($email),
+                $this->forgotCredentials($email),
                 fn (User $user, string $token) => SendAccountMail::enqueue($user, $email, SendAccountMail::RESET, $token),
             );
         });
@@ -154,7 +226,12 @@ class AccountSecurityController extends Controller
         $result = DB::transaction(fn () => Password::reset(
             $this->resetCredentials($email) + $data,
             function (User $user, string $password) {
-                $user->forceFill(['password' => Hash::make($password), 'remember_token' => Str::random(60)])->save();
+                $user->forceFill([
+                    'password' => Hash::make($password),
+                    'remember_token' => Str::random(60),
+                    'email_verified_at' => $user->email_verified_at ?? now(),
+                    'pending_registration_expires_at' => null,
+                ])->save();
                 $this->emails->invalidateCredentials($user);
                 event(new PasswordReset($user));
                 SendAccountMail::enqueue($user, $user->email, SendAccountMail::PASSWORD_CHANGED);
@@ -168,12 +245,21 @@ class AccountSecurityController extends Controller
         return response()->json(['message' => 'Đặt lại mật khẩu thành công. Vui lòng đăng nhập.']);
     }
 
-    private function resetCredentials(string $email): array
+    private function forgotCredentials(string $email): array
     {
         return [
             'email' => $email,
             'status' => 'active',
             fn (Builder $query) => $query->whereNotNull('email_verified_at')->lockForUpdate(),
+        ];
+    }
+
+    private function resetCredentials(string $email): array
+    {
+        return [
+            'email' => $email,
+            'status' => 'active',
+            fn (Builder $query) => $query->lockForUpdate(),
         ];
     }
 
@@ -212,6 +298,7 @@ class AccountSecurityController extends Controller
 
     private function ensureNewEmailAvailable(string $email): void
     {
+        $this->emails->pruneExpiredPendingRegistrations($email);
         if (User::where('email', $email)->exists()) {
             $this->emailUnavailable();
         }
