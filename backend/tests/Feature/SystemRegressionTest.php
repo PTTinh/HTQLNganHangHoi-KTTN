@@ -86,7 +86,7 @@ class SystemRegressionTest extends TestCase
     public function test_both_close_routes_grade_attempts_and_reject_late_answers(): void
     {
         foreach (['teacher', 'admin'] as $role) {
-            $this->exam->update(['status' => 'published']);
+            $this->exam->refresh()->update(['status' => 'published']);
             $attempt = $this->start();
             $actor = $role === 'teacher' ? $this->teacher : $this->user('admin');
             Sanctum::actingAs($actor);

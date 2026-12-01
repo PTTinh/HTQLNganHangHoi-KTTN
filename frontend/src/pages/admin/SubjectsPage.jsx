@@ -1,38 +1,43 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Table, Button, Input, Space, Modal, Form, message, Typography, Popconfirm } from 'antd';
-import { PlusOutlined, EditOutlined, DeleteOutlined, SearchOutlined } from '@ant-design/icons';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Card, Table, Button, Input, Space, Modal, Form, message, Popconfirm, Empty } from 'antd';
+import { DeleteOutlined, EditOutlined, PlusOutlined, ReadOutlined, SearchOutlined } from '@ant-design/icons';
 import api from '../../api/client';
-
-const { Title } = Typography;
+import PageHeader from '../../components/PageHeader';
+import useDebouncedValue from '../../hooks/useDebouncedValue';
 
 export default function SubjectsPage() {
   const [subjects, setSubjects] = useState([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search);
+  const latestRequestRef = useRef(0);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingSubject, setEditingSubject] = useState(null);
+  const [saving, setSaving] = useState(false);
   const [form] = Form.useForm();
 
   const fetchSubjects = useCallback(async () => {
+    const requestId = ++latestRequestRef.current;
     setLoading(true);
     try {
       const res = await api.get('/admin/subjects', {
-        params: { all: true, search: search || undefined },
+        params: { all: true, search: debouncedSearch || undefined },
       });
-      setSubjects(res.data);
+      if (requestId !== latestRequestRef.current) return;
+      setSubjects(res.data || []);
     } catch {
-      message.error('Không thể tải danh sách môn học.');
+      if (requestId === latestRequestRef.current) message.error('Không thể tải danh sách môn học.');
     } finally {
-      setLoading(false);
+      if (requestId === latestRequestRef.current) setLoading(false);
     }
-  }, [search]);
+  }, [debouncedSearch]);
 
   useEffect(() => {
     const load = setTimeout(() => {
       fetchSubjects();
     }, 0);
     return () => clearTimeout(load);
-  }, [search, fetchSubjects]);
+  }, [fetchSubjects]);
 
   const handleOpenCreate = () => {
     setEditingSubject(null);
@@ -51,6 +56,7 @@ export default function SubjectsPage() {
   };
 
   const handleSave = async (values) => {
+    setSaving(true);
     try {
       if (editingSubject) {
         await api.put(`/admin/subjects/${editingSubject.id}`, values);
@@ -62,7 +68,9 @@ export default function SubjectsPage() {
       setIsModalOpen(false);
       fetchSubjects();
     } catch (err) {
-      message.error(err.response?.data?.message || 'Có lỗi xảy ra.');
+      message.error(err.response?.data?.message || 'Có lỗi xảy ra khi lưu môn học.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -81,37 +89,49 @@ export default function SubjectsPage() {
       title: 'Mã môn',
       dataIndex: 'code',
       key: 'code',
-      render: (code) => <b style={{ color: '#1677ff' }}>{code}</b>,
+      width: 130,
+      render: (code) => <span className="app-pill app-pill--blue">{code}</span>,
     },
     {
       title: 'Tên môn học',
       dataIndex: 'name',
       key: 'name',
+      render: (name) => <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{name}</span>,
     },
     {
       title: 'Mô tả',
       dataIndex: 'description',
       key: 'description',
       ellipsis: true,
+      render: (desc) => <span style={{ color: 'var(--text-secondary)' }}>{desc || '—'}</span>,
     },
     {
       title: 'Lớp học',
       dataIndex: 'classrooms_count',
       key: 'classrooms_count',
-      render: (c) => c || 0,
+      width: 115,
+      render: (c) => <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{c || 0} lớp</span>,
     },
     {
       title: 'Chuyên đề',
       dataIndex: 'question_categories_count',
       key: 'question_categories_count',
-      render: (c) => c || 0,
+      width: 120,
+      render: (c) => <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{c || 0} mục</span>,
     },
     {
       title: 'Hành động',
       key: 'actions',
+      width: 175,
+      align: 'right',
       render: (_, r) => (
-        <Space>
-          <Button size="small" icon={<EditOutlined />} onClick={() => handleOpenEdit(r)}>
+        <Space size={8}>
+          <Button
+            size="small"
+            className="pill-btn pill-btn--blue"
+            icon={<EditOutlined />}
+            onClick={() => handleOpenEdit(r)}
+          >
             Sửa
           </Button>
           <Popconfirm
@@ -120,7 +140,7 @@ export default function SubjectsPage() {
             okText="Xóa"
             cancelText="Hủy"
           >
-            <Button size="small" danger icon={<DeleteOutlined />}>
+            <Button size="small" className="pill-btn pill-btn--red" icon={<DeleteOutlined />}>
               Xóa
             </Button>
           </Popconfirm>
@@ -130,39 +150,66 @@ export default function SubjectsPage() {
   ];
 
   return (
-    <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <Title level={3} style={{ margin: 0 }}>Danh mục Môn học</Title>
-        <Button type="primary" icon={<PlusOutlined />} onClick={handleOpenCreate}>
-          Thêm môn học
-        </Button>
+    <div className="admin-page admin-subjects">
+      <PageHeader
+        title="Danh mục môn học"
+        subtitle="Tổ chức môn học, chuyên mục và nội dung giảng dạy toàn trường."
+      />
+
+      <div className="admin-filter-bar admin-subjects-toolbar">
+        <div
+          className="app-toolbar"
+          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}
+        >
+          <Input
+            aria-label="Tìm kiếm môn học theo tên hoặc mã"
+            placeholder="Tìm kiếm môn học theo tên hoặc mã..."
+            prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            style={{ width: 340, maxWidth: '100%' }}
+            allowClear
+          />
+          <Button type="primary" icon={<PlusOutlined />} onClick={handleOpenCreate}>
+            Thêm môn học
+          </Button>
+        </div>
       </div>
 
-      <Input
-        placeholder="Tìm kiếm môn học theo tên hoặc mã..."
-        prefix={<SearchOutlined />}
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        style={{ width: 300, marginBottom: 16 }}
-        allowClear
-      />
-
-      <Table
-        dataSource={subjects}
-        columns={columns}
-        rowKey="id"
-        loading={loading}
-        pagination={{ pageSize: 10 }}
-      />
+      <Card
+        className="app-card"
+        variant="borderless"
+        title={<span><ReadOutlined className="admin-section-icon" />Danh mục môn học</span>}
+        extra={<span className="admin-record-count">{subjects.length} môn học</span>}
+        styles={{ body: { padding: 0 } }}
+      >
+        <Table
+          className="app-table"
+          dataSource={subjects}
+          columns={columns}
+          rowKey="id"
+          loading={loading}
+          scroll={{ x: 760 }}
+          locale={{
+            emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có môn học nào" />,
+          }}
+          pagination={{
+            pageSize: 10,
+            showTotal: (total, range) => `Hiển thị ${range[0]}–${range[1]} / ${total} môn học`,
+          }}
+        />
+      </Card>
 
       <Modal
         title={editingSubject ? 'Chỉnh sửa môn học' : 'Thêm môn học mới'}
         open={isModalOpen}
         onCancel={() => setIsModalOpen(false)}
         footer={null}
-        destroyOnClose
+        destroyOnHidden
+        width={480}
+        className="admin-edit-modal"
       >
-        <Form form={form} layout="vertical" onFinish={handleSave}>
+        <Form form={form} layout="vertical" requiredMark={false} onFinish={handleSave}>
           <Form.Item
             name="code"
             label="Mã môn học"
@@ -183,10 +230,10 @@ export default function SubjectsPage() {
             <Input.TextArea rows={3} placeholder="Mô tả ngắn gọn về môn học..." />
           </Form.Item>
 
-          <div style={{ textAlign: 'right', marginTop: 16 }}>
+          <div style={{ textAlign: 'right', marginTop: 18 }}>
             <Space>
               <Button onClick={() => setIsModalOpen(false)}>Hủy</Button>
-              <Button type="primary" htmlType="submit">
+              <Button type="primary" htmlType="submit" loading={saving}>
                 {editingSubject ? 'Lưu thay đổi' : 'Tạo môn học'}
               </Button>
             </Space>
@@ -196,4 +243,3 @@ export default function SubjectsPage() {
     </div>
   );
 }
-

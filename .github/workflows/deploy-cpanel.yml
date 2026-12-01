@@ -1,0 +1,341 @@
+name: CI/CD - Test & Deploy to cPanel
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+    inputs:
+      run_seed:
+        description: 'Chạy php artisan db:seed --force sau khi migrate (chỉ dùng lần đầu khởi tạo dữ liệu mẫu)'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # ============================================================================
+  # JOB 1: KIỂM THỬ TỰ ĐỘNG (BACKEND PHPUNIT + FRONTEND LINT & BUILD)
+  # ============================================================================
+  test-and-build:
+    name: Verify Tests & Build SPA
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MYSQL_DATABASE: doan2_exam_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, xml, dom, libxml, simplexml, zip, gd, fileinfo, pdo_mysql, bcmath
+          coverage: none
+          tools: composer:v2
+
+      - name: Cache Composer packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/composer
+          key: ${{ runner.os }}-composer-${{ hashFiles('backend/composer.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-composer-
+
+      - name: Install Backend Dependencies
+        working-directory: backend
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Run Backend Test Suite (PHPUnit)
+        working-directory: backend
+        env:
+          DB_CONNECTION: mysql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_DATABASE: doan2_exam_test
+          DB_USERNAME: root
+          DB_PASSWORD: ''
+        run: vendor/bin/phpunit
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install, Lint & Build Frontend (React + Vite)
+        working-directory: frontend
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || '/api' }}
+        run: |
+          npm ci
+          npm run lint
+          npm run build
+
+      - name: Upload Built Frontend Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          if-no-files-found: error
+          retention-days: 3
+
+  # ============================================================================
+  # JOB 2: ĐÓNG GÓI PRODUCTION & TỰ ĐỘNG DEPLOY LÊN CPANEL (SSH/RSYNC HOẶC FTP)
+  # ============================================================================
+  deploy-cpanel:
+    name: Deploy to cPanel
+    needs: test-and-build
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'))
+
+    env:
+      # Có thể tùy chỉnh trong Settings -> Secrets and variables -> Actions -> Variables (nếu khác mặc định)
+      CPANEL_PHP_BIN: ${{ vars.CPANEL_PHP_BIN || 'php' }}
+      CPANEL_APP_DIR: ${{ vars.CPANEL_APP_DIR || '~/exam_app/backend' }}
+      CPANEL_PUBLIC_DIR: ${{ vars.CPANEL_PUBLIC_DIR || '~/public_html' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.2 for Production Vendor Packaging
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, xml, dom, libxml, simplexml, zip, gd, fileinfo, pdo_mysql, bcmath
+          coverage: none
+          tools: composer:v2
+
+      - name: Download Built Frontend Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+
+      - name: Install Production Composer Dependencies (--no-dev)
+        working-directory: backend
+        run: composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
+
+      - name: Assemble Clean cPanel Deployment Bundle
+        run: |
+          mkdir -p deploy_bundle/exam_app/backend
+          mkdir -p deploy_bundle/public_html
+
+          # 1. Copy Laravel backend (loại bỏ tests, .env, git, cache cục bộ)
+          rsync -a \
+            --exclude='.git' \
+            --exclude='.env' \
+            --exclude='.env.*' \
+            --exclude='!.env.example' \
+            --exclude='/tests' \
+            --exclude='/node_modules' \
+            --exclude='/public/storage' \
+            --exclude='/storage/logs/*.log' \
+            --exclude='/storage/framework/cache/data/*' \
+            --exclude='/storage/framework/sessions/*' \
+            --exclude='/storage/framework/views/*' \
+            backend/ deploy_bundle/exam_app/backend/
+
+          # 2. Copy bản build React SPA (frontend/dist) vào public_html
+          cp -R frontend/dist/. deploy_bundle/public_html/
+
+          # 3. Copy các file điều hướng Laravel Front Controller vào public_html
+          cp backend/public/index.php deploy_bundle/public_html/index.php
+          cp backend/public/.htaccess deploy_bundle/public_html/.htaccess
+          cp backend/public/.user.ini deploy_bundle/public_html/.user.ini
+          if [ -f backend/public/robots.txt ]; then
+            cp backend/public/robots.txt deploy_bundle/public_html/robots.txt
+          fi
+
+      - name: Check Configured Deployment Mode
+        id: mode
+        env:
+          SSH_HOST: ${{ secrets.CPANEL_SSH_HOST }}
+          FTP_SERVER: ${{ secrets.CPANEL_FTP_SERVER }}
+        run: |
+          if [ -n "$SSH_HOST" ]; then
+            echo "deploy_mode=ssh" >> "$GITHUB_OUTPUT"
+            echo "Deploying via SSH + Rsync..."
+          elif [ -n "$FTP_SERVER" ]; then
+            echo "deploy_mode=ftp" >> "$GITHUB_OUTPUT"
+            echo "Deploying via FTP/FTPS..."
+          else
+            echo "deploy_mode=none" >> "$GITHUB_OUTPUT"
+            echo "::warning::Chưa cấu hình GitHub Secrets (CPANEL_SSH_HOST hoặc CPANEL_FTP_SERVER). Đã hoàn tất đóng gói bundle nhưng bỏ qua bước đẩy lên server."
+          fi
+
+      # ------------------------------------------------------------------------
+      # PHƯƠNG ÁN A (KHUYÊN DÙNG): DEPLOY QUA SSH + RSYNC & CHẠY ARTISAN TỰ ĐỘNG
+      # ------------------------------------------------------------------------
+      - name: Setup SSH Key for cPanel
+        if: steps.mode.outputs.deploy_mode == 'ssh'
+        env:
+          SSH_KEY: ${{ secrets.CPANEL_SSH_KEY }}
+          SSH_HOST: ${{ secrets.CPANEL_SSH_HOST }}
+          SSH_PORT: ${{ secrets.CPANEL_SSH_PORT || '22' }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          echo "$SSH_KEY" > ~/.ssh/id_cpanel
+          chmod 600 ~/.ssh/id_cpanel
+          ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+
+      - name: Sync Backend & Public Web Root via Rsync over SSH
+        if: steps.mode.outputs.deploy_mode == 'ssh'
+        env:
+          SSH_USER: ${{ secrets.CPANEL_SSH_USER }}
+          SSH_HOST: ${{ secrets.CPANEL_SSH_HOST }}
+          SSH_PORT: ${{ secrets.CPANEL_SSH_PORT || '22' }}
+        run: |
+          SSH_CMD="ssh -i ~/.ssh/id_cpanel -p ${SSH_PORT} -o StrictHostKeyChecking=accept-new"
+
+          # Đảm bảo thư mục đích tồn tại trên cPanel
+          $SSH_CMD "${SSH_USER}@${SSH_HOST}" "mkdir -p ${CPANEL_APP_DIR} ${CPANEL_PUBLIC_DIR}"
+
+          # Đồng bộ mã nguồn Backend (giữ nguyên .env và thư mục storage trên cPanel)
+          rsync -az --delete \
+            -e "$SSH_CMD" \
+            --exclude='.env' \
+            --exclude='storage/' \
+            deploy_bundle/exam_app/backend/ "${SSH_USER}@${SSH_HOST}:${CPANEL_APP_DIR}/"
+
+          # Đồng bộ thư mục samples nếu chưa có trên server
+          rsync -az \
+            -e "$SSH_CMD" \
+            deploy_bundle/exam_app/backend/storage/app/public/samples/ \
+            "${SSH_USER}@${SSH_HOST}:${CPANEL_APP_DIR}/storage/app/public/samples/" || true
+
+          # Đồng bộ Frontend SPA + index.php + .htaccess vào public_html
+          # Bảo toàn .well-known (AutoSSL), cgi-bin, và symlink/thư mục storage
+          rsync -az --delete \
+            -e "$SSH_CMD" \
+            --exclude='.well-known/' \
+            --exclude='cgi-bin/' \
+            --exclude='storage' \
+            --exclude='storage/' \
+            deploy_bundle/public_html/ "${SSH_USER}@${SSH_HOST}:${CPANEL_PUBLIC_DIR}/"
+
+      - name: Run Post-Deploy Artisan Commands on cPanel (Migrate & Optimize)
+        if: steps.mode.outputs.deploy_mode == 'ssh'
+        env:
+          SSH_USER: ${{ secrets.CPANEL_SSH_USER }}
+          SSH_HOST: ${{ secrets.CPANEL_SSH_HOST }}
+          SSH_PORT: ${{ secrets.CPANEL_SSH_PORT || '22' }}
+          RUN_SEED: ${{ github.event.inputs.run_seed || 'false' }}
+        run: |
+          ssh -i ~/.ssh/id_cpanel -p "${SSH_PORT}" -o StrictHostKeyChecking=accept-new "${SSH_USER}@${SSH_HOST}" << EOF
+            set -e
+            APP_DIR=\$(eval echo ${CPANEL_APP_DIR})
+            PUBLIC_DIR=\$(eval echo ${CPANEL_PUBLIC_DIR})
+            PHP_BIN="${CPANEL_PHP_BIN}"
+
+            cd "\$APP_DIR"
+
+            # 1. Tạo cấu trúc thư mục storage & bootstrap/cache chuẩn nếu chưa có
+            mkdir -p storage/app/public/questions \
+                     storage/app/public/practice_tmp \
+                     storage/app/private/imports \
+                     storage/framework/cache/data \
+                     storage/framework/sessions \
+                     storage/framework/views \
+                     storage/logs \
+                     bootstrap/cache
+
+            chmod -R 775 storage bootstrap/cache
+
+            # 2. Khởi tạo .env từ .env.example nếu lần đầu deploy chưa có .env
+            if [ ! -f .env ]; then
+              cp .env.example .env
+              sed -i 's/^APP_ENV=.*/APP_ENV=production/' .env
+              sed -i 's/^APP_DEBUG=.*/APP_DEBUG=false/' .env
+              \$PHP_BIN artisan key:generate --force
+              echo "::warning::Đã khởi tạo file .env Production mẫu. Vui lòng cập nhật DB_DATABASE, DB_USERNAME, DB_PASSWORD và APP_URL trên cPanel!"
+            fi
+
+            # 3. Tạo symlink storage sang public_html/storage
+            ln -sfn "\$APP_DIR/storage/app/public" "\$PUBLIC_DIR/storage" || true
+
+            # 4. Chạy database migrations tự động (chỉ chạy khi đã cấu hình DB Production)
+            if grep -q '^DB_DATABASE=doan2_exam$' .env && grep -q '^DB_USERNAME=root$' .env; then
+              echo "::warning::Tệp .env vẫn dùng thông số mẫu local (doan2_exam / root). Bỏ qua bước migrate & cache cho đến khi bạn cập nhật thông tin MySQL của cPanel."
+            else
+              \$PHP_BIN artisan migrate --force
+
+              # 5. Chạy seeder nếu được yêu cầu qua workflow_dispatch
+              if [ "${RUN_SEED}" = "true" ]; then
+                \$PHP_BIN artisan db:seed --force
+              fi
+
+              # 6. Làm mới và tối ưu hóa cache cấu hình Laravel cho Production
+              \$PHP_BIN artisan optimize:clear
+              \$PHP_BIN artisan config:cache
+              \$PHP_BIN artisan route:cache
+              \$PHP_BIN artisan view:cache
+            fi
+
+            echo "Deploy lên cPanel hoàn tất thành công!"
+          EOF
+
+      # ------------------------------------------------------------------------
+      # PHƯƠNG ÁN B (DỰ PHÒNG): DEPLOY QUA FTP / FTPS KHI HOSTING KHÓA SSH
+      # ------------------------------------------------------------------------
+      - name: Deploy Backend via FTP/FTPS
+        if: steps.mode.outputs.deploy_mode == 'ftp'
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.CPANEL_FTP_SERVER }}
+          username: ${{ secrets.CPANEL_FTP_USERNAME }}
+          password: ${{ secrets.CPANEL_FTP_PASSWORD }}
+          port: ${{ secrets.CPANEL_FTP_PORT || 21 }}
+          protocol: ${{ vars.CPANEL_FTP_PROTOCOL || 'ftps' }}
+          local-dir: ./deploy_bundle/exam_app/backend/
+          server-dir: ${{ vars.CPANEL_FTP_BACKEND_DIR || '/exam_app/backend/' }}
+          exclude: |
+            **/.git*
+            **/.git*/**
+            .env
+            storage/**
+
+      - name: Deploy Public Web Root (public_html) via FTP/FTPS
+        if: steps.mode.outputs.deploy_mode == 'ftp'
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.CPANEL_FTP_SERVER }}
+          username: ${{ secrets.CPANEL_FTP_USERNAME }}
+          password: ${{ secrets.CPANEL_FTP_PASSWORD }}
+          port: ${{ secrets.CPANEL_FTP_PORT || 21 }}
+          protocol: ${{ vars.CPANEL_FTP_PROTOCOL || 'ftps' }}
+          local-dir: ./deploy_bundle/public_html/
+          server-dir: ${{ vars.CPANEL_FTP_PUBLIC_DIR || '/public_html/' }}
+          exclude: |
+            **/.git*
+            **/.git*/**
+            .well-known/**
+            cgi-bin/**
+            storage/**
+            storage

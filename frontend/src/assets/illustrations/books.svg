@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="180" viewBox="0 0 240 180" fill="none">
+  <ellipse cx="122" cy="155" rx="102" ry="13" fill="#030D20" opacity=".4"/>
+  <path d="m27 123 139-19 45 23-138 23z" fill="#285783"/>
+  <path d="m73 150 138-23v20L73 170z" fill="#163C65"/>
+  <path d="m27 123 46 27v20l-46-27z" fill="#3479A6"/>
+  <path d="m75 154 132-22v10L75 164z" fill="#A7BCCB"/>
+  <path d="m35 91 139-19 37 25-138 23z" fill="#347DA9"/>
+  <path d="m73 120 138-23v21L73 142z" fill="#1B4E7A"/>
+  <path d="m35 91 38 29v22l-38-28z" fill="#4694BD"/>
+  <path d="m77 125 129-22v11L77 136z" fill="#AFC9D6"/>
+  <path d="m25 62 139-19 41 24-137 23z" fill="#3186BC"/>
+  <path d="m68 90 137-23v21L68 112z" fill="#174B7A"/>
+  <path d="m25 62 43 28v22L25 84z" fill="#429AC8"/>
+  <path d="m72 95 128-22v11L72 106z" fill="#C2D8E1"/>
+  <g fill="#A6C6DD" font-family="Arial,sans-serif" font-size="8" letter-spacing="1.2" transform="skewY(-9)">
+    <text x="87" y="91">KNOWLEDGE</text>
+    <text x="95" y="125">PRACTICE</text>
+    <text x="83" y="160">BETTER FUTURE</text>
+  </g>
+</svg>

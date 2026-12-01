@@ -184,23 +184,9 @@ class PracticeController extends Controller
     {
         $studentId = $request->user()->id;
 
-        $validated = $request->validate([
-            'title' => 'required|string|max:255',
-            'description' => 'nullable|string|max:1000',
-            'original_filename' => 'nullable|string|max:255',
-            'questions' => 'required|array|min:1',
-            'questions.*.content' => 'required|string',
-            'questions.*.options' => 'required|array|min:2',
-            'questions.*.options.*.label' => 'required|string',
-            'questions.*.options.*.content' => 'required|string',
-            'questions.*.options.*.is_correct' => 'required|boolean',
-            'questions.*.explanation' => 'nullable|string',
-        ]);
-
-        foreach ($validated['questions'] as $idx => $question) {
-            if (count(array_filter($question['options'], fn ($opt) => (bool) $opt['is_correct'])) !== 1) {
-                return response()->json(['message' => 'Câu hỏi số '.($idx + 1).' phải có đúng 1 đáp án đúng.'], 422);
-            }
+        $validated = $this->validateDeckPayload($request);
+        if ($validated instanceof JsonResponse) {
+            return $validated;
         }
 
         $deck = StudentPracticeDeck::create([
@@ -220,6 +206,81 @@ class PracticeController extends Controller
         ], 201);
     }
 
+    public function updateDeck(Request $request, int $id): JsonResponse
+    {
+        $studentId = $request->user()->id;
+        $deck = StudentPracticeDeck::where('student_id', $studentId)->findOrFail($id);
+
+        $validated = $this->validateDeckPayload($request);
+        if ($validated instanceof JsonResponse) {
+            return $validated;
+        }
+
+        $oldImageDirs = $this->extractPracticeImageDirs($deck->questions_json ?? [], $studentId);
+
+        $deck->update([
+            'title' => $validated['title'],
+            'description' => $validated['description'] ?? null,
+            'questions_json' => collect($validated['questions'])->values()
+                ->map(fn ($q, $idx) => array_merge($q, ['question_idx' => $idx]))->all(),
+            'question_count' => count($validated['questions']),
+        ]);
+
+        $newImageDirs = $this->extractPracticeImageDirs($deck->questions_json ?? [], $studentId);
+        $removedDirs = array_diff($oldImageDirs, $newImageDirs);
+        if (! empty($removedDirs)) {
+            $this->cleanupUnusedPracticeImageDirs($studentId, $removedDirs, $deck->id);
+        }
+
+        return response()->json([
+            'message' => 'Cập nhật bộ đề ôn tập thành công.',
+            'deck' => $deck->fresh(),
+        ]);
+    }
+
+    private function validateDeckPayload(Request $request): array|JsonResponse
+    {
+        $validated = $request->validate([
+            'title' => 'required|string|max:255',
+            'description' => 'nullable|string|max:1000',
+            'original_filename' => 'nullable|string|max:255',
+            'questions' => 'required|array|min:1',
+            'questions.*.content' => 'required|string',
+            'questions.*.options' => 'required|array|min:2',
+            'questions.*.options.*.label' => 'required|string|max:10',
+            'questions.*.options.*.content' => 'required|string',
+            'questions.*.options.*.is_correct' => 'required|boolean',
+            'questions.*.explanation' => 'nullable|string',
+        ]);
+
+        foreach ($validated['questions'] as $idx => &$question) {
+            $normalizedOptions = [];
+            $seenLabels = [];
+            foreach ($question['options'] as $opt) {
+                $label = mb_strtoupper(trim($opt['label']));
+                if (in_array($label, $seenLabels, true)) {
+                    return response()->json([
+                        'message' => 'Câu hỏi số '.($idx + 1).' có nhãn phương án '.$label.' bị trùng.',
+                    ], 422);
+                }
+                $seenLabels[] = $label;
+                $normalizedOptions[] = [
+                    'label' => $label,
+                    'content' => $opt['content'],
+                    'is_correct' => (bool) $opt['is_correct'],
+                ];
+            }
+            $question['options'] = $normalizedOptions;
+
+            if (count(array_filter($question['options'], fn ($opt) => $opt['is_correct'])) !== 1) {
+                return response()->json(['message' => 'Câu hỏi số '.($idx + 1).' phải có đúng 1 đáp án đúng.'], 422);
+            }
+        }
+        unset($question);
+
+        return $validated;
+    }
+
     public function showDeck(Request $request, int $id): JsonResponse
     {
         $studentId = $request->user()->id;
@@ -235,6 +296,7 @@ class PracticeController extends Controller
                     shuffle($q['options']);
                 }
             }
+            unset($q);
         }
 
         return response()->json([
@@ -309,8 +371,69 @@ class PracticeController extends Controller
     {
         $studentId = $request->user()->id;
         $deck = StudentPracticeDeck::where('student_id', $studentId)->findOrFail($id);
+        $imageDirs = $this->extractPracticeImageDirs($deck->questions_json ?? [], $studentId);
+
         $deck->delete();
 
+        if (! empty($imageDirs)) {
+            $this->cleanupUnusedPracticeImageDirs($studentId, $imageDirs);
+        }
+
         return response()->json(['message' => 'Đã xóa bộ đề ôn tập thành công.']);
+    }
+
+    /**
+     * Extract temporary practice image subdirectories belonging to this student from question/option HTML.
+     *
+     * @return array<int, string>
+     */
+    private function extractPracticeImageDirs(array $questions, int $studentId): array
+    {
+        $dirs = [];
+        $pattern = '#/storage/questions/(practice_'.preg_quote((string) $studentId, '#').'_[A-Za-z0-9\-]+)/#';
+
+        foreach ($questions as $question) {
+            $texts = [
+                (string) ($question['content'] ?? ''),
+                (string) ($question['explanation'] ?? ''),
+            ];
+            foreach ($question['options'] ?? [] as $option) {
+                $texts[] = (string) ($option['content'] ?? '');
+            }
+            foreach ($texts as $text) {
+                if (preg_match_all($pattern, $text, $matches)) {
+                    foreach ($matches[1] as $dir) {
+                        $dirs[$dir] = true;
+                    }
+                }
+            }
+        }
+
+        return array_keys($dirs);
+    }
+
+    /**
+     * Delete extracted practice image folders on the public disk if no remaining deck references them.
+     *
+     * @param  array<int, string>  $candidateDirs
+     */
+    private function cleanupUnusedPracticeImageDirs(int $studentId, array $candidateDirs, ?int $excludeDeckId = null): void
+    {
+        $otherDecks = StudentPracticeDeck::where('student_id', $studentId)
+            ->when($excludeDeckId !== null, fn ($q) => $q->where('id', '!=', $excludeDeckId))
+            ->get(['questions_json']);
+
+        $stillUsed = [];
+        foreach ($otherDecks as $other) {
+            foreach ($this->extractPracticeImageDirs($other->questions_json ?? [], $studentId) as $dir) {
+                $stillUsed[$dir] = true;
+            }
+        }
+
+        foreach ($candidateDirs as $dir) {
+            if (! isset($stillUsed[$dir])) {
+                Storage::disk('public')->deleteDirectory("questions/{$dir}");
+            }
+        }
     }
 }

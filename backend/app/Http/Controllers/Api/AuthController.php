@@ -120,6 +120,12 @@ class AuthController extends Controller
             'password' => Hash::make($validated['new_password']),
         ]);
 
+        // Revoke any other active Sanctum tokens after a password change
+        $currentTokenId = $request->user()->currentAccessToken()?->id;
+        $user->tokens()
+            ->when($currentTokenId, fn ($q) => $q->where('id', '!=', $currentTokenId))
+            ->delete();
+
         return response()->json([
             'message' => 'Đổi mật khẩu thành công.',
         ]);

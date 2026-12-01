@@ -20,21 +20,24 @@ use Illuminate\Support\Facades\Route;
 
 // Public Auth routes
 Route::prefix('auth')->group(function () {
-    Route::post('/login', [AuthController::class, 'login']);
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
 });
 
 // Authenticated routes
 Route::middleware('auth:sanctum')->group(function () {
-    // Auth profile
-    Route::prefix('auth')->group(function () {
-        Route::post('/logout', [AuthController::class, 'logout']);
-        Route::get('/me', [AuthController::class, 'me']);
-        Route::put('/profile', [AuthController::class, 'updateProfile']);
-        Route::put('/password', [AuthController::class, 'changePassword']);
-    });
+    Route::post('/auth/logout', [AuthController::class, 'logout']);
 
-    // Shared read-only metadata for all authenticated roles
-    Route::get('/subjects', [AdminSubjectController::class, 'index']);
+    Route::middleware('role:admin,teacher,student')->group(function () {
+        // Auth profile
+        Route::prefix('auth')->group(function () {
+            Route::get('/me', [AuthController::class, 'me']);
+            Route::put('/profile', [AuthController::class, 'updateProfile']);
+            Route::put('/password', [AuthController::class, 'changePassword']);
+        });
+
+        // Shared read-only metadata for all active authenticated roles
+        Route::get('/subjects', [AdminSubjectController::class, 'index']);
+    });
 
     // Admin routes
     Route::prefix('admin')->middleware('role:admin')->group(function () {
@@ -110,6 +113,7 @@ Route::middleware('auth:sanctum')->group(function () {
         // Word/PDF Imports & Drafts
         Route::get('/imports', [TeacherImportController::class, 'index']);
         Route::get('/imports/{id}', [TeacherImportController::class, 'show']);
+        Route::get('/imports/{id}/file', [TeacherImportController::class, 'downloadFile']);
         Route::put('/imports/{id}/draft', [TeacherImportController::class, 'saveDraft']);
         Route::post('/imports/parse', [TeacherImportController::class, 'parse']);
         Route::post('/imports/{id}/confirm', [TeacherImportController::class, 'confirm']);
@@ -153,10 +157,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/classrooms/join', [StudentClassroomController::class, 'join']);
         Route::get('/classrooms/{id}/exams', [StudentClassroomController::class, 'exams']);
         Route::get('/exams', [StudentClassroomController::class, 'allExams']);
-        Route::post('/exams/find-by-code', [StudentClassroomController::class, 'findByCode']);
+        Route::post('/exams/find-by-code', [StudentClassroomController::class, 'findByCode'])->middleware('throttle:20,1');
 
         // Exam Room & Attempts
-        Route::post('/exams/{id}/start', [StudentAttemptController::class, 'start']);
+        Route::post('/exams/{id}/start', [StudentAttemptController::class, 'start'])->middleware('throttle:20,1');
         Route::get('/attempts/{id}', [StudentAttemptController::class, 'show']);
         Route::put('/attempts/{id}/sync-answers', [StudentAttemptController::class, 'syncAnswers']);
         Route::post('/attempts/{id}/cheat-log', [StudentAttemptController::class, 'cheatLog']);
@@ -171,6 +175,7 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/decks', [StudentPracticeController::class, 'indexDecks']);
             Route::post('/decks', [StudentPracticeController::class, 'storeDeck']);
             Route::get('/decks/{id}', [StudentPracticeController::class, 'showDeck']);
+            Route::put('/decks/{id}', [StudentPracticeController::class, 'updateDeck']);
             Route::post('/decks/{id}/submit', [StudentPracticeController::class, 'submitDeck']);
             Route::delete('/decks/{id}', [StudentPracticeController::class, 'destroyDeck']);
         });

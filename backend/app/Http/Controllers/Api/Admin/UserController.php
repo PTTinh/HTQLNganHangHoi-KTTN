@@ -11,10 +11,17 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Laravel\Sanctum\PersonalAccessToken;
 use Maatwebsite\Excel\Facades\Excel;
 
 class UserController extends Controller
 {
+    private function isLastActiveAdmin(User $user): bool
+    {
+        return $user->isAdmin()
+            && $user->status === 'active'
+            && User::where('role', Role::Admin)->where('status', 'active')->count() <= 1;
+    }
     public function index(Request $request): JsonResponse
     {
         $query = User::query();
@@ -82,6 +89,13 @@ class UserController extends Controller
             'password' => 'nullable|string|min:6',
         ]);
 
+        $newRole = $validated['role'] instanceof Role ? $validated['role'] : Role::from((string) $validated['role']);
+        if ($this->isLastActiveAdmin($user) && ($newRole !== Role::Admin || $validated['status'] !== 'active')) {
+            return response()->json([
+                'message' => 'Không thể khóa hoặc hạ quyền tài khoản Admin hoạt động duy nhất.',
+            ], 422);
+        }
+
         if (! empty($validated['password'])) {
             $validated['password'] = Hash::make($validated['password']);
         } else {
@@ -89,6 +103,10 @@ class UserController extends Controller
         }
 
         $user->update($validated);
+
+        if ($validated['status'] === 'locked') {
+            $user->tokens()->delete();
+        }
 
         return response()->json([
             'message' => 'Cập nhật tài khoản thành công.',
@@ -100,12 +118,16 @@ class UserController extends Controller
     {
         $user = User::findOrFail($id);
 
-        if ($user->isAdmin() && User::where('role', Role::Admin)->where('status', 'active')->count() <= 1 && $user->status === 'active') {
+        if ($this->isLastActiveAdmin($user)) {
             return response()->json(['message' => 'Không thể khóa tài khoản Admin hoạt động duy nhất.'], 422);
         }
 
         $newStatus = ($user->status === 'active') ? 'locked' : 'active';
         $user->update(['status' => $newStatus]);
+
+        if ($newStatus === 'locked') {
+            $user->tokens()->delete();
+        }
 
         return response()->json([
             'message' => $newStatus === 'active' ? 'Đã kích hoạt tài khoản.' : 'Đã khóa tài khoản.',
@@ -130,11 +152,17 @@ class UserController extends Controller
         $status = $validated['status'];
 
         // Protect current admin from locking themselves
-        $userIds = array_filter($validated['user_ids'], fn ($id) => $id != $currentUserId);
+        $userIds = array_values(array_filter($validated['user_ids'], fn ($id) => $id != $currentUserId));
 
         $count = User::whereIn('id', $userIds)
             ->where('status', '!=', $status)
             ->update(['status' => $status]);
+
+        if ($status === 'locked' && ! empty($userIds)) {
+            PersonalAccessToken::where('tokenable_type', User::class)
+                ->whereIn('tokenable_id', $userIds)
+                ->delete();
+        }
 
         return response()->json([
             'message' => ($status === 'active' ? 'Đã mở khóa ' : 'Đã khóa ')."{$count} tài khoản thành công.",
@@ -155,6 +183,7 @@ class UserController extends Controller
         $user->update([
             'password' => Hash::make($newPassword),
         ]);
+        $user->tokens()->delete();
 
         return response()->json([
             'message' => "Đã đặt lại mật khẩu cho tài khoản {$user->email}.",

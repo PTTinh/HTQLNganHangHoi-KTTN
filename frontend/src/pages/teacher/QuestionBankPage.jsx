@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Row,
   Col,
@@ -8,7 +8,6 @@ import {
   Button,
   Input,
   Select,
-  Tag,
   Space,
   Drawer,
   Form,
@@ -16,29 +15,44 @@ import {
   Modal,
   Popconfirm,
   message,
-  Typography,
   Divider,
   Tabs,
+  Dropdown,
+  Empty,
 } from 'antd';
 import {
   PlusOutlined,
-  EditOutlined,
-  DeleteOutlined,
-  FolderOutlined,
-  BookOutlined,
   SearchOutlined,
-  CheckCircleOutlined,
-  CopyOutlined,
+  CheckOutlined,
   CloudUploadOutlined,
-  CommentOutlined,
+  CopyOutlined,
+  DeleteOutlined,
   TagsOutlined,
-  RollbackOutlined,
+  EditOutlined,
+  MoreOutlined,
+  ReloadOutlined,
+  UndoOutlined,
+  ExclamationCircleOutlined,
 } from '@ant-design/icons';
 import api from '../../api/client';
 import MathContent from '../../components/MathContent';
+import PageHeader from '../../components/PageHeader';
+import useDebouncedValue from '../../hooks/useDebouncedValue';
 import { useAuthStore } from '../../stores/authStore';
+import { getAvatarColor, getInitials } from '../../utils/ui';
 
-const { Title, Text, Paragraph } = Typography;
+const DIFFICULTY_META = {
+  remember: { label: 'Nhận biết', cls: 'app-pill--blue' },
+  understand: { label: 'Thông hiểu', cls: 'app-pill--green' },
+  apply: { label: 'Vận dụng', cls: 'app-pill--amber' },
+  high_apply: { label: 'Vận dụng cao', cls: 'app-pill--red' },
+};
+
+const FEEDBACK_STATUS_META = {
+  pending: { label: 'Chờ giải đáp', cls: 'app-pill--amber' },
+  resolved: { label: 'Đã giải quyết', cls: 'app-pill--green' },
+  dismissed: { label: 'Bác bỏ', cls: 'app-pill--slate' },
+};
 
 export default function QuestionBankPage() {
   const { user } = useAuthStore();
@@ -46,23 +60,30 @@ export default function QuestionBankPage() {
 
   // Categories
   const [categories, setCategories] = useState([]);
+  const [treeSearch, setTreeSearch] = useState('');
   const [selectedCatId, setSelectedCatId] = useState(null);
+  const [categorySubjectFilter, setCategorySubjectFilter] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [loadingQuestions, setLoadingQuestions] = useState(false);
+  const [questionsError, setQuestionsError] = useState('');
   const [pagination, setPagination] = useState({ current: 1, pageSize: 10, total: 0 });
   const [selectedRowKeys, setSelectedRowKeys] = useState([]);
 
   // Filters
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search);
+  const latestRequestRef = useRef(0);
   const [difficultyFilter, setDifficultyFilter] = useState('');
-  const [scopeFilter, setScopeFilter] = useState('all'); // all, mine, public
+  const [scopeFilter, setScopeFilter] = useState('all');
   const [tagFilter, setTagFilter] = useState('');
+  const debouncedTag = useDebouncedValue(tagFilter);
 
   // Category Modal
   const [isCatModalOpen, setIsCatModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState(null);
   const [parentCatId, setParentCatId] = useState(null);
   const [catName, setCatName] = useState('');
+  const [savingCategory, setSavingCategory] = useState(false);
   const [subjects, setSubjects] = useState([]);
   const [selectedSubjectId, setSelectedSubjectId] = useState(null);
 
@@ -70,31 +91,24 @@ export default function QuestionBankPage() {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [editingQuestion, setEditingQuestion] = useState(null);
   const [qForm] = Form.useForm();
+  const watchedOptions = Form.useWatch('options', qForm);
   const [savingQuestion, setSavingQuestion] = useState(false);
-
-  // Live KaTeX preview states
   const [previewContent, setPreviewContent] = useState('');
   const [previewExplain, setPreviewExplain] = useState('');
 
-  // Feedbacks tab state
+  // Feedbacks
   const [feedbacks, setFeedbacks] = useState([]);
   const [loadingFeedbacks, setLoadingFeedbacks] = useState(false);
+  const [feedbacksError, setFeedbacksError] = useState('');
   const [replyModal, setReplyModal] = useState({ visible: false, feedback: null });
   const [replyForm] = Form.useForm();
   const [replying, setReplying] = useState(false);
 
-  const difficultyMap = {
-    remember: { label: 'Nhận biết', color: 'cyan' },
-    understand: { label: 'Thông hiểu', color: 'blue' },
-    apply: { label: 'Vận dụng', color: 'orange' },
-    high_apply: { label: 'Vận dụng cao', color: 'red' },
-  };
-
   const fetchSubjects = useCallback(async () => {
     try {
       const res = await api.get('/subjects', { params: { all: true } });
-      setSubjects(res.data);
-      if (res.data.length > 0) {
+      setSubjects(res.data || []);
+      if (res.data?.length > 0) {
         setSelectedSubjectId((current) => current ?? res.data[0].id);
       }
     } catch (err) {
@@ -105,46 +119,69 @@ export default function QuestionBankPage() {
   const fetchCategories = useCallback(async () => {
     try {
       const res = await api.get('/teacher/categories');
-      setCategories(res.data);
+      setCategories(res.data || []);
     } catch {
       message.error('Không thể tải cây danh mục.');
     }
   }, []);
 
-  const fetchQuestions = useCallback(async (page = 1) => {
-    setLoadingQuestions(true);
-    try {
-      const res = await api.get('/teacher/questions', {
-        params: {
-          page,
-          per_page: pagination.pageSize,
-          category_id: selectedCatId || undefined,
-          difficulty: difficultyFilter || undefined,
-          search: search || undefined,
-          scope: scopeFilter === 'mine' ? 'mine' : scopeFilter === 'public' ? 'public' : undefined,
-          tag: tagFilter || undefined,
-        },
-      });
-      setQuestions(res.data.data);
-      setPagination({
-        current: res.data.current_page,
-        pageSize: res.data.per_page,
-        total: res.data.total,
-      });
-    } catch {
-      message.error('Không thể tải danh sách câu hỏi.');
-    } finally {
-      setLoadingQuestions(false);
-    }
-  }, [pagination.pageSize, selectedCatId, difficultyFilter, search, scopeFilter, tagFilter]);
+  const fetchQuestions = useCallback(
+    async (page = 1) => {
+      const requestId = ++latestRequestRef.current;
+      setLoadingQuestions(true);
+      setQuestionsError('');
+      try {
+        const res = await api.get('/teacher/questions', {
+          params: {
+            page,
+            per_page: pagination.pageSize,
+            category_id: selectedCatId || undefined,
+            subject_id: categorySubjectFilter || undefined,
+            difficulty: difficultyFilter || undefined,
+            search: debouncedSearch || undefined,
+            scope: scopeFilter === 'mine' ? 'mine' : scopeFilter === 'public' ? 'public' : undefined,
+            tag: debouncedTag || undefined,
+          },
+        });
+        if (requestId !== latestRequestRef.current) return;
+        setQuestions(res.data.data || []);
+        setSelectedRowKeys([]);
+        setPagination({
+          current: res.data.current_page,
+          pageSize: res.data.per_page,
+          total: res.data.total,
+        });
+      } catch (err) {
+        if (requestId === latestRequestRef.current) {
+          const msg = err.response?.data?.message || 'Không thể tải danh sách câu hỏi.';
+          setQuestionsError(msg);
+          message.error(msg);
+        }
+      } finally {
+        if (requestId === latestRequestRef.current) setLoadingQuestions(false);
+      }
+    },
+    [
+      pagination.pageSize,
+      selectedCatId,
+      categorySubjectFilter,
+      difficultyFilter,
+      debouncedSearch,
+      scopeFilter,
+      debouncedTag,
+    ]
+  );
 
   const fetchFeedbacks = useCallback(async () => {
     setLoadingFeedbacks(true);
+    setFeedbacksError('');
     try {
       const res = await api.get('/teacher/question-feedbacks');
       setFeedbacks(res.data.data || []);
-    } catch {
-      message.error('Không thể tải phản hồi báo lỗi từ sinh viên.');
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Không thể tải phản hồi báo lỗi từ sinh viên.';
+      setFeedbacksError(msg);
+      message.error(msg);
     } finally {
       setLoadingFeedbacks(false);
     }
@@ -157,6 +194,7 @@ export default function QuestionBankPage() {
     }, 0);
     return () => clearTimeout(load);
   }, [fetchSubjects, fetchCategories]);
+
   useEffect(() => {
     const load = setTimeout(() => {
       if (mainTab === 'questions') {
@@ -172,7 +210,10 @@ export default function QuestionBankPage() {
     if (!replyModal.feedback) return;
     setReplying(true);
     try {
-      const res = await api.put(`/teacher/question-feedbacks/${replyModal.feedback.id}/reply`, values);
+      const res = await api.put(
+        `/teacher/question-feedbacks/${replyModal.feedback.id}/reply`,
+        values
+      );
       message.success(res.data.message || 'Đã gửi phản hồi.');
       setReplyModal({ visible: false, feedback: null });
       fetchFeedbacks();
@@ -183,17 +224,126 @@ export default function QuestionBankPage() {
     }
   };
 
-  // Convert categories to TreeData
-  const formatTreeData = (items) => {
-    return items.map((cat) => {
-      const subItems = cat.children_recursive || cat.children || [];
-      return {
-        title: `${cat.name} (${cat.questions_count || 0})`,
-        key: cat.id,
-        children: subItems.length ? formatTreeData(subItems) : [],
-      };
-    });
-  };
+  const canModifyQuestion = useCallback(
+    (q) => user?.role === 'admin' || q.created_by === user?.id,
+    [user]
+  );
+
+  const handleOpenCatModal = useCallback(
+    (parent = null, editing = null) => {
+      setSelectedSubjectId(
+        editing?.subject_id || parent?.subject_id || categorySubjectFilter || subjects[0]?.id
+      );
+      setParentCatId(parent?.id || null);
+      setEditingCategory(editing);
+      setCatName(editing ? editing.name : '');
+      setIsCatModalOpen(true);
+    },
+    [categorySubjectFilter, subjects]
+  );
+
+  const handleDeleteCategory = useCallback(
+    (category) => {
+      Modal.confirm({
+        title: `Xóa danh mục "${category.name}"?`,
+        content: 'Chỉ có thể xóa danh mục không chứa câu hỏi hoặc danh mục con.',
+        okText: 'Xóa danh mục',
+        okButtonProps: { danger: true },
+        cancelText: 'Hủy',
+        onOk: async () => {
+          try {
+            await api.delete(`/teacher/categories/${category.id}`);
+            if (selectedCatId === category.id) setSelectedCatId(null);
+            fetchCategories();
+            message.success('Đã xóa danh mục.');
+          } catch (error) {
+            message.error(error.response?.data?.message || 'Không thể xóa danh mục.');
+            throw error;
+          }
+        },
+      });
+    },
+    [selectedCatId, fetchCategories]
+  );
+
+  const visibleTreeData = useMemo(() => {
+    function filterItems(items, keyword) {
+      const q = keyword.trim().toLowerCase();
+      if (!q) return items;
+      return items.reduce((acc, item) => {
+        const subItems = item.children_recursive || item.children || [];
+        const filteredChildren = filterItems(subItems, q);
+        if (item.name?.toLowerCase().includes(q) || filteredChildren.length > 0) {
+          acc.push({
+            ...item,
+            children_recursive: filteredChildren,
+          });
+        }
+        return acc;
+      }, []);
+    }
+
+    function buildTreeNodes(items) {
+      return items.map((cat) => {
+        const subItems = cat.children_recursive || cat.children || [];
+        return {
+          title: (
+            <div className="question-tree-node">
+              <span className="question-tree-label">
+                {cat.name} ({cat.questions_count || 0})
+              </span>
+              <span onClick={(event) => event.stopPropagation()}>
+                <Dropdown
+                  trigger={['click']}
+                  menu={{
+                    items: [
+                      {
+                        key: 'add',
+                        label: 'Thêm mục con',
+                        icon: <PlusOutlined />,
+                        onClick: () => handleOpenCatModal(cat),
+                      },
+                      ...(user?.role === 'admin' || cat.created_by === user?.id
+                        ? [
+                            {
+                              key: 'edit',
+                              label: 'Đổi tên',
+                              icon: <EditOutlined />,
+                              onClick: () => handleOpenCatModal(null, cat),
+                            },
+                            {
+                              key: 'delete',
+                              label: 'Xóa danh mục',
+                              icon: <DeleteOutlined />,
+                              danger: true,
+                              onClick: () => handleDeleteCategory(cat),
+                            },
+                          ]
+                        : []),
+                    ],
+                  }}
+                >
+                  <Button
+                    type="text"
+                    size="small"
+                    icon={<MoreOutlined />}
+                    aria-label={`Thao tác với ${cat.name}`}
+                  />
+                </Dropdown>
+              </span>
+            </div>
+          ),
+          key: cat.id,
+          children: subItems.length ? buildTreeNodes(subItems) : [],
+        };
+      });
+    }
+
+    const bySubject = categories.filter(
+      (category) => !categorySubjectFilter || category.subject_id === categorySubjectFilter
+    );
+    return buildTreeNodes(filterItems(bySubject, treeSearch));
+  }, [categories, categorySubjectFilter, treeSearch, handleDeleteCategory, handleOpenCatModal, user]);
 
   const flattenCategories = (items, prefix = '') =>
     items.flatMap((c) => [
@@ -201,19 +351,13 @@ export default function QuestionBankPage() {
       ...flattenCategories(c.children_recursive || c.children || [], `${prefix}--- `),
     ]);
 
-  const handleOpenCatModal = (parent = null, editing = null) => {
-    setParentCatId(parent?.id || null);
-    setEditingCategory(editing);
-    setCatName(editing ? editing.name : '');
-    setIsCatModalOpen(true);
-  };
-
   const handleSaveCategory = async () => {
     if (!catName.trim()) {
       message.warning('Vui lòng nhập tên chương/chủ đề!');
       return;
     }
 
+    setSavingCategory(true);
     try {
       if (editingCategory) {
         await api.put(`/teacher/categories/${editingCategory.id}`, { name: catName });
@@ -230,6 +374,8 @@ export default function QuestionBankPage() {
       fetchCategories();
     } catch (err) {
       message.error(err.response?.data?.message || 'Có lỗi xảy ra.');
+    } finally {
+      setSavingCategory(false);
     }
   };
 
@@ -365,115 +511,107 @@ export default function QuestionBankPage() {
     }
   };
 
-  const canModifyQuestion = (q) => user?.role === 'admin' || q.created_by === user?.id;
+  const hasActiveFilters = Boolean(
+    search || difficultyFilter || scopeFilter !== 'all' || tagFilter || selectedCatId || categorySubjectFilter
+  );
+
+  const handleResetFilters = () => {
+    setSearch('');
+    setDifficultyFilter('');
+    setScopeFilter('all');
+    setTagFilter('');
+    setSelectedCatId(null);
+    setCategorySubjectFilter(null);
+  };
+
+  const renderQuestionDetails = (question) => (
+    <div className="teacher-question-details">
+      <h3>Nội dung đầy đủ</h3>
+      <div className="teacher-question-details-content"><MathContent content={question.content} /></div>
+      {question.category?.name && <p className="teacher-question-category">Chương mục: {question.category.name}</p>}
+      <div className="option-grid-2">
+        {(question.options || []).map((option) => (
+          <div key={option.id} className={`option-mini-box ${option.is_correct ? 'is-correct' : ''}`}>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <strong>{option.label}. </strong><MathContent content={option.content} />
+            </div>
+            {option.is_correct && <span className="teacher-correct-label"><CheckOutlined aria-hidden="true" /> Đáp án đúng</span>}
+          </div>
+        ))}
+      </div>
+      {question.explanation && (
+        <div className="explanation-box"><strong>Giải thích: </strong><MathContent content={question.explanation} /></div>
+      )}
+    </div>
+  );
 
   const columns = [
+    {
+      title: 'STT',
+      key: 'index',
+      width: 40,
+      render: (_, __, index) => ((pagination.current || 1) - 1) * (pagination.pageSize || 20) + index + 1,
+    },
     {
       title: 'Nội dung câu hỏi',
       dataIndex: 'content',
       key: 'content',
-      render: (content, r) => (
-        <div>
-          <MathContent content={content} />
-          <div style={{ marginTop: 8, fontSize: 13, color: '#595959' }}>
-            <Space size="large" wrap>
-              {(r.options || []).map((o) => (
-                <span
-                  key={o.id}
-                  style={{
-                    color: o.is_correct ? '#389e0d' : '#595959',
-                    fontWeight: o.is_correct ? 'bold' : 'normal',
-                  }}
-                >
-                  {o.label}. {o.content} {o.is_correct && <CheckCircleOutlined />}
-                </span>
-              ))}
-            </Space>
-          </div>
-
-          <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            {r.created_by === user?.id ? (
-              <Tag color="green">Kho của tôi</Tag>
-            ) : (
-              <Tag color="purple">Kho chung ({r.creator?.full_name || 'Admin'})</Tag>
-            )}
-
-            {r.visibility === 'pending_public' && (
-              <Tag color="orange" icon={<CloudUploadOutlined />}>Đang chờ Admin duyệt lên kho chung</Tag>
-            )}
-            {r.visibility === 'public' && (
-              <Tag color="blue">Kho dùng chung</Tag>
-            )}
-
-            {r.tags && r.tags.map((t) => (
-              <Tag key={t} icon={<TagsOutlined />}>{t}</Tag>
-            ))}
-          </div>
-        </div>
-      ),
+      width: 280,
+      render: (content) => <div className="teacher-question-preview"><MathContent content={content} /></div>,
     },
     {
-      title: 'Độ khó (Bloom)',
+      title: 'Bloom',
       dataIndex: 'difficulty',
       key: 'difficulty',
-      width: 130,
-      render: (diff) => {
-        const d = difficultyMap[diff] || { label: diff, color: 'default' };
-        return <Tag color={d.color}>{d.label}</Tag>;
+      width: 105,
+      render: (difficulty) => {
+        const meta = DIFFICULTY_META[difficulty] || { label: difficulty, cls: 'app-pill--slate' };
+        return <span className={`app-pill ${meta.cls}`}>{meta.label}</span>;
       },
     },
     {
-      title: 'Chương / Chủ đề',
-      dataIndex: ['category', 'name'],
-      key: 'category',
-      width: 170,
-      ellipsis: true,
+      title: 'Phạm vi',
+      dataIndex: 'visibility',
+      key: 'visibility',
+      width: 115,
+      render: (visibility, question) => visibility === 'public' ? (
+        <span className="app-pill app-pill--purple">Kho chung</span>
+      ) : visibility === 'pending_public' ? (
+        <span className="app-pill app-pill--amber">Chờ duyệt</span>
+      ) : (
+        <span className="app-pill app-pill--slate" title={question.creator?.full_name}>
+          {question.created_by === user?.id ? 'Kho của tôi' : 'Kho cá nhân'}
+        </span>
+      ),
+    },
+    {
+      title: 'Thẻ',
+      dataIndex: 'tags',
+      key: 'tags',
+      width: 115,
+      render: (tags) => tags?.length ? (
+        <div className="teacher-question-tags">{tags.map((tag) => <span key={tag} className="app-pill app-pill--slate">#{tag}</span>)}</div>
+      ) : <span className="teacher-question-no-tags">—</span>,
     },
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 160,
+      width: 152,
       align: 'right',
-      render: (_, r) => (
-        <Space wrap>
-          <Button
-            size="small"
-            title="Nhân bản câu hỏi"
-            icon={<CopyOutlined />}
-            onClick={() => handleDuplicateQuestion(r.id)}
-          />
-
-          {canModifyQuestion(r) && r.visibility === 'private' && (
-            <Button
-              size="small"
-              title="Đề xuất lên Kho chung"
-              icon={<CloudUploadOutlined />}
-              onClick={() => handleRequestPublic(r.id, false)}
-            >
-              Đề xuất
-            </Button>
+      render: (_, question) => (
+        <Space size={4} className="teacher-question-actions">
+          <Button type="text" size="small" icon={<CopyOutlined />} title="Nhân bản câu hỏi" aria-label="Nhân bản câu hỏi" onClick={() => handleDuplicateQuestion(question.id)} />
+          {canModifyQuestion(question) && question.visibility === 'private' && (
+            <Button type="text" size="small" className="teacher-action-public" icon={<CloudUploadOutlined />} title="Đề xuất lên kho chung" aria-label="Đề xuất lên kho chung" onClick={() => handleRequestPublic(question.id, false)} />
           )}
-
-          {canModifyQuestion(r) && r.visibility === 'pending_public' && (
-            <Button
-              size="small"
-              danger
-              title="Hủy đề xuất"
-              icon={<RollbackOutlined />}
-              onClick={() => handleRequestPublic(r.id, true)}
-            >
-              Rút lại
-            </Button>
+          {canModifyQuestion(question) && question.visibility === 'pending_public' && (
+            <Button type="text" size="small" className="teacher-action-withdraw" icon={<UndoOutlined />} title="Rút đề xuất" aria-label="Rút đề xuất" onClick={() => handleRequestPublic(question.id, true)} />
           )}
-
-          {canModifyQuestion(r) && (
+          {canModifyQuestion(question) && (
             <>
-              <Button size="small" icon={<EditOutlined />} onClick={() => handleOpenEditQuestion(r)} />
-              <Popconfirm
-                title="Xóa câu hỏi này khỏi ngân hàng?"
-                onConfirm={() => handleDeleteQuestion(r.id)}
-              >
-                <Button size="small" danger icon={<DeleteOutlined />} />
+              <Button type="text" size="small" icon={<EditOutlined />} title="Sửa câu hỏi" aria-label="Sửa câu hỏi" onClick={() => handleOpenEditQuestion(question)} />
+              <Popconfirm title="Xóa câu hỏi này khỏi ngân hàng?" onConfirm={() => handleDeleteQuestion(question.id)} okText="Xóa" cancelText="Hủy">
+                <Button type="text" size="small" danger icon={<DeleteOutlined />} title="Xóa câu hỏi" aria-label="Xóa câu hỏi" />
               </Popconfirm>
             </>
           )}
@@ -487,11 +625,21 @@ export default function QuestionBankPage() {
       title: 'Học sinh',
       dataIndex: ['student', 'full_name'],
       key: 'student',
-      width: 160,
+      width: 210,
       render: (name, r) => (
-        <div>
-          <div style={{ fontWeight: 600 }}>{name}</div>
-          <Text type="secondary" style={{ fontSize: 12 }}>{r.student?.student_code || r.student?.email}</Text>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span
+            className="user-avatar-chip"
+            style={{ background: getAvatarColor(r.student?.email || name) }}
+          >
+            {getInitials(name)}
+          </span>
+          <div>
+            <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{name}</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              {r.student?.student_code || r.student?.email}
+            </div>
+          </div>
         </div>
       ),
     },
@@ -499,8 +647,10 @@ export default function QuestionBankPage() {
       title: 'Bài thi / Đề thi',
       dataIndex: ['exam', 'title'],
       key: 'exam',
-      width: 180,
-      render: (t) => t || '---',
+      width: 200,
+      render: (t) => (
+        <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>{t || '—'}</span>
+      ),
     },
     {
       title: 'Nội dung phản hồi từ học sinh',
@@ -508,10 +658,11 @@ export default function QuestionBankPage() {
       key: 'content',
       render: (c, r) => (
         <div>
-          <Paragraph ellipsis={{ rows: 2 }} style={{ margin: 0 }}>{c}</Paragraph>
+          <div style={{ color: 'var(--text-primary)' }}>{c}</div>
           {r.teacher_reply && (
-            <div style={{ marginTop: 6, padding: '4px 8px', background: '#e6f4ff', borderRadius: 4, fontSize: 12 }}>
-              <b>Lời giải đáp:</b> {r.teacher_reply}
+            <div className="explanation-box">
+              <strong>Lời giải đáp: </strong>
+              {r.teacher_reply}
             </div>
           )}
         </div>
@@ -521,15 +672,10 @@ export default function QuestionBankPage() {
       title: 'Trạng thái',
       dataIndex: 'status',
       key: 'status',
-      width: 120,
+      width: 135,
       render: (status) => {
-        const map = {
-          pending: { label: 'Chờ giải đáp', color: 'orange' },
-          resolved: { label: 'Đã giải quyết', color: 'green' },
-          dismissed: { label: 'Bác bỏ', color: 'default' },
-        };
-        const s = map[status] || { label: status, color: 'default' };
-        return <Tag color={s.color}>{s.label}</Tag>;
+        const s = FEEDBACK_STATUS_META[status] || { label: status, cls: 'app-pill--slate' };
+        return <span className={`app-pill ${s.cls}`}>{s.label}</span>;
       },
     },
     {
@@ -540,9 +686,7 @@ export default function QuestionBankPage() {
       render: (_, r) => (
         <Button
           size="small"
-          type="primary"
-          ghost
-          icon={<CommentOutlined />}
+          className="pill-btn pill-btn--blue"
           onClick={() => {
             setReplyModal({ visible: true, feedback: r });
             replyForm.setFieldsValue({
@@ -557,44 +701,56 @@ export default function QuestionBankPage() {
     },
   ];
 
+  const pendingFbCount = feedbacks.filter((f) => f.status === 'pending').length;
+
   return (
-    <div>
+    <div className={`teacher-page teacher-question-bank${isDrawerOpen ? ' has-sidepanel' : ''}`}>
+      <PageHeader
+        title="Ngân hàng câu hỏi"
+        subtitle="Quản lý, tạo mới và khai thác ngân hàng câu hỏi theo chương mục và mức độ Bloom."
+        extra={
+          <Space wrap>
+            <Button
+              icon={<ReloadOutlined />}
+              onClick={() =>
+                mainTab === 'questions' ? fetchQuestions(pagination.current) : fetchFeedbacks()
+              }
+            >
+              Làm mới
+            </Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={handleOpenCreateQuestion}>
+              Thêm câu hỏi mới
+            </Button>
+          </Space>
+        }
+      />
+
       <Tabs
+        className="app-tabs"
         activeKey={mainTab}
         onChange={setMainTab}
         items={[
           {
             key: 'questions',
-            label: (
-              <span>
-                <BookOutlined />
-                Ngân hàng Câu hỏi
-              </span>
-            ),
+            label: 'Ngân hàng Câu hỏi',
           },
           {
             key: 'feedbacks',
-            label: (
-              <span>
-                <CommentOutlined />
-                Phản hồi & Báo lỗi từ Sinh viên
-              </span>
-            ),
+            label: `Phản hồi & Báo lỗi từ Sinh viên${
+              pendingFbCount > 0 ? ` (${pendingFbCount})` : ''
+            }`,
           },
         ]}
       />
 
       {mainTab === 'questions' ? (
-        <Row gutter={[16, 16]}>
-          {/* Left Column: Category Tree */}
-          <Col xs={24} md={7}>
+        <Row className="teacher-question-workspace" gutter={[16, 16]}>
+          <Col xs={24} lg={6}>
             <Card
-              title={
-                <Space>
-                  <FolderOutlined />
-                  <span>Cây danh mục chương / bài</span>
-                </Space>
-              }
+              className="app-card"
+              variant="borderless"
+              title="Danh mục chương mục"
+              classNames={{ body: 'teacher-category-tree' }}
               extra={
                 <Button size="small" icon={<PlusOutlined />} onClick={() => handleOpenCatModal(null)}>
                   Thêm gốc
@@ -602,23 +758,58 @@ export default function QuestionBankPage() {
               }
               style={{ height: '100%' }}
             >
-              <div style={{ marginBottom: 12 }}>
-                <Button
-                  size="small"
-                  type={selectedCatId === null ? 'primary' : 'default'}
-                  block
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 14 }}>
+                <Select
+                  aria-label="Lọc danh mục và câu hỏi theo môn học"
+                  placeholder="Tất cả môn học"
+                  allowClear
+                  value={categorySubjectFilter}
+                  options={subjects.map((subject) => ({ label: subject.name, value: subject.id }))}
+                  onChange={(value) => {
+                    setCategorySubjectFilter(value || null);
+                    setSelectedCatId(null);
+                    setSelectedRowKeys([]);
+                  }}
+                />
+                <Input
+                  aria-label="Tìm chương, bài"
+                  placeholder="Tìm chương, bài..."
+                  prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+                  value={treeSearch}
+                  onChange={(e) => setTreeSearch(e.target.value)}
+                  allowClear
+                />
+                <button
+                  type="button"
                   onClick={() => setSelectedCatId(null)}
+                  style={{
+                    width: '100%',
+                    height: 36,
+                    borderRadius: 9,
+                    border: `1px solid ${
+                      selectedCatId === null ? 'var(--brand-border)' : 'var(--border-color)'
+                    }`,
+                    background: selectedCatId === null ? 'var(--brand-soft)' : '#ffffff',
+                    color: selectedCatId === null ? 'var(--brand-primary)' : 'var(--text-secondary)',
+                    fontWeight: 600,
+                    fontSize: 13,
+                    cursor: 'pointer',
+                    fontFamily: 'inherit',
+                  }}
                 >
                   Xem tất cả câu hỏi
-                </Button>
+                </button>
               </div>
 
-              {categories.length === 0 ? (
-                <Text type="secondary">Chưa có danh mục nào.</Text>
+              {visibleTreeData.length === 0 ? (
+                <div style={{ color: 'var(--text-muted)', fontSize: 13, padding: '12px 0' }}>
+                  Chưa có danh mục phù hợp.
+                </div>
               ) : (
                 <Tree
-                  showIcon
-                  treeData={formatTreeData(categories)}
+                  blockNode
+                  defaultExpandAll
+                  treeData={visibleTreeData}
                   selectedKeys={selectedCatId ? [selectedCatId] : []}
                   onSelect={(selectedKeys) => {
                     setSelectedCatId(selectedKeys[0] || null);
@@ -628,149 +819,246 @@ export default function QuestionBankPage() {
             </Card>
           </Col>
 
-          {/* Right Column: Questions Table */}
-          <Col xs={24} md={17}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <Title level={4} style={{ margin: 0 }}>
-                Ngân hàng câu hỏi {selectedCatId ? `(Theo danh mục)` : ''}
-              </Title>
-              <Button type="primary" icon={<PlusOutlined />} onClick={handleOpenCreateQuestion}>
-                Thêm câu hỏi mới
-              </Button>
-            </div>
-
-            <Space style={{ marginBottom: 16 }} wrap>
-              <Input
-                placeholder="Tìm theo nội dung..."
-                prefix={<SearchOutlined />}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                style={{ width: 200 }}
-                allowClear
-              />
-              <Select
-                placeholder="Mức độ nhận thức"
-                value={difficultyFilter || undefined}
-                onChange={setDifficultyFilter}
-                style={{ width: 160 }}
-                allowClear
-                options={[
-                  { label: 'Tất cả mức độ', value: '' },
-                  { label: 'Nhận biết (Remember)', value: 'remember' },
-                  { label: 'Thông hiểu (Understand)', value: 'understand' },
-                  { label: 'Vận dụng (Apply)', value: 'apply' },
-                  { label: 'Vận dụng cao (High Apply)', value: 'high_apply' },
-                ]}
-              />
-              <Select
-                value={scopeFilter}
-                onChange={setScopeFilter}
-                style={{ width: 170 }}
-                options={[
-                  { label: 'Tất cả (Chung + Của tôi)', value: 'all' },
-                  { label: 'Chỉ kho của tôi', value: 'mine' },
-                  { label: 'Chỉ kho chung trường', value: 'public' },
-                ]}
-              />
-              <Input
-                placeholder="Lọc theo thẻ (Tag)..."
-                prefix={<TagsOutlined />}
-                value={tagFilter}
-                onChange={(e) => setTagFilter(e.target.value)}
-                style={{ width: 160 }}
-                allowClear
-              />
-            </Space>
-
-            {selectedRowKeys.length > 0 && (
-              <Card size="small" style={{ marginBottom: 12, background: '#e6f4ff', borderColor: '#91caff' }}>
-                <Space wrap>
-                  <span>Đã chọn <b>{selectedRowKeys.length}</b> câu hỏi:</span>
-                  <Select
-                    size="small"
-                    placeholder="Đổi mức độ Bloom..."
-                    style={{ width: 160 }}
-                    onChange={(diff) => handleBulkUpdate({ difficulty: diff })}
-                    options={[
-                      { label: '-> Nhận biết', value: 'remember' },
-                      { label: '-> Thông hiểu', value: 'understand' },
-                      { label: '-> Vận dụng', value: 'apply' },
-                      { label: '-> Vận dụng cao', value: 'high_apply' },
-                    ]}
-                  />
-                  <Select
-                    size="small"
-                    placeholder="Đổi chương mục..."
-                    style={{ width: 170 }}
-                    onChange={(catId) => handleBulkUpdate({ category_id: catId })}
-                    options={flattenCategories(categories)}
-                  />
-                  <Button
-                    size="small"
-                    icon={<CloudUploadOutlined />}
-                    onClick={() => handleBulkUpdate({ visibility: 'public' })}
-                  >
-                    Đề xuất lên Kho chung
-                  </Button>
-                  <Popconfirm
-                    title={`Xóa ${selectedRowKeys.length} câu hỏi đã chọn?`}
-                    onConfirm={handleBulkDelete}
-                  >
-                    <Button size="small" danger icon={<DeleteOutlined />}>
-                      Xóa hàng loạt
-                    </Button>
-                  </Popconfirm>
-                  <Button size="small" type="link" onClick={() => setSelectedRowKeys([])}>
-                    Bỏ chọn
-                  </Button>
-                </Space>
-              </Card>
+          <Col xs={24} lg={18}>
+            {questionsError && (
+              <div role="alert" className="soft-banner soft-banner--red" style={{ marginBottom: 14 }}>
+                <div className="soft-banner-content">
+                  <ExclamationCircleOutlined />
+                  <span>{questionsError}</span>
+                </div>
+                <Button size="small" onClick={() => fetchQuestions(1)}>
+                  Thử lại
+                </Button>
+              </div>
             )}
 
-            <Table
-              dataSource={questions}
-              columns={columns}
-              rowKey="id"
-              loading={loadingQuestions}
-              rowSelection={{
-                selectedRowKeys,
-                onChange: setSelectedRowKeys,
-                getCheckboxProps: (r) => ({
-                  disabled: !canModifyQuestion(r),
-                }),
-              }}
-              pagination={{
-                ...pagination,
-                onChange: (p) => fetchQuestions(p),
-                showTotal: (total) => `Tổng số ${total} câu hỏi`,
-              }}
-            />
+            <Card
+              className="app-card"
+              variant="borderless"
+              title="Danh sách câu hỏi"
+              extra={
+                <Space size={8}>
+                  {hasActiveFilters && (
+                    <Button size="small" onClick={handleResetFilters}>
+                      Đặt lại bộ lọc
+                    </Button>
+                  )}
+                  <span className="app-pill app-pill--blue">{pagination.total} câu hỏi</span>
+                </Space>
+              }
+              styles={{ body: { padding: 0 } }}
+            >
+              <div
+                style={{
+                  padding: '16px 20px',
+                  borderBottom: '1px solid var(--border-subtle)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
+                }}
+              >
+                <Row gutter={[10, 10]}>
+                  <Col xs={24} sm={10}>
+                    <Input
+                      placeholder="Tìm nội dung câu hỏi..."
+                      prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      allowClear
+                    />
+                  </Col>
+                  <Col xs={12} sm={7}>
+                    <Select
+                      placeholder="Mức độ Bloom"
+                      value={difficultyFilter || undefined}
+                      onChange={(v) => setDifficultyFilter(v || '')}
+                      style={{ width: '100%' }}
+                      allowClear
+                      options={[
+                        { label: 'Tất cả mức độ', value: '' },
+                        { label: 'Nhận biết', value: 'remember' },
+                        { label: 'Thông hiểu', value: 'understand' },
+                        { label: 'Vận dụng', value: 'apply' },
+                        { label: 'Vận dụng cao', value: 'high_apply' },
+                      ]}
+                    />
+                  </Col>
+                  <Col xs={12} sm={7}>
+                    <Select
+                      value={scopeFilter}
+                      onChange={setScopeFilter}
+                      style={{ width: '100%' }}
+                      options={[
+                        { label: 'Tất cả phạm vi', value: 'all' },
+                        { label: 'Chỉ kho của tôi', value: 'mine' },
+                        { label: 'Chỉ kho chung trường', value: 'public' },
+                      ]}
+                    />
+                  </Col>
+                </Row>
+
+                <Input
+                  placeholder="Lọc theo thẻ (Tag)..."
+                  prefix={<TagsOutlined style={{ color: '#94a3b8' }} />}
+                  value={tagFilter}
+                  onChange={(e) => setTagFilter(e.target.value)}
+                  allowClear
+                />
+
+                {selectedRowKeys.length > 0 && (
+                  <div className="soft-banner soft-banner--blue">
+                    <span>
+                      Đã chọn <strong>{selectedRowKeys.length}</strong> câu hỏi
+                    </span>
+                    <Space wrap size={8}>
+                      <Select
+                        size="small"
+                        placeholder="Đổi mức độ Bloom..."
+                        style={{ width: 155 }}
+                        onChange={(diff) => handleBulkUpdate({ difficulty: diff })}
+                        options={[
+                          { label: '-> Nhận biết', value: 'remember' },
+                          { label: '-> Thông hiểu', value: 'understand' },
+                          { label: '-> Vận dụng', value: 'apply' },
+                          { label: '-> Vận dụng cao', value: 'high_apply' },
+                        ]}
+                      />
+                      <Select
+                        size="small"
+                        placeholder="Đổi chương mục..."
+                        style={{ width: 165 }}
+                        onChange={(catId) => handleBulkUpdate({ category_id: catId })}
+                        options={flattenCategories(categories)}
+                      />
+                      <Button
+                        size="small"
+                        className="pill-btn pill-btn--green"
+                        icon={<CloudUploadOutlined />}
+                        onClick={() => handleBulkUpdate({ visibility: 'public' })}
+                      >
+                        Đề xuất kho chung
+                      </Button>
+                      <Popconfirm
+                        title={`Xóa ${selectedRowKeys.length} câu hỏi đã chọn?`}
+                        onConfirm={handleBulkDelete}
+                        okText="Xóa"
+                        cancelText="Hủy"
+                      >
+                        <Button
+                          size="small"
+                          className="pill-btn pill-btn--red"
+                          icon={<DeleteOutlined />}
+                        >
+                          Xóa
+                        </Button>
+                      </Popconfirm>
+                      <Button size="small" type="link" onClick={() => setSelectedRowKeys([])}>
+                        Bỏ chọn
+                      </Button>
+                    </Space>
+                  </div>
+                )}
+              </div>
+
+              <Table
+                className="app-table teacher-question-table"
+                size="small"
+                tableLayout="fixed"
+                scroll={{ x: 900 }}
+                expandable={{ expandedRowRender: renderQuestionDetails, columnWidth: 36 }}
+                dataSource={questions}
+                columns={columns}
+                rowKey="id"
+                loading={loadingQuestions}
+                rowSelection={{
+                  selectedRowKeys,
+                  onChange: setSelectedRowKeys,
+                  getCheckboxProps: (r) => ({
+                    disabled: !canModifyQuestion(r),
+                  }),
+                }}
+                locale={{
+                  emptyText: (
+                    <Empty
+                      image={Empty.PRESENTED_IMAGE_SIMPLE}
+                      description="Không tìm thấy câu hỏi nào phù hợp"
+                    />
+                  ),
+                }}
+                pagination={{
+                  ...pagination,
+                  showSizeChanger: false,
+                  onChange: (p) => fetchQuestions(p),
+                  showTotal: (total) => `Tổng số ${total} câu hỏi`,
+                }}
+              />
+            </Card>
           </Col>
         </Row>
       ) : (
-        <Card title="Danh sách phản hồi & Báo lỗi câu hỏi từ Sinh viên">
-          <Table
-            dataSource={feedbacks}
-            columns={feedbackColumns}
-            rowKey="id"
-            loading={loadingFeedbacks}
-            pagination={{ pageSize: 10 }}
-            locale={{ emptyText: 'Chưa có thắc mắc câu hỏi nào từ sinh viên' }}
-          />
-        </Card>
+        <div>
+          {feedbacksError && (
+            <div role="alert" className="soft-banner soft-banner--red" style={{ marginBottom: 14 }}>
+              <div className="soft-banner-content">
+                <ExclamationCircleOutlined />
+                <span>{feedbacksError}</span>
+              </div>
+              <Button size="small" onClick={fetchFeedbacks}>
+                Thử lại
+              </Button>
+            </div>
+          )}
+
+          <Card
+            className="app-card"
+            variant="borderless"
+            title="Danh sách phản hồi & Báo lỗi câu hỏi từ Sinh viên"
+            styles={{ body: { padding: 0 } }}
+          >
+            <Table
+              className="app-table"
+              dataSource={feedbacks}
+              columns={feedbackColumns}
+              rowKey="id"
+              loading={loadingFeedbacks}
+              scroll={{ x: 'max-content' }}
+              pagination={{ pageSize: 10 }}
+              locale={{
+                emptyText: (
+                  <Empty
+                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    description="Chưa có thắc mắc câu hỏi nào từ sinh viên"
+                  />
+                ),
+              }}
+            />
+          </Card>
+        </div>
       )}
 
-      {/* Modal Add / Edit Category */}
       <Modal
-        title={editingCategory ? 'Sửa danh mục' : parentCatId ? 'Thêm danh mục con' : 'Thêm chương gốc mới'}
+        title={
+          editingCategory ? 'Sửa danh mục' : parentCatId ? 'Thêm danh mục con' : 'Thêm chương gốc mới'
+        }
         open={isCatModalOpen}
         onCancel={() => setIsCatModalOpen(false)}
         onOk={handleSaveCategory}
+        confirmLoading={savingCategory}
         okText="Lưu"
         cancelText="Hủy"
       >
         <div style={{ marginBottom: 12 }}>
-          <label style={{ display: 'block', marginBottom: 6 }}>Thuộc môn học:</label>
+          <label
+            style={{
+              display: 'block',
+              marginBottom: 6,
+              fontSize: 13,
+              fontWeight: 600,
+              color: 'var(--text-primary)',
+            }}
+          >
+            Thuộc môn học:
+          </label>
           <Select
             style={{ width: '100%' }}
             disabled={Boolean(editingCategory || parentCatId)}
@@ -779,8 +1067,18 @@ export default function QuestionBankPage() {
             options={subjects.map((s) => ({ label: `${s.code} - ${s.name}`, value: s.id }))}
           />
         </div>
-        <div style={{ marginBottom: 16 }}>
-          <label style={{ display: 'block', marginBottom: 6 }}>Tên chương / chủ đề:</label>
+        <div style={{ marginBottom: 8 }}>
+          <label
+            style={{
+              display: 'block',
+              marginBottom: 6,
+              fontSize: 13,
+              fontWeight: 600,
+              color: 'var(--text-primary)',
+            }}
+          >
+            Tên chương / chủ đề:
+          </label>
           <Input
             placeholder="Ví dụ: Chương 1: Mô hình mạng OSI"
             value={catName}
@@ -789,10 +1087,13 @@ export default function QuestionBankPage() {
         </div>
       </Modal>
 
-      {/* Drawer Create / Edit Question with KaTeX Preview */}
       <Drawer
+        rootClassName="teacher-docked-panel question-editor-panel"
+        getContainer={false}
+        mask={false}
+        forceRender
         title={editingQuestion ? 'Chỉnh sửa câu hỏi' : 'Tạo câu hỏi trắc nghiệm mới'}
-        width={760}
+        size="min(420px, 100vw)"
         open={isDrawerOpen}
         onClose={() => setIsDrawerOpen(false)}
         footer={
@@ -806,21 +1107,18 @@ export default function QuestionBankPage() {
           </div>
         }
       >
-        <Form form={qForm} layout="vertical" onFinish={handleSaveQuestion}>
+        <Form form={qForm} layout="vertical" requiredMark={false} onFinish={handleSaveQuestion}>
           <Row gutter={16}>
-            <Col span={14}>
+            <Col xs={24} sm={14}>
               <Form.Item
                 name="category_id"
                 label="Thuộc chương / chủ đề"
                 rules={[{ required: true, message: 'Vui lòng chọn danh mục!' }]}
               >
-                <Select
-                  placeholder="Chọn danh mục"
-                  options={flattenCategories(categories)}
-                />
+                <Select placeholder="Chọn danh mục" options={flattenCategories(categories)} />
               </Form.Item>
             </Col>
-            <Col span={10}>
+            <Col xs={24} sm={10}>
               <Form.Item
                 name="difficulty"
                 label="Mức độ nhận thức (Bloom)"
@@ -839,12 +1137,12 @@ export default function QuestionBankPage() {
           </Row>
 
           <Row gutter={16}>
-            <Col span={14}>
+            <Col xs={24} sm={14}>
               <Form.Item name="tags" label="Gắn thẻ (Tags - phân loại nhanh)">
-                <Select mode="tags" placeholder="Gõ tag và ấn Enter (VD: giữa kì, đồ thị, bài 3)" />
+                <Select mode="tags" placeholder="Gõ tag và ấn Enter (VD: giữa kì, đồ thị)" />
               </Form.Item>
             </Col>
-            <Col span={10}>
+            <Col xs={24} sm={10}>
               <Form.Item name="visibility" label="Phạm vi lưu trữ" initialValue="private">
                 <Select
                   options={[
@@ -869,43 +1167,71 @@ export default function QuestionBankPage() {
           </Form.Item>
 
           {previewContent && (
-            <Card size="small" title="Xem trước hiển thị công thức (Live Preview)" style={{ marginBottom: 16, background: '#fafafa' }}>
+            <div className="question-preview">
+              <div
+                style={{
+                  fontSize: 12,
+                  fontWeight: 600,
+                  color: 'var(--text-muted)',
+                  marginBottom: 6,
+                }}
+              >
+                Xem trước hiển thị công thức (Live Preview)
+              </div>
               <MathContent content={previewContent} />
-            </Card>
+            </div>
           )}
 
-          <Divider plain><Text strong>Các phương án lựa chọn (chọn nút Radio ở đáp án đúng)</Text></Divider>
+          <Divider plain>
+            <span style={{ fontWeight: 600, fontSize: 13, color: 'var(--text-primary)' }}>
+              Các phương án lựa chọn (chọn nút Radio ở đáp án đúng)
+            </span>
+          </Divider>
 
           <Form.List name="options">
             {(fields) => (
               <div>
                 {fields.map((field, index) => {
                   const label = ['A', 'B', 'C', 'D'][index];
+                  const isCorrect = Boolean(watchedOptions?.[index]?.is_correct);
+                  const { key: fieldKey, ...fieldProps } = field;
                   return (
-                    <Row key={field.key} gutter={12} align="middle" style={{ marginBottom: 12 }}>
-                      <Col span={2} style={{ textAlign: 'center' }}>
+                    <Row
+                      key={fieldKey}
+                      gutter={12}
+                      align="middle"
+                      style={{
+                        marginBottom: 10,
+                        padding: '6px 10px',
+                        borderRadius: 10,
+                        background: isCorrect ? '#ecfdf5' : '#ffffff',
+                        border: isCorrect ? '1px solid #86efac' : '1px solid var(--border-color)',
+                      }}
+                    >
+                      <Col span={4} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                         <Form.Item
-                          {...field}
+                          {...fieldProps}
                           name={[field.name, 'is_correct']}
                           valuePropName="checked"
                           noStyle
                         >
                           <Radio
-                            checked={qForm.getFieldValue(['options', index, 'is_correct'])}
+                            checked={isCorrect}
                             onChange={() => {
-                              const opts = qForm.getFieldValue('options');
-                              opts.forEach((o, i) => {
-                                o.is_correct = i === index;
-                              });
-                              qForm.setFieldsValue({ options: [...opts] });
+                              const opts = qForm.getFieldValue('options') || [];
+                              const updated = opts.map((o, i) => ({
+                                ...o,
+                                is_correct: i === index,
+                              }));
+                              qForm.setFieldsValue({ options: updated });
                             }}
                           />
                         </Form.Item>
-                        <b style={{ marginLeft: 6 }}>{label}.</b>
+                        <strong>{label}.</strong>
                       </Col>
-                      <Col span={22}>
+                      <Col span={20}>
                         <Form.Item
-                          {...field}
+                          {...fieldProps}
                           name={[field.name, 'content']}
                           rules={[{ required: true, message: 'Vui lòng nhập nội dung đáp án!' }]}
                           noStyle
@@ -920,7 +1246,11 @@ export default function QuestionBankPage() {
             )}
           </Form.List>
 
-          <Form.Item name="explanation" label="Lời giải chi tiết (hiển thị khi học sinh xem lại bài làm)">
+          <Form.Item
+            name="explanation"
+            label="Lời giải chi tiết (hiển thị khi học sinh xem lại bài làm)"
+            style={{ marginTop: 14 }}
+          >
             <Input.TextArea
               rows={3}
               placeholder="Giải thích tại sao đáp án trên là đúng..."
@@ -929,14 +1259,14 @@ export default function QuestionBankPage() {
           </Form.Item>
 
           {previewExplain && (
-            <Card size="small" title="Xem trước lời giải" style={{ marginBottom: 16, background: '#fafafa' }}>
+            <div className="explanation-box">
+              <div style={{ fontWeight: 700, marginBottom: 4 }}>Xem trước lời giải</div>
               <MathContent content={previewExplain} />
-            </Card>
+            </div>
           )}
         </Form>
       </Drawer>
 
-      {/* Modal Reply Question Feedback */}
       <Modal
         title="Giải đáp thắc mắc câu hỏi"
         open={replyModal.visible}
@@ -945,18 +1275,45 @@ export default function QuestionBankPage() {
       >
         {replyModal.feedback && (
           <div>
-            <div style={{ marginBottom: 12, padding: 10, background: '#f5f5f5', borderRadius: 6 }}>
-              <div style={{ fontWeight: 600 }}>Nội dung học sinh báo lỗi:</div>
-              <p style={{ margin: '4px 0 0' }}>{replyModal.feedback.content}</p>
+            <div
+              style={{
+                marginBottom: 14,
+                padding: 12,
+                background: '#f8fafc',
+                border: '1px solid var(--border-color)',
+                borderRadius: 10,
+              }}
+            >
+              <div
+                style={{
+                  fontWeight: 600,
+                  fontSize: 12,
+                  color: 'var(--text-muted)',
+                  marginBottom: 4,
+                }}
+              >
+                Nội dung học sinh báo lỗi:
+              </div>
+              <p style={{ margin: 0, color: 'var(--text-primary)' }}>
+                {replyModal.feedback.content}
+              </p>
             </div>
 
-            <Form form={replyForm} layout="vertical" onFinish={handleSendFeedbackReply}>
+            <Form
+              form={replyForm}
+              layout="vertical"
+              requiredMark={false}
+              onFinish={handleSendFeedbackReply}
+            >
               <Form.Item
                 label="Lời giải đáp của Thầy/Cô"
                 name="teacher_reply"
                 rules={[{ required: true, message: 'Vui lòng nhập lời giải đáp' }]}
               >
-                <Input.TextArea rows={4} placeholder="Giải thích chi tiết hoặc ghi nhận chỉnh sửa điểm..." />
+                <Input.TextArea
+                  rows={4}
+                  placeholder="Giải thích chi tiết hoặc ghi nhận chỉnh sửa điểm..."
+                />
               </Form.Item>
 
               <Form.Item label="Trạng thái xử lý" name="status" initialValue="resolved">
@@ -970,7 +1327,9 @@ export default function QuestionBankPage() {
 
               <div style={{ textAlign: 'right', marginTop: 16 }}>
                 <Space>
-                  <Button onClick={() => setReplyModal({ visible: false, feedback: null })}>Đóng</Button>
+                  <Button onClick={() => setReplyModal({ visible: false, feedback: null })}>
+                    Đóng
+                  </Button>
                   <Button type="primary" htmlType="submit" loading={replying}>
                     Gửi phản hồi cho học sinh
                   </Button>

@@ -47,7 +47,7 @@ class AttemptController extends Controller
         }
 
         if ($attempt->isInProgress()) {
-            if ($attempt->exam->isClosed() || now()->gt($attempt->expires_at->copy()->addSeconds((int) SystemSetting::getValue('grace_period_seconds', config('exam.default_grace_period_seconds', 10))))) {
+            if ($attempt->isExamClosedForAttempt() || now()->gt($attempt->expires_at->copy()->addSeconds((int) SystemSetting::getValue('grace_period_seconds', config('exam.default_grace_period_seconds', 10))))) {
                 $attempt = $this->gradingService->grade($attempt, AttemptStatus::AutoSubmitted->value);
 
                 return response()->json($this->gradingService->formatReviewResult($attempt));
@@ -70,7 +70,7 @@ class AttemptController extends Controller
                 return response()->json(['message' => 'Bạn không sở hữu lượt thi này.'], 403);
             }
 
-            if (! $attempt->isInProgress() || $attempt->exam->isClosed()) {
+            if (! $attempt->isInProgress() || $attempt->isExamClosedForAttempt()) {
                 return response()->json(['message' => 'Lượt thi đã kết thúc hoặc đã nộp bài.'], 422);
             }
 
@@ -134,7 +134,7 @@ class AttemptController extends Controller
                 return response()->json(['message' => 'Bạn không sở hữu lượt thi này.'], 403);
             }
 
-            if (! $attempt->isInProgress() || $attempt->exam->isClosed()) {
+            if (! $attempt->isInProgress() || $attempt->isExamClosedForAttempt()) {
                 return response()->json(['message' => 'Lượt thi đã kết thúc.'], 422);
             }
 
@@ -192,7 +192,7 @@ class AttemptController extends Controller
             }
 
             $graceSeconds = (int) SystemSetting::getValue('grace_period_seconds', config('exam.default_grace_period_seconds', 10));
-            if ($attempt->exam->isClosed() || now()->gt($attempt->expires_at->copy()->addSeconds($graceSeconds))) {
+            if ($attempt->isExamClosedForAttempt() || now()->gt($attempt->expires_at->copy()->addSeconds($graceSeconds))) {
                 $gradedAttempt = $this->gradingService->grade($attempt, AttemptStatus::AutoSubmitted->value);
             } else {
                 $validated = $request->validate([
@@ -221,7 +221,7 @@ class AttemptController extends Controller
             return response()->json(['message' => 'Bạn không có quyền xem kết quả này.'], 403);
         }
 
-        if ($attempt->isInProgress() && ($attempt->exam->isClosed() || now()->gt($attempt->expires_at))) {
+        if ($attempt->isInProgress() && ($attempt->isExamClosedForAttempt() || now()->gt($attempt->expires_at))) {
             $attempt = $this->gradingService->grade($attempt, AttemptStatus::AutoSubmitted->value);
         }
         if ($attempt->isInProgress()) {

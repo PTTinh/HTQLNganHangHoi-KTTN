@@ -114,9 +114,9 @@ class GradingService
     }
 
     /**
-     * Format result payload for student according to exam's review_mode.
+     * Format result payload for student according to exam's review_mode (or full details for teacher/admin review).
      */
-    public function formatReviewResult(ExamAttempt $attempt): array
+    public function formatReviewResult(ExamAttempt $attempt, bool $forceFullDetails = false): array
     {
         $attempt->load(['exam:id,title,exam_code,status,total_score_scale,review_mode,end_time', 'answers.question.options']);
         $exam = $attempt->exam;
@@ -126,7 +126,10 @@ class GradingService
         $canViewDetails = false;
         $canViewScore = true;
 
-        if ($reviewMode === ReviewMode::NoReview) {
+        if ($forceFullDetails) {
+            $canViewScore = true;
+            $canViewDetails = true;
+        } elseif ($reviewMode === ReviewMode::NoReview) {
             $canViewScore = false;
             $canViewDetails = false;
         } elseif ($reviewMode === ReviewMode::ScoreOnly) {

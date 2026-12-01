@@ -125,7 +125,7 @@ class ClassroomController extends Controller
         $classroom = Classroom::findOrFail($id);
 
         $exams = $classroom->exams()
-            ->where('status', 'published')
+            ->whereIn('status', ['published', 'closed'])
             ->orderBy('start_time', 'desc')
             ->get();
 
@@ -151,7 +151,7 @@ class ClassroomController extends Controller
         }
 
         $exams = Exam::with(['subject:id,code,name', 'classrooms' => fn ($q) => $q->whereIn('classrooms.id', $classroomIds)])
-            ->where('status', 'published')
+            ->whereIn('status', ['published', 'closed'])
             ->whereHas('classrooms', fn ($q) => $q->whereIn('classrooms.id', $classroomIds))
             ->orderBy('start_time', 'desc')
             ->get();
@@ -174,7 +174,7 @@ class ClassroomController extends Controller
         $code = strtoupper(trim($request->input('exam_code')));
         $exam = Exam::with(['subject:id,code,name', 'classrooms:id,name'])
             ->where('exam_code', $code)
-            ->where('status', 'published')
+            ->whereIn('status', ['published', 'closed'])
             ->first();
 
         if (! $exam) {

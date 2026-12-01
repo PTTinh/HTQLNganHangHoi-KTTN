@@ -281,4 +281,50 @@ EOT;
             $this->assertSame([false, false, false, false], array_column($question['options'], 'is_correct'));
         }
     }
+
+    public function test_leading_images_and_shared_context_images_attach_to_next_question(): void
+    {
+        $raw = <<<'EOT'
+Câu 9. Nội dung câu 9
+*A. A9 B. B9 C. C9 D. D9
+<img src="http://localhost/img10.png" alt="q10" /> Câu 10. Cho đồ thị như hình vẽ
+A. A10 *B. B10 C. C10 D. D10
+Dùng ngữ liệu sau để trả lời câu hỏi 12, 13.
+<img src="http://localhost/img12.png" alt="q12" />
+Câu 12. Biên độ là
+*A. 10 cm B. 20 cm C. 5 cm D. 15 cm
+EOT;
+
+        $questions = $this->parser->parse($raw);
+        $this->assertCount(3, $questions);
+        $this->assertSame([9, 10, 12], array_column($questions, 'question_number'));
+
+        $this->assertSame('D9', $questions[0]['options'][3]['content']);
+        $this->assertStringContainsString('Cho đồ thị như hình vẽ', $questions[1]['content']);
+        $this->assertStringContainsString('img10.png', $questions[1]['content']);
+
+        $this->assertSame('D10', $questions[1]['options'][3]['content']);
+        $this->assertStringContainsString('Dùng ngữ liệu sau để trả lời câu hỏi 12, 13.', $questions[2]['content']);
+        $this->assertStringContainsString('img12.png', $questions[2]['content']);
+        $this->assertStringContainsString('Biên độ là', $questions[2]['content']);
+    }
+
+    public function test_option_with_only_image_on_next_line_is_preserved_in_option(): void
+    {
+        $raw = <<<'EOT'
+Câu 1. Chọn hình đúng
+*A. Hình 1
+B. Hình 2
+C. Hình 3
+D.
+<img src="http://localhost/optD.png" alt="optD" />
+Câu 2. Câu tiếp theo
+*A. Một B. Hai C. Ba D. Bốn
+EOT;
+
+        $questions = $this->parser->parse($raw);
+        $this->assertCount(2, $questions);
+        $this->assertStringContainsString('optD.png', $questions[0]['options'][3]['content']);
+        $this->assertSame('Câu tiếp theo', $questions[1]['content']);
+    }
 }

@@ -65,18 +65,25 @@ class QuestionCategory extends Model
         }
 
         $ids = [];
+        $visited = [];
         $queue = [$this->id];
-        while (!empty($queue)) {
+        while (! empty($queue)) {
             $current = array_shift($queue);
+            if (isset($visited[$current])) {
+                continue;
+            }
+            $visited[$current] = true;
             $ids[] = $current;
-            if (!empty($childrenByParent[$current])) {
+            if (! empty($childrenByParent[$current])) {
                 foreach ($childrenByParent[$current] as $childId) {
-                    $queue[] = $childId;
+                    if (! isset($visited[$childId])) {
+                        $queue[] = $childId;
+                    }
                 }
             }
         }
 
-        return array_values(array_unique($ids));
+        return $ids;
     }
 }
 

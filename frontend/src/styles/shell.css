@@ -1,0 +1,331 @@
+/* ==========================================================================
+   Shell: Dark Navy Sidebar + Crisp White Header + Light Canvas
+   ========================================================================== */
+.app-shell {
+  min-height: 100vh;
+  background: var(--bg-canvas);
+}
+
+.app-sider {
+  background: linear-gradient(180deg, var(--sidebar-bg-start) 0%, var(--sidebar-bg-mid) 58%, var(--sidebar-bg-end) 100%) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: 4px 0 24px rgba(10, 24, 48, 0.14);
+}
+
+.app-sider-drawer .ant-drawer-body {
+  padding: 0;
+  background: linear-gradient(180deg, var(--sidebar-bg-start) 0%, var(--sidebar-bg-mid) 58%, var(--sidebar-bg-end) 100%);
+}
+
+.app-sider-drawer .ant-drawer-header {
+  display: none;
+}
+
+.app-sider-inner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  color: #e2e8f0;
+  overflow: hidden;
+}
+
+.app-sider-watermark {
+  position: absolute;
+  bottom: 92px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 180px;
+  height: 140px;
+  pointer-events: none;
+  opacity: 0.06;
+  color: #93c5fd;
+}
+
+.app-sider-brand {
+  height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 18px;
+  flex-shrink: 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  width: 100%;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.15s ease;
+}
+
+.app-sider-brand:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.app-sider-nav {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 12px 10px;
+}
+
+.app-nav-group-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #a3b5ce;
+  padding: 12px 12px 6px;
+}
+
+.app-nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 10px 14px;
+  margin-bottom: 4px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: rgba(226, 232, 240, 0.84);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.app-nav-item:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.app-nav-item.is-active {
+  background: linear-gradient(90deg, #2269eb 0%, #3b82f6 100%);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 4px 14px rgba(34, 105, 235, 0.35);
+}
+
+.app-nav-icon {
+  font-size: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.app-nav-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-sider-footer {
+  position: relative;
+  z-index: 1;
+  padding: 10px 12px 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
+}
+
+.app-sider-term {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  padding: 9px 12px;
+  margin-bottom: 8px;
+}
+
+.app-sider-term-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #93c5fd;
+  margin-bottom: 2px;
+}
+
+.app-sider-term-value {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #f8fafc;
+}
+
+.app-sider-logout {
+  color: rgba(248, 113, 113, 0.92);
+  margin-bottom: 6px;
+}
+
+.app-sider-logout:hover {
+  background: rgba(239, 68, 68, 0.14);
+  color: #fecaca;
+}
+
+.app-sider-motto {
+  text-align: center;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: #a3b5ce;
+  padding-top: 4px;
+}
+
+.app-header {
+  height: 64px;
+  line-height: 64px;
+  background: #ffffff;
+  border-bottom: 1px solid var(--border-color);
+  padding: 0 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  position: sticky;
+  top: 0;
+  z-index: 15;
+}
+
+.app-header-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex: 1;
+}
+
+.app-header-toggle {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: #ffffff;
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.app-header-toggle:hover {
+  background: var(--bg-subtle);
+  border-color: #cbd5e1;
+}
+
+.app-header-crumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+  overflow: hidden;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.app-header-crumb-sep {
+  color: #cbd5e1;
+}
+
+.app-header-crumb-current {
+  color: var(--text-primary);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.app-user-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  padding: 4px 8px 4px 4px;
+  border-radius: 999px;
+  font-family: inherit;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.app-user-btn:hover {
+  background: var(--bg-canvas);
+  border-color: var(--border-color);
+}
+
+.app-user-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #2269eb 0%, #3b82f6 100%);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.app-user-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.25;
+  text-align: left;
+}
+
+.app-user-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-user-role-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.app-content {
+  padding: 24px;
+  max-width: 1440px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.app-sider-learning { text-align: center; padding: 4px 0 16px; }
+.app-sider-learning img { display: block; width: 174px; height: auto; margin: 0 auto; }
+.app-sider-learning p { color: #a3b5ce; font-size: 12px; line-height: 1.7; }
+.app-sider-learning strong { font-weight: 500; color: #d5e4f5; }
+.app-nav-item { min-height: 44px; }
+@media (max-height: 800px) {
+  .app-sider-learning img { width: 132px; }
+  .app-sider-learning p { display: none; }
+}
+@media (max-height: 650px) {
+  .app-sider-learning { display: none; }
+}
+
+.app-footer {
+  background: transparent;
+  text-align: center;
+  padding: 12px 24px 22px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+

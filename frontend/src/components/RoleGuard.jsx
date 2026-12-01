@@ -12,8 +12,8 @@ export default function RoleGuard({ roles, children }) {
   if (roles && !roles.includes(user.role)) {
     // Redirect to their default homepage according to their role
     if (user.role === 'admin') return <Navigate to="/admin/dashboard" replace />;
-    if (user.role === 'teacher') return <Navigate to="/teacher/classrooms" replace />;
-    return <Navigate to="/student/classrooms" replace />;
+    if (user.role === 'teacher') return <Navigate to="/teacher/dashboard" replace />;
+    return <Navigate to="/student/dashboard" replace />;
   }
 
   return children;

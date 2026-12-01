@@ -10,6 +10,7 @@ use App\Models\Exam;
 use App\Models\ExamAttempt;
 use App\Models\Question;
 use App\Models\QuestionOption;
+use App\Models\SystemSetting;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -26,17 +27,13 @@ class AttemptService
      */
     public function start(Exam $exam, User $student, ?string $password = null, ?string $ip = null): ExamAttempt
     {
-        // 1. Verify exam status and time window
+        // 1. Verify exam status and opening time
         if (! $exam->isPublished()) {
             throw ValidationException::withMessages(['exam' => ['Kỳ thi chưa được phát hành hoặc đã bị đóng.']]);
         }
 
-        $now = now();
-        if ($now->lt($exam->start_time)) {
+        if (now()->lt($exam->start_time)) {
             throw ValidationException::withMessages(['exam' => ['Kỳ thi chưa đến thời gian mở ('.$exam->start_time->format('H:i d/m/Y').').']]);
-        }
-        if ($now->gt($exam->end_time)) {
-            throw ValidationException::withMessages(['exam' => ['Kỳ thi đã kết thúc vào lúc '.$exam->end_time->format('H:i d/m/Y').'.']]);
         }
 
         // 2. Verify classroom membership if assigned to classrooms
@@ -51,23 +48,47 @@ class AttemptService
             }
         }
 
-        // 3. Check if student currently has an active in_progress attempt (Resume on F5/refresh without re-asking password!)
-        $existing = ExamAttempt::where('exam_id', $exam->id)
-            ->where('student_id', $student->id)
-            ->where('status', AttemptStatus::InProgress)
-            ->first();
+        $graceSeconds = (int) SystemSetting::getValue('grace_period_seconds', config('exam.default_grace_period_seconds', 10));
 
-        if ($existing) {
-            // Check if expired
-            if ($existing->isExpired()) {
-                // Auto grade expired attempt
-                app(GradingService::class)->grade($existing, AttemptStatus::AutoSubmitted->value);
-            } else {
-                return $existing; // Continue existing attempt!
+        // 3. Resume active attempt or finalize an expired one in its own committed transaction
+        $resumable = DB::transaction(function () use ($exam, $student, $graceSeconds) {
+            $lockedExam = Exam::whereKey($exam->id)->lockForUpdate()->firstOrFail();
+            User::whereKey($student->id)->lockForUpdate()->firstOrFail();
+
+            if (! $lockedExam->isPublished()) {
+                throw ValidationException::withMessages(['exam' => ['Kỳ thi chưa được phát hành hoặc đã bị đóng.']]);
             }
+
+            $existing = ExamAttempt::with('exam')
+                ->where('exam_id', $lockedExam->id)
+                ->where('student_id', $student->id)
+                ->where('status', AttemptStatus::InProgress)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $existing) {
+                return null;
+            }
+
+            if ($existing->isExamClosedForAttempt() || now()->gt($existing->expires_at->copy()->addSeconds($graceSeconds))) {
+                app(GradingService::class)->grade($existing, AttemptStatus::AutoSubmitted->value);
+
+                return null;
+            }
+
+            return $existing;
+        });
+
+        if ($resumable) {
+            return $resumable;
         }
 
-        // 4. Verify password if required for starting a new attempt
+        // 4. Starting a new attempt requires the exam window to still be open
+        if (now()->gt($exam->end_time)) {
+            throw ValidationException::withMessages(['exam' => ['Kỳ thi đã kết thúc vào lúc '.$exam->end_time->format('H:i d/m/Y').'.']]);
+        }
+
+        // 5. Verify password if required for starting a new attempt
         if (! empty($exam->access_password)) {
             $storedPassword = $exam->access_password;
             $isHashed = str_starts_with($storedPassword, '$2y$') || str_starts_with($storedPassword, '$2a$') || str_starts_with($storedPassword, '$argon2');
@@ -82,32 +103,50 @@ class AttemptService
             }
         }
 
-        // 5. Check maximum attempts limit
-        $pastAttemptsCount = ExamAttempt::where('exam_id', $exam->id)
-            ->where('student_id', $student->id)
-            ->count();
+        // 6. Initialize new attempt inside locked transaction to prevent concurrent start race conditions
+        return DB::transaction(function () use ($exam, $student, $ip, $graceSeconds) {
+            $lockedExam = Exam::whereKey($exam->id)->lockForUpdate()->firstOrFail();
+            User::whereKey($student->id)->lockForUpdate()->firstOrFail();
 
-        if ($exam->max_attempts > 0 && $pastAttemptsCount >= $exam->max_attempts) {
-            throw ValidationException::withMessages(['exam' => ["Bạn đã sử dụng hết số lượt làm bài cho phép ({$exam->max_attempts} lượt)."]]);
-        }
+            if (! $lockedExam->isPublished() || now()->gt($lockedExam->end_time)) {
+                throw ValidationException::withMessages(['exam' => ['Kỳ thi chưa được phát hành hoặc đã kết thúc.']]);
+            }
 
-        // 6. Initialize new attempt inside transaction
-        return DB::transaction(function () use ($exam, $student, $pastAttemptsCount, $ip) {
-            $durationSec = $exam->duration_minutes * 60;
+            // Re-check in case a parallel start() created an in-progress attempt just before lock acquisition
+            $concurrentExisting = ExamAttempt::with('exam')
+                ->where('exam_id', $lockedExam->id)
+                ->where('student_id', $student->id)
+                ->where('status', AttemptStatus::InProgress)
+                ->lockForUpdate()
+                ->first();
+
+            if ($concurrentExisting && ! $concurrentExisting->isExamClosedForAttempt() && now()->lte($concurrentExisting->expires_at->copy()->addSeconds($graceSeconds))) {
+                return $concurrentExisting;
+            }
+
+            $pastAttemptsCount = ExamAttempt::where('exam_id', $lockedExam->id)
+                ->where('student_id', $student->id)
+                ->count();
+
+            if ($lockedExam->max_attempts > 0 && $pastAttemptsCount >= $lockedExam->max_attempts) {
+                throw ValidationException::withMessages(['exam' => ["Bạn đã sử dụng hết số lượt làm bài cho phép ({$lockedExam->max_attempts} lượt)."]]);
+            }
+
+            $durationSec = $lockedExam->duration_minutes * 60;
             $startedAt = now();
             // Expires at: min(startedAt + duration, exam.end_time)
             $theoreticalEnd = $startedAt->copy()->addSeconds($durationSec);
-            $expiresAt = $theoreticalEnd->gt($exam->end_time) ? $exam->end_time->copy() : $theoreticalEnd;
+            $expiresAt = $theoreticalEnd->gt($lockedExam->end_time) ? $lockedExam->end_time->copy() : $theoreticalEnd;
 
             // Pick question items: array of ['question_id' => int, 'score' => float]
-            if ($exam->exam_type === ExamType::Fixed) {
-                $items = $exam->examQuestions()
+            if ($lockedExam->exam_type === ExamType::Fixed) {
+                $items = $lockedExam->examQuestions()
                     ->orderBy('order_index')
                     ->get()
                     ->map(fn ($eq) => ['question_id' => $eq->question_id, 'score' => (float) $eq->score])
                     ->all();
             } else {
-                $items = $this->matrixService->pick($exam->matrices()->get()->all(), $exam->teacher_id);
+                $items = $this->matrixService->pick($lockedExam->matrices()->get()->all(), $lockedExam->teacher_id);
             }
 
             if (empty($items)) {
@@ -115,16 +154,17 @@ class AttemptService
             }
 
             // Shuffle questions if configured
-            if ($exam->shuffle_questions) {
+            if ($lockedExam->shuffle_questions) {
                 shuffle($items);
             }
 
             $attempt = ExamAttempt::create([
-                'exam_id' => $exam->id,
+                'exam_id' => $lockedExam->id,
                 'student_id' => $student->id,
                 'attempt_number' => $pastAttemptsCount + 1,
                 'started_at' => $startedAt,
                 'expires_at' => $expiresAt,
+                'is_time_extended' => false,
                 'total_questions' => count($items),
                 'violation_count' => 0,
                 'ip_address' => $ip,
@@ -139,7 +179,7 @@ class AttemptService
                     ->pluck('id')
                     ->all();
 
-                if ($exam->shuffle_options) {
+                if ($lockedExam->shuffle_options) {
                     shuffle($optIds);
                 }
 

@@ -5,8 +5,8 @@
 This is a Vietnamese question-bank and online examination system with admin, teacher, and student roles.
 
 - `backend/`: Laravel 12 REST API, PHP 8.2+, Eloquent, MySQL, Sanctum bearer-token authentication.
-- `frontend/`: React 19 JavaScript application, Vite 8, Ant Design, React Router, Zustand, Axios, and Recharts.
-- `t_i_li_u_thi_t_k_h_th_ng_thi_tr_c_nghi_m.md`: system design and intended workflows. Consult it for domain context; check the implementation before assuming a feature or contract exists.
+- `frontend/`: React 19 JavaScript application, Vite 8, Ant Design, React Router, Zustand, Axios, Recharts, CodeMirror 6 (`@uiw/react-codemirror`), KaTeX, DOMPurify, and `docx-preview`.
+- `t_i_li_u_thi_t_k_h_th_ng_thi_tr_c_nghi_m.md` and `tai_lieu_thiet_ke_he_thong_cap_nhat.md`: baseline and updated system design documents. `bao_cao_du_an_ra_soat_2026_11_06.md` and `docs/bao_cao_do_an_2/` contain the full architecture, UML, and verification reports; `design-system/exam-system/` documents the UI/UX design system. Consult them for domain context; check the implementation before assuming a feature or contract exists.
 - The READMEs inside both applications are framework templates rather than project setup guides.
 
 ## Code map
@@ -14,12 +14,13 @@ This is a Vietnamese question-bank and online examination system with admin, tea
 - API endpoints: `backend/routes/api.php`; middleware aliases: `backend/bootstrap/app.php`.
 - Controllers: `backend/app/Http/Controllers/Api/{Admin,Teacher,Student}/` and `AuthController.php`.
 - Domain entities and values: `backend/app/Models/` and `backend/app/Enums/`.
-- Exam lifecycle: `AttemptService`, `GradingService`, `MatrixGeneratorService`, and `StatisticsService` in `backend/app/Services/`.
-- Word/PDF extraction and question parsing: `backend/app/Services/DocumentParser/`.
+- Exam lifecycle: `AttemptService`, `GradingService`, `GradebookService`, `MatrixGeneratorService`, and `StatisticsService` in `backend/app/Services/`.
+- Word/PDF extraction and question parsing: `DocxExtractor`, `PdfExtractor`, `OmmlToLatexConverter`, and `QuestionTextParser` in `backend/app/Services/DocumentParser/`.
 - Schema and seed data: `backend/database/migrations/` and `backend/database/seeders/`.
 - Expired-attempt submission: `backend/app/Console/Commands/AutoSubmitExpiredAttempts.php`, scheduled every minute in `backend/routes/console.php`.
 - Frontend routes: `frontend/src/router.jsx`; role checks: `frontend/src/components/RoleGuard.jsx`.
-- Pages: `frontend/src/pages/{admin,teacher,student,auth}/`; shared layout: `frontend/src/layouts/AppLayout.jsx`.
+- Pages: `frontend/src/pages/{admin,teacher,student,auth}/`; shared layout: `frontend/src/layouts/AppLayout.jsx`; UI primitives and styling: `frontend/src/components/ui/`, `frontend/src/theme/antdTheme.js`, and `frontend/src/styles/`.
+- Import review and two-way live editor: `frontend/src/components/import/{ExamReviewCard,ExamTextEditor}.jsx` and `frontend/src/utils/examTextParser.js`.
 - Shared HTTP client: `frontend/src/api/client.js`; authentication state: `frontend/src/stores/authStore.js`.
 - Sanitized HTML and formula rendering: `frontend/src/components/MathContent.jsx`.
 
@@ -53,7 +54,7 @@ Vite defaults to port 5173 and proxies `/api` and `/storage` to `http://127.0.0.
 - For frontend changes, run `npm run lint` and `npm run build` in `frontend/`. There is currently no frontend test script.
 - For backend changes, run relevant tests with `php artisan test --filter=TestClassName` in `backend/`; use `composer test` for the complete backend suite.
 - `backend/phpunit.xml` configures MySQL at `127.0.0.1:3306` with the dedicated database `doan2_exam_test`. Feature tests use database migrations and can reset the configured database. Verify that testing resolves to the dedicated test database before running them; never point them at application data.
-- Existing feature coverage includes authentication/RBAC, attempts, matrix exams, import confirmation, and statistics. Unit coverage includes question-text parsing and DOCX extraction.
+- Existing feature coverage includes authentication/RBAC, attempts, matrix exams, import parsing and confirmation, statistics, and system/business-rule regressions. Unit coverage includes question-text parsing, DOCX extraction, PDF extraction, and OMML-to-LaTeX conversion (90 tests, 670 assertions across 14 test suites).
 - For PHP formatting, use `vendor/bin/pint --dirty` from `backend/` only when its scope matches the task; in a dirty worktree, prefer passing the specific changed PHP files to Pint.
 - Add focused regression coverage for behavioral changes to permissions, parsing, grading, and exam state. Report checks actually run and any unavailable prerequisites.
 

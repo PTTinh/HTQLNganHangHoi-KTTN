@@ -6,6 +6,7 @@ use App\Enums\Difficulty;
 use App\Enums\ExamType;
 use App\Enums\ReviewMode;
 use App\Http\Controllers\Controller;
+use App\Models\Classroom;
 use App\Models\Exam;
 use App\Models\ExamClassroom;
 use App\Models\ExamMatrix;
@@ -32,6 +33,32 @@ class ExamController extends Controller
     {
         if ($request->user()->isTeacher() && $exam->teacher_id !== $request->user()->id) {
             abort(403, 'Bạn chỉ có quyền thao tác trên kỳ thi do chính mình tạo.');
+        }
+    }
+
+    /**
+     * Ensure every assigned classroom belongs to the current teacher (for teacher role) and matches the exam subject.
+     *
+     * @param  array<int, int|string>  $classroomIds
+     */
+    private function validateAssignedClassrooms(Request $request, array $classroomIds, int $subjectId): void
+    {
+        $uniqueIds = array_values(array_unique(array_map('intval', $classroomIds)));
+        if (empty($uniqueIds)) {
+            return;
+        }
+
+        $classrooms = Classroom::whereIn('id', $uniqueIds)->get(['id', 'teacher_id', 'subject_id', 'name']);
+
+        foreach ($classrooms as $classroom) {
+            if ($request->user()->isTeacher() && $classroom->teacher_id !== $request->user()->id) {
+                abort(403, "Bạn chỉ có quyền giao đề thi cho lớp học do chính mình phụ trách ({$classroom->name}).");
+            }
+            if ((int) $classroom->subject_id !== $subjectId) {
+                throw ValidationException::withMessages([
+                    'classroom_ids' => ["Lớp học '{$classroom->name}' không thuộc môn học của kỳ thi."],
+                ]);
+            }
         }
     }
 
@@ -99,6 +126,8 @@ class ExamController extends Controller
         $validated['access_password'] = ! empty($validated['access_password'])
             ? Hash::make($validated['access_password'])
             : null;
+
+        $this->validateAssignedClassrooms($request, $validated['classroom_ids'] ?? [], (int) $validated['subject_id']);
 
         $exam = DB::transaction(function () use ($validated) {
             $classroomIds = $validated['classroom_ids'] ?? [];
@@ -208,6 +237,10 @@ class ExamController extends Controller
             unset($validated['access_password']);
         }
         unset($validated['clear_password']);
+
+        if (isset($validated['classroom_ids'])) {
+            $this->validateAssignedClassrooms($request, $validated['classroom_ids'], (int) $exam->subject_id);
+        }
 
         DB::transaction(function () use ($exam, $validated) {
             if (isset($validated['classroom_ids'])) {

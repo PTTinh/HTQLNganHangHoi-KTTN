@@ -5,28 +5,31 @@ import {
   Card,
   Row,
   Col,
-  Statistic,
   Table,
   Button,
-  Tag,
   Space,
   Progress,
   Modal,
-  Badge,
   Select,
   Popconfirm,
+  Empty,
   message,
-  Typography,
   Alert,
   Spin,
 } from 'antd';
 import {
-  FileExcelOutlined,
-  EyeOutlined,
-  ClockCircleOutlined,
-  ArrowLeftOutlined,
+  ArrowDownOutlined,
+  BarChartOutlined,
+  CalculatorOutlined,
   CheckCircleOutlined,
+  ClockCircleOutlined,
+  DownloadOutlined,
+  ExclamationCircleOutlined,
+  EyeOutlined,
+  LineChartOutlined,
   ReloadOutlined,
+  TeamOutlined,
+  TrophyOutlined,
 } from '@ant-design/icons';
 import {
   BarChart,
@@ -36,29 +39,42 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
+  LabelList,
 } from 'recharts';
 import api from '../../api/client';
 import MathContent from '../../components/MathContent';
+import PageHeader from '../../components/PageHeader';
+import StatCard from '../../components/StatCard';
+import { getAvatarColor, getInitials } from '../../utils/ui';
 
-const { Title, Text } = Typography;
+const ATTEMPT_STATUS_META = {
+  submitted: { label: 'Đã nộp bài', cls: 'app-pill--green' },
+  auto_submitted: { label: 'Hết giờ tự nộp', cls: 'app-pill--amber' },
+  violated: { label: 'Đình chỉ vi phạm', cls: 'app-pill--red' },
+  in_progress: { label: 'Đang làm bài', cls: 'app-pill--blue' },
+};
 
 export default function ExamReportPage() {
   const { id } = useParams();
   const navigate = useNavigate();
 
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [syncingDifficulty, setSyncingDifficulty] = useState(false);
+  const [actionAttemptId, setActionAttemptId] = useState(null);
+
   const [overview, setOverview] = useState(null);
   const [distribution, setDistribution] = useState([]);
   const [itemAnalysis, setItemAnalysis] = useState([]);
   const [attempts, setAttempts] = useState([]);
   const [liveMonitor, setLiveMonitor] = useState([]);
 
-  // Attempt detail modal
   const [selectedAttempt, setSelectedAttempt] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
+    setErrorMsg('');
     try {
       const [overRes, distRes, itemRes, attRes, liveRes] = await Promise.all([
         api.get(`/teacher/exams/${id}/report/overview`),
@@ -68,12 +84,14 @@ export default function ExamReportPage() {
         api.get(`/teacher/exams/${id}/monitor`),
       ]);
       setOverview(overRes.data);
-      setDistribution(distRes.data);
-      setItemAnalysis(itemRes.data);
+      setDistribution(distRes.data || []);
+      setItemAnalysis(itemRes.data || []);
       setAttempts(attRes.data.data || []);
-      setLiveMonitor(liveRes.data);
-    } catch {
-      message.error('Không thể tải dữ liệu thống kê kỳ thi.');
+      setLiveMonitor(liveRes.data || []);
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Không thể tải dữ liệu thống kê kỳ thi.';
+      setErrorMsg(msg);
+      message.error(msg);
     } finally {
       setLoading(false);
     }
@@ -85,6 +103,9 @@ export default function ExamReportPage() {
     }, 0);
     return () => clearTimeout(load);
   }, [fetchData]);
+
+  const exam = overview?.exam;
+  const stats = overview?.overview;
 
   const handleExportExcel = async () => {
     try {
@@ -122,16 +143,22 @@ export default function ExamReportPage() {
   };
 
   const handleAddTime = async (attemptId, minutes) => {
+    setActionAttemptId(attemptId);
     try {
-      const res = await api.post(`/teacher/exams/${id}/attempts/${attemptId}/add-time`, { minutes });
+      const res = await api.post(`/teacher/exams/${id}/attempts/${attemptId}/add-time`, {
+        minutes,
+      });
       message.success(res.data.message);
       fetchData();
     } catch (err) {
       message.error(err.response?.data?.message || 'Không thể cộng thêm giờ.');
+    } finally {
+      setActionAttemptId(null);
     }
   };
 
   const handleForceSubmit = async (attemptId, asViolated = false) => {
+    setActionAttemptId(attemptId);
     try {
       const res = await api.post(`/teacher/exams/${id}/attempts/${attemptId}/force-submit`, {
         as_violated: asViolated,
@@ -140,26 +167,34 @@ export default function ExamReportPage() {
       fetchData();
     } catch (err) {
       message.error(err.response?.data?.message || 'Không thể thu bài.');
+    } finally {
+      setActionAttemptId(null);
     }
   };
 
   const handleResetAttempt = async (attemptId) => {
+    setActionAttemptId(attemptId);
     try {
       const res = await api.delete(`/teacher/exams/${id}/attempts/${attemptId}/reset`);
       message.success(res.data.message);
       fetchData();
     } catch (err) {
       message.error(err.response?.data?.message || 'Không thể hủy lượt thi.');
+    } finally {
+      setActionAttemptId(null);
     }
   };
 
   const handleSyncAllDifficulty = async () => {
+    setSyncingDifficulty(true);
     try {
       const res = await api.post(`/teacher/exams/${id}/sync-difficulty`);
       message.success(res.data.message);
       fetchData();
     } catch (err) {
       message.error(err.response?.data?.message || 'Không thể đồng bộ độ khó.');
+    } finally {
+      setSyncingDifficulty(false);
     }
   };
 
@@ -175,12 +210,13 @@ export default function ExamReportPage() {
     }
   };
 
-  if (loading) {
-    return <div style={{ textAlign: 'center', padding: 60 }}><Spin size="large" /></div>;
+  if (loading && !overview) {
+    return (
+      <div style={{ textAlign: 'center', padding: 80 }}>
+        <Spin size="large" />
+      </div>
+    );
   }
-
-  const exam = overview?.exam;
-  const stats = overview?.overview;
 
   const attemptColumns = [
     {
@@ -188,68 +224,96 @@ export default function ExamReportPage() {
       dataIndex: ['student', 'full_name'],
       key: 'name',
       render: (name, r) => (
-        <Space direction="vertical" size={0}>
-          <span style={{ fontWeight: 600 }}>{name}</span>
-          <span style={{ fontSize: 12, color: '#8c8c8c' }}>{r.student?.student_code || r.student?.email}</span>
-        </Space>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span
+            className="user-avatar-chip"
+            style={{ background: getAvatarColor(r.student?.email || name) }}
+          >
+            {getInitials(name)}
+          </span>
+          <div>
+            <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{name}</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              {r.student?.student_code || r.student?.email}
+            </div>
+          </div>
+        </div>
       ),
     },
     {
       title: 'Điểm số',
       dataIndex: 'total_score',
       key: 'score',
-      render: (s) => (s !== null ? <b style={{ fontSize: 16, color: '#1677ff' }}>{Number(s).toFixed(2)}</b> : '---'),
+      width: 110,
+      render: (s) =>
+        s !== null && s !== undefined ? (
+          <strong style={{ fontSize: 15, color: 'var(--brand-primary)' }}>
+            {Number(s).toFixed(2)}
+          </strong>
+        ) : (
+          '—'
+        ),
     },
     {
       title: 'Số câu đúng',
       key: 'correct',
+      width: 120,
       render: (_, r) => `${r.correct_count} / ${r.total_questions}`,
     },
     {
       title: 'Vi phạm quy chế',
       dataIndex: 'violation_count',
       key: 'violations',
+      width: 140,
       render: (count) => (
-        <Tag color={count > 0 ? 'red' : 'green'}>
-          {count} lần
-        </Tag>
+        <span className={`app-pill ${count > 0 ? 'app-pill--red' : 'app-pill--green'}`}>
+          {count || 0} lần
+        </span>
       ),
     },
     {
       title: 'Trạng thái',
       dataIndex: 'status',
       key: 'status',
+      width: 145,
       render: (st) => {
-        const map = {
-          submitted: { label: 'Đã nộp bài', color: 'success' },
-          auto_submitted: { label: 'Hết giờ tự nộp', color: 'warning' },
-          violated: { label: 'Đình chỉ vi phạm', color: 'error' },
-          in_progress: { label: 'Đang làm bài', color: 'processing' },
-        };
-        const s = map[st] || { label: st, color: 'default' };
-        return <Tag color={s.color}>{s.label}</Tag>;
+        const s = ATTEMPT_STATUS_META[st] || { label: st, cls: 'app-pill--slate' };
+        return <span className={`app-pill ${s.cls}`}>{s.label}</span>;
       },
     },
     {
       title: 'Thời gian nộp',
       dataIndex: 'submitted_at',
       key: 'submitted_at',
-      render: (t) => (t ? new Date(t).toLocaleString('vi-VN') : '---'),
+      width: 175,
+      render: (t) => (t ? new Date(t).toLocaleString('vi-VN') : '—'),
     },
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 220,
+      width: 230,
+      align: 'right',
       render: (_, r) => (
-        <Space>
-          <Button size="small" icon={<EyeOutlined />} onClick={() => handleViewAttemptDetail(r.id)}>
+        <Space size={6}>
+          <Button
+            size="small"
+            className="pill-btn pill-btn--blue"
+            icon={<EyeOutlined />}
+            onClick={() => handleViewAttemptDetail(r.id)}
+          >
             Xem bài làm
           </Button>
           <Popconfirm
             title="Hủy lượt thi này để thí sinh được vào làm lại từ đầu?"
             onConfirm={() => handleResetAttempt(r.id)}
+            okText="Cho thi lại"
+            cancelText="Hủy"
           >
-            <Button size="small" danger>
+            <Button
+              size="small"
+              className="pill-btn pill-btn--red"
+              loading={actionAttemptId === r.id}
+            >
               Cho thi lại
             </Button>
           </Popconfirm>
@@ -263,21 +327,21 @@ export default function ExamReportPage() {
       title: 'Nội dung câu hỏi',
       dataIndex: 'content',
       key: 'content',
-      width: '35%',
+      width: '32%',
       render: (content) => <MathContent content={content} />,
     },
     {
       title: 'Chỉ số Độ khó (p)',
       dataIndex: 'difficulty_p',
       key: 'p',
-      width: 140,
+      width: 155,
       render: (p) => (
         <div>
-          <b>p = {p}</b>
+          <strong style={{ color: 'var(--text-primary)' }}>p = {p}</strong>
           <Progress
             percent={Math.round(p * 100)}
             size="small"
-            status={p > 0.85 ? 'success' : p < 0.25 ? 'exception' : 'normal'}
+            strokeColor={p > 0.85 ? '#16a34a' : p < 0.25 ? '#dc2626' : '#2269eb'}
           />
         </div>
       ),
@@ -286,47 +350,58 @@ export default function ExamReportPage() {
       title: 'Độ phân biệt (D)',
       dataIndex: 'discrimination_d',
       key: 'd',
-      width: 130,
+      width: 135,
       render: (d) => (
-        <Tag color={d >= 0.3 ? 'green' : d >= 0.2 ? 'blue' : 'orange'}>
+        <span
+          className={`app-pill ${
+            d >= 0.3 ? 'app-pill--green' : d >= 0.2 ? 'app-pill--blue' : 'app-pill--amber'
+          }`}
+        >
           D = {d}
-        </Tag>
+        </span>
       ),
     },
     {
-      title: 'Tỉ lệ chọn từng phương án A, B, C, D',
+      title: 'Tỉ lệ chọn phương án A, B, C, D',
       key: 'options_dist',
+      width: 225,
       render: (_, r) => (
-        <Space direction="vertical" style={{ width: '100%' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
           {(r.options_distribution || []).map((opt) => (
-            <div key={opt.option_id} style={{ fontSize: 12 }}>
-              <Space>
-                <Tag color={opt.is_correct ? 'green' : 'default'} style={{ minWidth: 24, textAlign: 'center' }}>
-                  {opt.label}
-                </Tag>
-                <span>{opt.percentage}% ({opt.chosen_count} HS)</span>
-                {opt.is_correct && <CheckCircleOutlined style={{ color: '#52c41a' }} />}
-              </Space>
+            <div
+              key={opt.option_id}
+              style={{ fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 6 }}
+            >
+              <span
+                className={`app-pill ${opt.is_correct ? 'app-pill--green' : 'app-pill--slate'}`}
+                style={{ minWidth: 24, justifyContent: 'center' }}
+              >
+                {opt.label}
+              </span>
+              <span style={{ color: 'var(--text-secondary)' }}>
+                {opt.percentage}% ({opt.chosen_count} HS)
+              </span>
+              {opt.is_correct && <CheckCircleOutlined style={{ color: '#16a34a' }} />}
             </div>
           ))}
-        </Space>
+        </div>
       ),
     },
     {
-      title: 'Khuyến nghị sư phạm & Điều chỉnh',
+      title: 'Khuyến nghị & Điều chỉnh',
       key: 'recs',
-      width: '28%',
+      width: 240,
       render: (_, r) => (
         <div>
           <ul style={{ paddingLeft: 16, margin: '0 0 8px 0', fontSize: 12 }}>
             {(r.recommendations || []).map((rec, idx) => (
-              <li key={idx} style={{ color: rec.includes('tốt') ? '#389e0d' : '#d4380d' }}>
+              <li key={idx} style={{ color: rec.includes('tốt') ? '#16a34a' : '#dc2626' }}>
                 {rec}
               </li>
             ))}
           </ul>
-          <Space size="small">
-            <span style={{ fontSize: 12, color: '#8c8c8c' }}>Độ khó Ngân hàng:</span>
+          <Space size={6}>
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Độ khó:</span>
             <Select
               size="small"
               value={r.difficulty_level}
@@ -346,24 +421,40 @@ export default function ExamReportPage() {
   ];
 
   return (
-    <div>
-      <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/teacher/exams')} style={{ marginBottom: 16 }}>
-        Quay lại danh sách đề thi
-      </Button>
+    <div className="teacher-page teacher-exam-report">
+      <PageHeader
+        title={`Báo cáo Thống kê: ${exam?.title || ''}`}
+        subtitle={`Môn: ${exam?.subject?.name || '—'} · Mã phòng: ${
+          exam?.exam_code || '—'
+        } · Thang điểm: ${exam?.total_score_scale || 10}`}
+        backText="Quay lại danh sách kỳ thi"
+        onBack={() => navigate('/teacher/exams')}
+        extra={
+          <Space wrap>
+            <Button icon={<ReloadOutlined />} loading={loading} onClick={fetchData}>
+              Làm mới
+            </Button>
+            <Button type="primary" icon={<DownloadOutlined />} onClick={handleExportExcel}>
+              Xuất bảng điểm Excel
+            </Button>
+          </Space>
+        }
+      />
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-        <div>
-          <Title level={3} style={{ margin: 0 }}>Báo cáo Thống kê: {exam?.title}</Title>
-          <Text type="secondary">
-            Môn: {exam?.subject?.name} | Mã phòng: <b>{exam?.exam_code}</b> | Thang điểm: {exam?.total_score_scale}
-          </Text>
+      {errorMsg && (
+        <div role="alert" className="soft-banner soft-banner--red" style={{ marginBottom: 16 }}>
+          <div className="soft-banner-content">
+            <ExclamationCircleOutlined />
+            <span>{errorMsg}</span>
+          </div>
+          <Button size="small" onClick={fetchData}>
+            Thử lại
+          </Button>
         </div>
-        <Button type="primary" icon={<FileExcelOutlined />} onClick={handleExportExcel} style={{ background: '#389e0d' }}>
-          Xuất bảng điểm Excel
-        </Button>
-      </div>
+      )}
 
       <Tabs
+        className="app-tabs"
         defaultActiveKey="1"
         items={[
           {
@@ -371,82 +462,180 @@ export default function ExamReportPage() {
             label: 'Tổng quan & Phổ điểm',
             children: (
               <div>
-                <Row gutter={[16, 16]}>
-                  <Col xs={12} sm={8} md={4}>
-                    <Card size="small" style={{ textAlign: 'center' }}>
-                      <Statistic title="Đã nộp bài" value={stats?.completed_count || 0} suffix={`/ ${stats?.total_assigned_students || 0}`} />
-                    </Card>
+                <Row gutter={[14, 14]}>
+                  <Col xs={12} sm={8} xl={4}>
+                    <StatCard
+                      icon={<TeamOutlined />}
+                      tone="blue"
+                      value={`${stats?.completed_count || 0} / ${
+                        stats?.total_assigned_students || 0
+                      }`}
+                      label="Số thí sinh đã thi"
+                    />
                   </Col>
-                  <Col xs={12} sm={8} md={4}>
-                    <Card size="small" style={{ textAlign: 'center' }}>
-                      <Statistic title="Điểm trung bình" value={stats?.avg_score || 0} precision={2} valueStyle={{ color: '#1677ff' }} />
-                    </Card>
+                  <Col xs={12} sm={8} xl={4}>
+                    <StatCard
+                      icon={<LineChartOutlined />}
+                      tone="blue"
+                      value={Number(stats?.avg_score || 0).toFixed(2)}
+                      label="Điểm trung bình"
+                    />
                   </Col>
-                  <Col xs={12} sm={8} md={4}>
-                    <Card size="small" style={{ textAlign: 'center' }}>
-                      <Statistic title="Điểm cao nhất" value={stats?.max_score || 0} precision={2} valueStyle={{ color: '#52c41a' }} />
-                    </Card>
+                  <Col xs={12} sm={8} xl={4}>
+                    <StatCard
+                      icon={<TrophyOutlined />}
+                      tone="amber"
+                      value={Number(stats?.max_score || 0).toFixed(2)}
+                      label="Điểm cao nhất"
+                    />
                   </Col>
-                  <Col xs={12} sm={8} md={4}>
-                    <Card size="small" style={{ textAlign: 'center' }}>
-                      <Statistic title="Điểm thấp nhất" value={stats?.min_score || 0} precision={2} valueStyle={{ color: '#ff4d4f' }} />
-                    </Card>
+                  <Col xs={12} sm={8} xl={4}>
+                    <StatCard
+                      icon={<ArrowDownOutlined />}
+                      tone="red"
+                      value={Number(stats?.min_score || 0).toFixed(2)}
+                      label="Điểm thấp nhất"
+                    />
                   </Col>
-                  <Col xs={12} sm={8} md={4}>
-                    <Card size="small" style={{ textAlign: 'center' }}>
-                      <Statistic title="Điểm trung vị" value={stats?.median_score || 0} precision={2} />
-                    </Card>
+                  <Col xs={12} sm={8} xl={4}>
+                    <StatCard
+                      icon={<CalculatorOutlined />}
+                      tone="purple"
+                      value={Number(stats?.median_score || 0).toFixed(2)}
+                      label="Trung vị"
+                    />
                   </Col>
-                  <Col xs={12} sm={8} md={4}>
-                    <Card size="small" style={{ textAlign: 'center' }}>
-                      <Statistic title="Độ lệch chuẩn (SD)" value={stats?.std_deviation || 0} precision={2} />
-                    </Card>
+                  <Col xs={12} sm={8} xl={4}>
+                    <StatCard
+                      icon={<BarChartOutlined />}
+                      tone="green"
+                      value={Number(stats?.std_deviation || 0).toFixed(2)}
+                      label="Độ lệch chuẩn"
+                    />
                   </Col>
                 </Row>
 
-                <Card title="Biểu đồ Phổ điểm (Histogram Score Distribution)" style={{ marginTop: 24 }}>
-                  <div style={{ height: 320, width: '100%' }}>
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={distribution} margin={{ top: 20, right: 30, left: 0, bottom: 5 }}>
-                        <CartesianGrid strokeDasharray="3 3" />
-                        <XAxis dataKey="range" label={{ value: 'Khoảng điểm', position: 'insideBottom', offset: -5 }} />
-                        <YAxis allowDecimals={false} label={{ value: 'Số lượng thí sinh', angle: -90, position: 'insideLeft' }} />
-                        <Tooltip />
-                        <Bar dataKey="count" fill="#1677ff" name="Số thí sinh" radius={[4, 4, 0, 0]} />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
+                <Card
+                  className="app-card"
+                  variant="borderless"
+                  title="Phân phối điểm số"
+                  classNames={{ body: 'teacher-distribution-layout' }}
+                  extra={
+                    <span className="app-pill app-pill--blue">
+                      {stats?.completed_count || 0} bài đã chấm
+                    </span>
+                  }
+                  style={{ marginTop: 18 }}
+                >
+                  {distribution && distribution.length > 0 ? (
+                    <div role="img" aria-label="Biểu đồ phân bố số thí sinh theo khoảng điểm" style={{ height: 280, width: '100%', minWidth: 0 }}>
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart
+                          data={distribution}
+                          margin={{ top: 22, right: 20, left: -14, bottom: 5 }}
+                          barSize={42}
+                        >
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                          <XAxis
+                            dataKey="range"
+                            axisLine={false}
+                            tickLine={false}
+                            tick={{ fill: '#526581', fontSize: 11.5 }}
+                          />
+                          <YAxis
+                            allowDecimals={false}
+                            axisLine={false}
+                            tickLine={false}
+                            tick={{ fill: '#526581', fontSize: 11.5 }}
+                          />
+                          <Tooltip
+                            contentStyle={{
+                              borderRadius: 10,
+                              border: '1px solid #e2e8f0',
+                              boxShadow: '0 8px 20px rgba(16, 34, 61, 0.08)',
+                            }}
+                          />
+                          <Bar
+                            dataKey="count"
+                            fill="#2269eb"
+                            name="Số thí sinh"
+                            radius={[6, 6, 0, 0]}
+                          >
+                            <LabelList
+                              dataKey="count"
+                              position="top"
+                              style={{ fill: '#2269eb', fontSize: 11, fontWeight: 700 }}
+                            />
+                          </Bar>
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  ) : (
+                    <div style={{ padding: '48px 0' }}>
+                      <Empty
+                        image={Empty.PRESENTED_IMAGE_SIMPLE}
+                        description="Chưa có bài làm hoàn thành để thống kê phổ điểm"
+                      />
+                    </div>
+                  )}
+                  <aside className="teacher-score-summary">
+                    <h3>Tổng quan kết quả</h3>
+                    <dl>
+                      <div><dt>Bài đã chấm</dt><dd>{stats?.completed_count || 0}</dd></div>
+                      <div><dt>Điểm trung bình</dt><dd>{Number(stats?.avg_score || 0).toFixed(2)}</dd></div>
+                      <div><dt>Điểm cao nhất</dt><dd>{Number(stats?.max_score || 0).toFixed(2)}</dd></div>
+                      <div><dt>Điểm thấp nhất</dt><dd>{Number(stats?.min_score || 0).toFixed(2)}</dd></div>
+                    </dl>
+                    <p>Chọn các thẻ phía trên để phân tích câu hỏi, xem bảng điểm và giám sát phòng thi.</p>
+                  </aside>
                 </Card>
               </div>
             ),
           },
           {
             key: '2',
-            label: 'Phân tích chất lượng câu hỏi (Item Analysis)',
+            label: 'Phân tích chất lượng câu hỏi',
             children: (
               <div>
-                <Alert
-                  type="info"
-                  showIcon
-                  message="Phương pháp phân tích độ khó (p) và độ phân biệt (D)"
-                  description="p: Tỉ lệ học sinh làm đúng (0.0 - 1.0). D: Chênh lệch tỉ lệ đúng giữa top 27% điểm cao và 27% điểm thấp. Các phương án nhiễu có dưới 5% lượt chọn cần được xem xét lại."
-                  style={{ marginBottom: 16 }}
-                />
-                <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
+                <div className="soft-banner soft-banner--blue" style={{ marginBottom: 16 }}>
+                  <span>
+                    <strong>Phân tích độ khó (p) &amp; độ phân biệt (D):</strong> p là tỉ lệ học sinh
+                    làm đúng (0.0 – 1.0). D là chênh lệch giữa nhóm 27% điểm cao và 27% điểm thấp.
+                  </span>
                   <Button
                     type="primary"
+                    size="small"
                     icon={<ReloadOutlined />}
+                    loading={syncingDifficulty}
                     onClick={handleSyncAllDifficulty}
                   >
-                    Đồng bộ độ khó thực tế (p) vào Ngân hàng câu hỏi
+                    Đồng bộ độ khó (p)
                   </Button>
                 </div>
-                <Table
-                  dataSource={itemAnalysis}
-                  columns={itemColumns}
-                  rowKey="question_id"
-                  pagination={{ pageSize: 8 }}
-                />
+
+                <Card
+                  className="app-card"
+                  variant="borderless"
+                  title="Bảng phân tích từng câu hỏi"
+                  styles={{ body: { padding: 0 } }}
+                >
+                  <Table
+                    className="app-table"
+                    dataSource={itemAnalysis}
+                    columns={itemColumns}
+                    rowKey="question_id"
+                    scroll={{ x: 'max-content' }}
+                    pagination={{ pageSize: 8 }}
+                    locale={{
+                      emptyText: (
+                        <Empty
+                          image={Empty.PRESENTED_IMAGE_SIMPLE}
+                          description="Chưa có dữ liệu phân tích câu hỏi"
+                        />
+                      ),
+                    }}
+                  />
+                </Card>
               </div>
             ),
           },
@@ -454,144 +643,256 @@ export default function ExamReportPage() {
             key: '3',
             label: 'Bảng điểm chi tiết & Nhật ký vi phạm',
             children: (
-              <Table
-                dataSource={attempts}
-                columns={attemptColumns}
-                rowKey="id"
-                pagination={{ pageSize: 15 }}
-              />
+              <Card
+                className="app-card"
+                variant="borderless"
+                title="Bảng điểm chi tiết & Nhật ký vi phạm"
+                styles={{ body: { padding: 0 } }}
+              >
+                <Table
+                  className="app-table"
+                  dataSource={attempts}
+                  columns={attemptColumns}
+                  rowKey="id"
+                  scroll={{ x: 'max-content' }}
+                  pagination={{ pageSize: 15 }}
+                  locale={{
+                    emptyText: (
+                      <Empty
+                        image={Empty.PRESENTED_IMAGE_SIMPLE}
+                        description="Chưa có lượt làm bài nào"
+                      />
+                    ),
+                  }}
+                />
+              </Card>
             ),
           },
           {
             key: '4',
-            label: (
-              <Space>
-                <span>Giám sát trực tiếp</span>
-                <Badge count={liveMonitor.length} style={{ backgroundColor: '#1677ff' }} />
-              </Space>
-            ),
+            label: `Giám sát trực tiếp (${liveMonitor.length})`,
             children: (
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
-                  <Text>Hiện có <b>{liveMonitor.length} thí sinh</b> đang làm bài thi.</Text>
-                  <Button icon={<ReloadOutlined />} onClick={fetchData}>Làm mới</Button>
-                </div>
+              <Card
+                className="app-card"
+                variant="borderless"
+                title={`Thí sinh đang làm bài (${liveMonitor.length})`}
+                extra={
+                  <Button icon={<ReloadOutlined />} loading={loading} onClick={fetchData}>
+                    Làm mới
+                  </Button>
+                }
+                styles={{ body: { padding: 0 } }}
+              >
                 <Table
+                  className="app-table"
                   dataSource={liveMonitor}
                   rowKey="attempt_id"
+                  pagination={false}
+                  scroll={{ x: 'max-content' }}
+                  locale={{
+                    emptyText: (
+                      <Empty
+                        image={Empty.PRESENTED_IMAGE_SIMPLE}
+                        description="Hiện không có thí sinh nào đang trong phòng thi"
+                      />
+                    ),
+                  }}
                   columns={[
                     {
                       title: 'Học sinh',
                       dataIndex: 'full_name',
                       render: (name, r) => (
-                        <Space direction="vertical" size={0}>
-                          <b>{name}</b>
-                          <span style={{ fontSize: 12, color: '#8c8c8c' }}>{r.student_code}</span>
-                        </Space>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <span
+                            className="user-avatar-chip"
+                            style={{ background: getAvatarColor(r.student_code || name) }}
+                          >
+                            {getInitials(name)}
+                          </span>
+                          <div>
+                            <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+                              {name}
+                            </div>
+                            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                              {r.student_code}
+                            </div>
+                          </div>
+                        </div>
                       ),
                     },
                     {
                       title: 'Tiến độ làm bài',
                       render: (_, r) => (
-                        <Space direction="vertical" style={{ width: 140 }}>
-                          <span>{r.answered_count} / {r.total_questions} câu</span>
-                          <Progress percent={Math.round((r.answered_count / r.total_questions) * 100)} size="small" />
-                        </Space>
+                        <div style={{ width: 150 }}>
+                          <div style={{ fontSize: 12, marginBottom: 2 }}>
+                            {r.answered_count} / {r.total_questions} câu
+                          </div>
+                          <Progress
+                            percent={
+                              r.total_questions
+                                ? Math.round((r.answered_count / r.total_questions) * 100)
+                                : 0
+                            }
+                            size="small"
+                            strokeColor="#2269eb"
+                          />
+                        </div>
                       ),
                     },
                     {
                       title: 'Thời gian còn lại',
                       dataIndex: 'remaining_seconds',
                       render: (sec) => (
-                        <Tag icon={<ClockCircleOutlined />} color={sec < 300 ? 'red' : 'blue'}>
-                          {Math.floor(sec / 60)} phút {sec % 60}s
-                        </Tag>
+                        <span className={`app-pill ${sec < 300 ? 'app-pill--red' : 'app-pill--blue'}`}>
+                          <ClockCircleOutlined /> {Math.floor(sec / 60)}p {sec % 60}s
+                        </span>
                       ),
                     },
                     {
-                      title: 'Số lần vi phạm (chuyển tab)',
+                      title: 'Số lần vi phạm',
                       dataIndex: 'violation_count',
                       render: (c) => (
-                        <Tag color={c > 0 ? 'red' : 'green'}>{c} lần</Tag>
+                        <span className={`app-pill ${c > 0 ? 'app-pill--red' : 'app-pill--green'}`}>
+                          {c || 0} lần
+                        </span>
                       ),
                     },
                     {
                       title: 'Can thiệp phòng thi',
                       key: 'proctor_actions',
-                      render: (_, r) => (
-                        <Space wrap>
-                          <Button size="small" onClick={() => handleAddTime(r.attempt_id, 5)}>
-                            +5 phút
-                          </Button>
-                          <Button size="small" onClick={() => handleAddTime(r.attempt_id, 10)}>
-                            +10 phút
-                          </Button>
-                          <Popconfirm
-                            title="Thu bài cưỡng chế và chấm điểm ngay cho thí sinh này?"
-                            onConfirm={() => handleForceSubmit(r.attempt_id, false)}
-                          >
-                            <Button size="small" type="primary" ghost>
-                              Thu bài
+                      align: 'right',
+                      render: (_, r) => {
+                        const isBusy = actionAttemptId === r.attempt_id;
+                        return (
+                          <Space wrap size={6}>
+                            <Button
+                              size="small"
+                              className="pill-btn pill-btn--blue"
+                              loading={isBusy}
+                              onClick={() => handleAddTime(r.attempt_id, 5)}
+                            >
+                              +5 phút
                             </Button>
-                          </Popconfirm>
-                          <Popconfirm
-                            title="Đình chỉ bài thi do vi phạm quy chế?"
-                            onConfirm={() => handleForceSubmit(r.attempt_id, true)}
-                          >
-                            <Button size="small" danger>
-                              Đình chỉ
+                            <Button
+                              size="small"
+                              className="pill-btn pill-btn--blue"
+                              loading={isBusy}
+                              onClick={() => handleAddTime(r.attempt_id, 10)}
+                            >
+                              +10 phút
                             </Button>
-                          </Popconfirm>
-                        </Space>
-                      ),
+                            <Popconfirm
+                              title="Thu bài cưỡng chế và chấm điểm ngay cho thí sinh này?"
+                              onConfirm={() => handleForceSubmit(r.attempt_id, false)}
+                              okText="Thu bài"
+                              cancelText="Hủy"
+                            >
+                              <Button
+                                size="small"
+                                className="pill-btn pill-btn--amber"
+                                disabled={isBusy}
+                              >
+                                Thu bài
+                              </Button>
+                            </Popconfirm>
+                            <Popconfirm
+                              title="Đình chỉ bài thi do vi phạm quy chế?"
+                              onConfirm={() => handleForceSubmit(r.attempt_id, true)}
+                              okText="Đình chỉ"
+                              cancelText="Hủy"
+                            >
+                              <Button
+                                size="small"
+                                className="pill-btn pill-btn--red"
+                                disabled={isBusy}
+                              >
+                                Đình chỉ
+                              </Button>
+                            </Popconfirm>
+                          </Space>
+                        );
+                      },
                     },
                   ]}
-                  pagination={false}
                 />
-              </div>
+              </Card>
             ),
           },
         ]}
       />
 
-      {/* Modal Detailed Attempt Review with Cheat Logs */}
       <Modal
-        title={selectedAttempt ? `Bài thi: ${selectedAttempt.student?.full_name}` : 'Chi tiết bài thi'}
+        title={
+          selectedAttempt
+            ? `Bài thi: ${selectedAttempt.student?.full_name}`
+            : 'Chi tiết bài thi'
+        }
         open={Boolean(selectedAttempt)}
         onCancel={() => setSelectedAttempt(null)}
-        width={800}
-        footer={null}
+        width={840}
+        footer={[
+          <Button key="close" type="primary" onClick={() => setSelectedAttempt(null)}>
+            Đóng
+          </Button>,
+        ]}
         loading={detailLoading}
       >
         {selectedAttempt && (
           <div>
-            <Card size="small" style={{ marginBottom: 16, background: '#fafafa' }}>
-              <Row gutter={16}>
-                <Col span={6}>
-                  <Statistic title="Điểm số" value={selectedAttempt.total_score} precision={2} valueStyle={{ color: '#1677ff' }} />
-                </Col>
-                <Col span={6}>
-                  <Statistic title="Số câu đúng" value={selectedAttempt.correct_count} suffix={`/ ${selectedAttempt.total_questions}`} />
-                </Col>
-                <Col span={6}>
-                  <Statistic title="Vi phạm quy chế" value={selectedAttempt.violation_count} valueStyle={{ color: selectedAttempt.violation_count > 0 ? '#ff4d4f' : '#52c41a' }} />
-                </Col>
-                <Col span={6}>
-                  <Statistic title="Trạng thái" value={selectedAttempt.status} />
-                </Col>
-              </Row>
-            </Card>
+            <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
+              <Col xs={12} sm={6}>
+                <StatCard
+                  icon={<TrophyOutlined />}
+                  tone="blue"
+                  value={
+                    selectedAttempt.total_score !== null
+                      ? Number(selectedAttempt.total_score).toFixed(2)
+                      : '—'
+                  }
+                  label="Điểm số"
+                />
+              </Col>
+              <Col xs={12} sm={6}>
+                <StatCard
+                  icon={<CheckCircleOutlined />}
+                  tone="green"
+                  value={`${selectedAttempt.correct_count} / ${selectedAttempt.total_questions}`}
+                  label="Số câu đúng"
+                />
+              </Col>
+              <Col xs={12} sm={6}>
+                <StatCard
+                  icon={<ExclamationCircleOutlined />}
+                  tone={selectedAttempt.violation_count > 0 ? 'red' : 'green'}
+                  value={selectedAttempt.violation_count}
+                  label="Vi phạm quy chế"
+                />
+              </Col>
+              <Col xs={12} sm={6}>
+                <StatCard
+                  icon={<ClockCircleOutlined />}
+                  tone="purple"
+                  value={
+                    (ATTEMPT_STATUS_META[selectedAttempt.status] || {}).label ||
+                    selectedAttempt.status
+                  }
+                  label="Trạng thái"
+                />
+              </Col>
+            </Row>
 
             {selectedAttempt.cheat_logs && selectedAttempt.cheat_logs.length > 0 && (
               <Alert
                 type="warning"
                 showIcon
-                message={`Lịch sử ghi nhận vi phạm (${selectedAttempt.cheat_logs.length} lần)`}
+                title={`Lịch sử ghi nhận vi phạm (${selectedAttempt.cheat_logs.length} lần)`}
                 description={
                   <ul style={{ margin: 0, paddingLeft: 16 }}>
                     {selectedAttempt.cheat_logs.map((log) => (
                       <li key={log.id}>
-                        {new Date(log.detected_at).toLocaleTimeString('vi-VN')}: Hành vi [<b>{log.violation_type}</b>] - {log.details || 'Rời màn hình thi'}
+                        {new Date(log.detected_at).toLocaleTimeString('vi-VN')}: Hành vi [
+                        <strong>{log.violation_type}</strong>] –{' '}
+                        {log.details || 'Rời màn hình thi'}
                       </li>
                     ))}
                   </ul>
@@ -600,46 +901,55 @@ export default function ExamReportPage() {
               />
             )}
 
-            <Title level={5}>Chi tiết bài làm từng câu</Title>
+            <h4 style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 12 }}>
+              Chi tiết bài làm từng câu
+            </h4>
             {(selectedAttempt.questions || []).map((q, idx) => (
               <Card
                 key={q.question_id}
                 size="small"
+                className="app-card"
                 style={{
                   marginBottom: 12,
-                  borderColor: q.is_correct ? '#b7eb8f' : '#ffa39e',
+                  borderColor: q.is_correct ? '#86efac' : '#fecaca',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                  <b>Câu {idx + 1}: ({q.score_earned} / {q.max_score} điểm)</b>
-                  {q.is_correct ? (
-                    <Tag color="success">Đúng</Tag>
-                  ) : (
-                    <Tag color="error">Sai</Tag>
-                  )}
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    marginBottom: 8,
+                  }}
+                >
+                  <strong style={{ color: 'var(--text-primary)' }}>
+                    Câu {idx + 1} ({q.score_earned} / {q.max_score} điểm)
+                  </strong>
+                  <span className={`app-pill ${q.is_correct ? 'app-pill--green' : 'app-pill--red'}`}>
+                    {q.is_correct ? 'Đúng' : 'Sai'}
+                  </span>
                 </div>
 
                 <MathContent content={q.content} />
 
-                <div style={{ marginTop: 8 }}>
+                <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
                   {q.options.map((opt) => {
                     const isSelected = opt.id === q.selected_option_id;
                     const isAnswer = opt.is_correct;
+                    const boxCls = isAnswer
+                      ? 'option-mini-box is-correct'
+                      : isSelected
+                      ? 'option-mini-box is-wrong'
+                      : 'option-mini-box';
                     return (
-                      <div
-                        key={opt.id}
-                        style={{
-                          padding: '4px 8px',
-                          borderRadius: 4,
-                          marginBottom: 4,
-                          background: isSelected && isAnswer ? '#d9f7be' : isSelected ? '#ffccc7' : isAnswer ? '#f6ffed' : 'transparent',
-                          fontWeight: isSelected ? 'bold' : 'normal',
-                        }}
-                      >
-                        <Space>
-                          <div>{opt.display_label}. <MathContent content={opt.content} /></div>
-                          {isSelected && <Tag color="blue">Thí sinh chọn</Tag>}
-                          {isAnswer && <Tag color="green">Đáp án đúng</Tag>}
+                      <div key={opt.id} className={boxCls}>
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <strong>{opt.display_label}. </strong>
+                          <MathContent content={opt.content} />
+                        </div>
+                        <Space size={6} style={{ flexShrink: 0 }}>
+                          {isSelected && <span className="app-pill app-pill--blue">Thí sinh chọn</span>}
+                          {isAnswer && <span className="app-pill app-pill--green">Đáp án đúng</span>}
                         </Space>
                       </div>
                     );
@@ -647,8 +957,9 @@ export default function ExamReportPage() {
                 </div>
 
                 {q.explanation && (
-                  <div style={{ marginTop: 8, fontSize: 13, color: '#595959', fontStyle: 'italic' }}>
-                    <b>Lời giải: </b> <MathContent content={q.explanation} />
+                  <div className="explanation-box">
+                    <strong>Lời giải: </strong>
+                    <MathContent content={q.explanation} />
                   </div>
                 )}
               </Card>
@@ -659,4 +970,3 @@ export default function ExamReportPage() {
     </div>
   );
 }
-

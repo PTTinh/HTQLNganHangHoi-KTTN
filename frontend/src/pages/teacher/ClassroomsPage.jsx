@@ -1,56 +1,68 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Table,
   Button,
   Card,
   Space,
-  Tag,
   Modal,
   Form,
   Input,
   Select,
   Drawer,
   message,
-  Typography,
   Popconfirm,
-  Badge,
   Tabs,
   Switch,
-  Statistic,
-  Row,
-  Col,
+  Empty,
+  Grid,
 } from 'antd';
 import {
-  TeamOutlined,
-  PlusOutlined,
+  BarChartOutlined,
+  BookOutlined,
   CopyOutlined,
-  UserAddOutlined,
-  CheckOutlined,
-  StopOutlined,
   DeleteOutlined,
   DownloadOutlined,
-  TableOutlined,
-  SettingOutlined,
+  ExclamationCircleOutlined,
+  FileTextOutlined,
+  PlusOutlined,
   ReloadOutlined,
+  SearchOutlined,
+  TeamOutlined,
+  UserAddOutlined,
 } from '@ant-design/icons';
 import api from '../../api/client';
+import PageHeader from '../../components/PageHeader';
+import StatCard from '../../components/StatCard';
+import { getAvatarColor, getInitials } from '../../utils/ui';
 
-const { Title, Text, Paragraph } = Typography;
+const MEMBER_STATUS_META = {
+  approved: { label: 'Đã duyệt', cls: 'app-pill--green' },
+  pending: { label: 'Chờ duyệt', cls: 'app-pill--amber' },
+  blocked: { label: 'Đã chặn', cls: 'app-pill--red' },
+};
 
 export default function ClassroomsPage() {
+  const screens = Grid.useBreakpoint();
   const [classrooms, setClassrooms] = useState([]);
   const [subjects, setSubjects] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [search, setSearch] = useState('');
+  const [yearFilter, setYearFilter] = useState('');
 
   // Create classroom modal
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [form] = Form.useForm();
 
   // Classroom detail drawer
   const [selectedClass, setSelectedClass] = useState(null);
   const [members, setMembers] = useState([]);
+  const [memberSearch, setMemberSearch] = useState('');
   const [drawerLoading, setDrawerLoading] = useState(false);
   const [drawerTab, setDrawerTab] = useState('members');
+  const [savingSetting, setSavingSetting] = useState(false);
+  const [updatingMemberId, setUpdatingMemberId] = useState(null);
 
   // Gradebook state
   const [gradebook, setGradebook] = useState(null);
@@ -63,11 +75,14 @@ export default function ClassroomsPage() {
 
   const fetchClassrooms = useCallback(async () => {
     setLoading(true);
+    setErrorMsg('');
     try {
       const res = await api.get('/teacher/classrooms', { params: { all: true } });
-      setClassrooms(res.data);
-    } catch {
-      message.error('Không thể tải danh sách lớp học.');
+      setClassrooms(res.data || []);
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Không thể tải danh sách lớp học.';
+      setErrorMsg(msg);
+      message.error(msg);
     } finally {
       setLoading(false);
     }
@@ -76,7 +91,7 @@ export default function ClassroomsPage() {
   const fetchSubjects = useCallback(async () => {
     try {
       const res = await api.get('/subjects', { params: { all: true } });
-      setSubjects(res.data);
+      setSubjects(res.data || []);
     } catch (err) {
       console.error(err);
     }
@@ -89,6 +104,40 @@ export default function ClassroomsPage() {
     }, 0);
     return () => clearTimeout(load);
   }, [fetchClassrooms, fetchSubjects]);
+
+  const academicYears = useMemo(() => {
+    const set = new Set(classrooms.map((c) => c.academic_year).filter(Boolean));
+    return Array.from(set);
+  }, [classrooms]);
+
+  const filteredClassrooms = useMemo(() => {
+    return classrooms.filter((c) => {
+      const q = search.trim().toLowerCase();
+      const matchSearch =
+        !q ||
+        c.name?.toLowerCase().includes(q) ||
+        c.class_code?.toLowerCase().includes(q) ||
+        c.subject?.name?.toLowerCase().includes(q);
+      const matchYear = !yearFilter || c.academic_year === yearFilter;
+      return matchSearch && matchYear;
+    });
+  }, [classrooms, search, yearFilter]);
+
+  const filteredMembers = useMemo(() => {
+    const q = memberSearch.trim().toLowerCase();
+    if (!q) return members;
+    return members.filter(
+      (m) =>
+        m.student?.full_name?.toLowerCase().includes(q) ||
+        m.student?.email?.toLowerCase().includes(q) ||
+        m.student?.student_code?.toLowerCase().includes(q)
+    );
+  }, [members, memberSearch]);
+
+  const totalStudentsSum = useMemo(
+    () => filteredClassrooms.reduce((acc, c) => acc + (c.total_students || 0), 0),
+    [filteredClassrooms]
+  );
 
   const fetchGradebook = async (classroomId) => {
     setGradebookLoading(true);
@@ -123,6 +172,7 @@ export default function ClassroomsPage() {
   };
 
   const handleCreate = async (values) => {
+    setCreating(true);
     try {
       await api.post('/teacher/classrooms', values);
       message.success('Tạo lớp học thành công!');
@@ -131,17 +181,21 @@ export default function ClassroomsPage() {
       fetchClassrooms();
     } catch (err) {
       message.error(err.response?.data?.message || 'Không thể tạo lớp học.');
+    } finally {
+      setCreating(false);
     }
   };
 
   const handleOpenDrawer = async (classroom, initialTab = 'members') => {
     setSelectedClass(classroom);
     setDrawerTab(initialTab);
+    setMemberSearch('');
+    setGradebook(null);
     setDrawerLoading(true);
     try {
       const res = await api.get(`/teacher/classrooms/${classroom.id}`);
       setSelectedClass(res.data.classroom);
-      setMembers(res.data.members);
+      setMembers(res.data.members || []);
       if (initialTab === 'gradebook') {
         fetchGradebook(classroom.id);
       }
@@ -153,48 +207,62 @@ export default function ClassroomsPage() {
   };
 
   const handleUpdateMember = async (memberId, status) => {
+    if (!selectedClass) return;
+    setUpdatingMemberId(memberId);
     try {
       await api.patch(`/teacher/classrooms/${selectedClass.id}/members/${memberId}`, { status });
       message.success('Cập nhật thành viên thành công!');
       const res = await api.get(`/teacher/classrooms/${selectedClass.id}`);
-      setMembers(res.data.members);
+      setMembers(res.data.members || []);
       fetchClassrooms();
       if (gradebook) fetchGradebook(selectedClass.id);
     } catch {
       message.error('Thao tác thất bại.');
+    } finally {
+      setUpdatingMemberId(null);
     }
   };
 
   const handleToggleClassSetting = async (field, value) => {
+    if (!selectedClass) return;
+    setSavingSetting(true);
     try {
       await api.put(`/teacher/classrooms/${selectedClass.id}`, {
         name: selectedClass.name,
         academic_year: selectedClass.academic_year,
         [field]: value,
       });
-      setSelectedClass({ ...selectedClass, [field]: value });
+      setSelectedClass((prev) => (prev ? { ...prev, [field]: value } : prev));
       message.success('Cập nhật thiết lập lớp thành công!');
       fetchClassrooms();
     } catch {
       message.error('Không thể lưu thiết lập.');
+    } finally {
+      setSavingSetting(false);
     }
   };
 
   const handleAddStudents = async () => {
+    if (!selectedClass) return;
     if (!studentInput.trim()) {
       message.warning('Vui lòng nhập ít nhất một email hoặc MSSV!');
       return;
     }
-    const identifiers = studentInput.split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean);
+    const identifiers = studentInput
+      .split(/[\n,;]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
 
     setAddingStudents(true);
     try {
-      const res = await api.post(`/teacher/classrooms/${selectedClass.id}/add-students`, { identifiers });
+      const res = await api.post(`/teacher/classrooms/${selectedClass.id}/add-students`, {
+        identifiers,
+      });
       message.success(res.data.message);
       setIsAddStudentsOpen(false);
       setStudentInput('');
       const classRes = await api.get(`/teacher/classrooms/${selectedClass.id}`);
-      setMembers(classRes.data.members);
+      setMembers(classRes.data.members || []);
       fetchClassrooms();
     } catch (err) {
       message.error(err.response?.data?.message || 'Có lỗi xảy ra.');
@@ -203,9 +271,13 @@ export default function ClassroomsPage() {
     }
   };
 
-  const copyCode = (code) => {
-    navigator.clipboard.writeText(code);
-    message.success(`Đã sao chép mã lớp: ${code}`);
+  const copyCode = async (code) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      message.success(`Đã sao chép mã lớp: ${code}`);
+    } catch {
+      message.info(`Mã lớp: ${code}`);
+    }
   };
 
   const columns = [
@@ -214,26 +286,60 @@ export default function ClassroomsPage() {
       dataIndex: 'name',
       key: 'name',
       render: (name, r) => (
-        <a onClick={() => handleOpenDrawer(r)} style={{ fontWeight: 600 }}>
-          {name}
-        </a>
+        <div>
+          <button
+            type="button"
+            onClick={() => handleOpenDrawer(r)}
+            style={{
+              background: 'none',
+              border: 'none',
+              padding: 0,
+              fontWeight: 700,
+              color: 'var(--text-primary)',
+              cursor: 'pointer',
+              textAlign: 'left',
+              fontFamily: 'inherit',
+            }}
+          >
+            {name}
+          </button>
+          {r.academic_year && (
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+              Năm học: {r.academic_year}
+            </div>
+          )}
+        </div>
       ),
     },
     {
       title: 'Môn học',
       dataIndex: ['subject', 'name'],
       key: 'subject',
+      render: (s, r) => (
+        <div>
+          <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>{s || '—'}</span>
+          {r.subject?.code && (
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{r.subject.code}</div>
+          )}
+        </div>
+      ),
     },
     {
-      title: 'Mã lớp (Class Code)',
+      title: 'Mã lớp',
       dataIndex: 'class_code',
       key: 'class_code',
+      width: 145,
       render: (code) => (
-        <Space>
-          <Tag color="cyan" style={{ fontSize: 14, padding: '2px 8px', fontWeight: 'bold' }}>
-            {code}
-          </Tag>
-          <Button size="small" type="text" icon={<CopyOutlined />} onClick={() => copyCode(code)} />
+        <Space size={4}>
+          <span className="classroom-code-pill">{code}</span>
+          <Button
+            size="small"
+            type="text"
+            icon={<CopyOutlined style={{ fontSize: 13, color: 'var(--text-muted)' }} />}
+            onClick={() => copyCode(code)}
+            aria-label={`Sao chép mã lớp ${code}`}
+            title="Sao chép mã lớp"
+          />
         </Space>
       ),
     },
@@ -241,40 +347,58 @@ export default function ClassroomsPage() {
       title: 'Chế độ duyệt',
       dataIndex: 'require_approval',
       key: 'require_approval',
+      width: 135,
       render: (req) => (
-        <Tag color={req ? 'orange' : 'default'}>
-          {req ? 'Cần GV duyệt' : 'Vào thẳng'}
-        </Tag>
+        <span className={`app-pill ${req ? 'app-pill--amber' : 'app-pill--green'}`}>
+          {req ? 'Cần duyệt' : 'Tự động'}
+        </span>
       ),
     },
     {
       title: 'Học sinh',
       key: 'students',
+      width: 145,
       render: (_, r) => (
-        <Space>
-          <span>{r.total_students || 0} học sinh</span>
+        <Space size={6} wrap>
+          <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>
+            {r.total_students || 0} HS
+          </span>
           {r.pending_students > 0 && (
-            <Badge count={`${r.pending_students} chờ duyệt`} style={{ backgroundColor: '#faad14' }} />
+            <span className="app-pill app-pill--amber">{r.pending_students} chờ</span>
           )}
         </Space>
       ),
     },
     {
-      title: 'Kỳ thi đã giao',
+      title: 'Kỳ thi',
       dataIndex: 'exams_count',
       key: 'exams_count',
-      render: (c) => `${c || 0} đề thi`,
+      width: 105,
+      render: (c) => (
+        <span className="app-pill app-pill--slate">{c || 0} đề thi</span>
+      ),
     },
     {
       title: 'Hành động',
       key: 'actions',
+      width: 215,
       align: 'right',
       render: (_, r) => (
-        <Space>
-          <Button size="small" icon={<TableOutlined />} onClick={() => handleOpenDrawer(r, 'gradebook')}>
+        <Space size={6}>
+          <Button
+            size="small"
+            className="pill-btn pill-btn--blue"
+            icon={<BarChartOutlined />}
+            onClick={() => handleOpenDrawer(r, 'gradebook')}
+          >
             Sổ điểm
           </Button>
-          <Button size="small" type="primary" ghost onClick={() => handleOpenDrawer(r, 'members')}>
+          <Button
+            size="small"
+            className="pill-btn pill-btn--blue"
+            icon={<TeamOutlined />}
+            onClick={() => handleOpenDrawer(r, 'members')}
+          >
             Thành viên
           </Button>
         </Space>
@@ -288,78 +412,97 @@ export default function ClassroomsPage() {
       dataIndex: ['student', 'full_name'],
       key: 'name',
       render: (name, r) => (
-        <Space direction="vertical" size={0}>
-          <span style={{ fontWeight: 500 }}>{name}</span>
-          <span style={{ fontSize: 12, color: '#8c8c8c' }}>{r.student?.email}</span>
-        </Space>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span
+            className="user-avatar-chip"
+            style={{ background: getAvatarColor(r.student?.email || name) }}
+          >
+            {getInitials(name)}
+          </span>
+          <div>
+            <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{name}</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{r.student?.email}</div>
+          </div>
+        </div>
       ),
     },
     {
       title: 'MSSV',
       dataIndex: ['student', 'student_code'],
       key: 'code',
-      render: (code) => code || '---',
+      width: 125,
+      render: (code) => code || '—',
     },
     {
       title: 'Trạng thái',
       dataIndex: 'status',
       key: 'status',
+      width: 125,
       render: (status) => {
-        const map = {
-          approved: { label: 'Đã duyệt', color: 'success' },
-          pending: { label: 'Chờ duyệt', color: 'warning' },
-          blocked: { label: 'Đã chặn', color: 'error' },
-        };
-        const s = map[status] || { label: status, color: 'default' };
-        return <Tag color={s.color}>{s.label}</Tag>;
+        const s = MEMBER_STATUS_META[status] || { label: status, cls: 'app-pill--slate' };
+        return <span className={`app-pill ${s.cls}`}>{s.label}</span>;
       },
     },
     {
       title: 'Hành động',
       key: 'actions',
+      width: 170,
       align: 'right',
-      render: (_, r) => (
-        <Space>
-          {r.status === 'pending' && (
-            <Button
-              size="small"
-              type="primary"
-              icon={<CheckOutlined />}
-              onClick={() => handleUpdateMember(r.id, 'approved')}
+      render: (_, r) => {
+        const isBusy = updatingMemberId === r.id;
+        return (
+          <Space size={6}>
+            {r.status === 'pending' && (
+              <Button
+                size="small"
+                className="pill-btn pill-btn--green"
+                loading={isBusy}
+                onClick={() => handleUpdateMember(r.id, 'approved')}
+              >
+                Duyệt
+              </Button>
+            )}
+            {r.status === 'approved' && (
+              <Button
+                size="small"
+                className="pill-btn pill-btn--amber"
+                loading={isBusy}
+                onClick={() => handleUpdateMember(r.id, 'blocked')}
+              >
+                Chặn
+              </Button>
+            )}
+            {r.status === 'blocked' && (
+              <Button
+                size="small"
+                className="pill-btn pill-btn--blue"
+                loading={isBusy}
+                onClick={() => handleUpdateMember(r.id, 'approved')}
+              >
+                Mở chặn
+              </Button>
+            )}
+            <Popconfirm
+              title="Xóa học sinh này khỏi lớp?"
+              onConfirm={() => handleUpdateMember(r.id, 'remove')}
+              okText="Xóa"
+              cancelText="Hủy"
             >
-              Duyệt
-            </Button>
-          )}
-          {r.status === 'approved' && (
-            <Button
-              size="small"
-              danger
-              icon={<StopOutlined />}
-              onClick={() => handleUpdateMember(r.id, 'blocked')}
-            >
-              Chặn
-            </Button>
-          )}
-          {r.status === 'blocked' && (
-            <Button
-              size="small"
-              onClick={() => handleUpdateMember(r.id, 'approved')}
-            >
-              Mở chặn
-            </Button>
-          )}
-          <Popconfirm
-            title="Xóa học sinh này khỏi lớp?"
-            onConfirm={() => handleUpdateMember(r.id, 'remove')}
-          >
-            <Button size="small" type="text" danger icon={<DeleteOutlined />} />
-          </Popconfirm>
-        </Space>
-      ),
+              <Button
+                size="small"
+                type="text"
+                danger
+                icon={<DeleteOutlined />}
+                aria-label="Xóa thành viên"
+                disabled={isBusy}
+              />
+            </Popconfirm>
+          </Space>
+        );
+      },
     },
   ];
 
-  // Dynamic Gradebook Matrix Columns
   const buildGradebookColumns = () => {
     if (!gradebook || !gradebook.exams) return [];
 
@@ -368,44 +511,47 @@ export default function ClassroomsPage() {
         title: 'MSSV',
         dataIndex: 'student_code',
         key: 'student_code',
-        fixed: 'left',
+        fixed: screens.lg ? 'left' : undefined,
         width: 110,
-        render: (code) => code || '---',
+        render: (code) => code || '—',
       },
       {
         title: 'Họ và tên',
         dataIndex: 'full_name',
         key: 'full_name',
-        fixed: 'left',
-        width: 170,
-        render: (name) => <span style={{ fontWeight: 600 }}>{name}</span>,
+        fixed: screens.lg ? 'left' : undefined,
+        width: 175,
+        render: (name) => (
+          <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{name}</span>
+        ),
       },
     ];
 
-    // Exam score columns
     gradebook.exams.forEach((exam) => {
       cols.push({
         title: (
           <div style={{ textAlign: 'center' }}>
-            <div style={{ fontWeight: 600 }}>{exam.title}</div>
-            <Text type="secondary" style={{ fontSize: 11 }}>
-              {exam.exam_code} • Thang {exam.total_score_scale}
-            </Text>
+            <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{exam.title}</div>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 400 }}>
+              {exam.exam_code} · Thang {exam.total_score_scale}
+            </div>
           </div>
         ),
         key: `exam_${exam.id}`,
-        width: 140,
+        width: 150,
         align: 'center',
         render: (_, row) => {
           const item = row.scores[exam.id];
           if (!item || item.score === null) {
-            return <span style={{ color: '#bfbfbf' }}>---</span>;
+            return <span style={{ color: '#94a3b8' }}>—</span>;
           }
           return (
             <div>
-              <b style={{ color: '#1677ff', fontSize: 14 }}>{Number(item.score).toFixed(2)}</b>
+              <strong style={{ color: 'var(--brand-primary)', fontSize: 14 }}>
+                {Number(item.score).toFixed(2)}
+              </strong>
               {item.attempts > 1 && (
-                <div style={{ fontSize: 11, color: '#8c8c8c' }}>({item.attempts} lượt)</div>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>({item.attempts} lượt)</div>
               )}
             </div>
           );
@@ -425,16 +571,22 @@ export default function ClassroomsPage() {
         title: 'Điểm TB tích lũy',
         dataIndex: 'cumulative_average',
         key: 'cumulative_average',
-        fixed: 'right',
-        width: 140,
+        fixed: screens.lg ? 'right' : undefined,
+        width: 148,
         align: 'center',
-        render: (avg) => (
+        render: (avg) =>
           avg !== null ? (
-            <Tag color={avg >= 8 ? 'green' : avg >= 5 ? 'blue' : 'red'} style={{ fontWeight: 'bold', fontSize: 13 }}>
+            <span
+              className={`app-pill ${
+                avg >= 8 ? 'app-pill--green' : avg >= 5 ? 'app-pill--blue' : 'app-pill--red'
+              }`}
+              style={{ fontSize: 13 }}
+            >
               {Number(avg).toFixed(2)}
-            </Tag>
-          ) : '---'
-        ),
+            </span>
+          ) : (
+            '—'
+          ),
       }
     );
 
@@ -442,34 +594,97 @@ export default function ClassroomsPage() {
   };
 
   return (
-    <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <div>
-          <Title level={3} style={{ margin: 0 }}>Quản lý Lớp học & Sổ điểm</Title>
-          <Text type="secondary">Cấu hình mã lớp, kiểm soát phê duyệt thành viên và sổ điểm ma trận toàn diện</Text>
-        </div>
-        <Button type="primary" icon={<PlusOutlined />} onClick={() => setIsCreateOpen(true)}>
-          Tạo lớp học mới
-        </Button>
-      </div>
-
-      <Table
-        dataSource={classrooms}
-        columns={columns}
-        rowKey="id"
-        loading={loading}
-        pagination={{ pageSize: 10 }}
+    <div className="teacher-page teacher-classrooms">
+      <PageHeader
+        title="Quản lý Lớp học & Sổ điểm"
+        subtitle="Tạo và quản lý lớp học, theo dõi thành viên và kết quả học tập."
+        extra={
+          <Space wrap>
+            <Button icon={<ReloadOutlined />} loading={loading} onClick={fetchClassrooms}>
+              Làm mới
+            </Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setIsCreateOpen(true)}>
+              Tạo lớp học mới
+            </Button>
+          </Space>
+        }
       />
 
-      {/* Modal Create Classroom */}
+      {errorMsg && (
+        <div role="alert" className="soft-banner soft-banner--red" style={{ marginBottom: 16 }}>
+          <div className="soft-banner-content">
+            <ExclamationCircleOutlined />
+            <span>{errorMsg}</span>
+          </div>
+          <Button size="small" onClick={fetchClassrooms}>
+            Thử lại
+          </Button>
+        </div>
+      )}
+
+      <div className="app-toolbar teacher-filterbar" style={{ marginBottom: 16 }}>
+        <Input
+          aria-label="Tìm kiếm lớp học, mã lớp, môn học"
+          placeholder="Tìm kiếm lớp học, mã lớp, môn học..."
+          prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          style={{ width: 290 }}
+          allowClear
+        />
+        <Select
+          placeholder="Tất cả học kỳ / năm học"
+          value={yearFilter || undefined}
+          onChange={(v) => setYearFilter(v || '')}
+          style={{ width: 220 }}
+          allowClear
+          options={[
+            { label: 'Tất cả học kỳ / năm học', value: '' },
+            ...academicYears.map((y) => ({ label: y, value: y })),
+          ]}
+        />
+      </div>
+
+      <Card
+        className="app-card"
+        variant="borderless"
+        title={`Các lớp học phụ trách · ${filteredClassrooms.length} lớp`}
+        extra={
+          <span className="app-pill app-pill--blue">{totalStudentsSum} học sinh</span>
+        }
+        styles={{ body: { padding: 0 } }}
+      >
+        <Table
+          className="app-table"
+          dataSource={filteredClassrooms}
+          columns={columns}
+          rowKey="id"
+          rowClassName={(record) => record.id === selectedClass?.id ? 'teacher-selected-row' : ''}
+          loading={loading}
+          scroll={{ x: 'max-content' }}
+          locale={{
+            emptyText: (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description="Chưa có lớp học nào phù hợp"
+              />
+            ),
+          }}
+          pagination={{
+            pageSize: 10,
+            showTotal: (total) => `Tổng cộng ${total} lớp · ${totalStudentsSum} học sinh`,
+          }}
+        />
+      </Card>
+
       <Modal
         title="Tạo lớp học mới"
         open={isCreateOpen}
         onCancel={() => setIsCreateOpen(false)}
         footer={null}
-        destroyOnClose
+        destroyOnHidden
       >
-        <Form form={form} layout="vertical" onFinish={handleCreate}>
+        <Form form={form} layout="vertical" requiredMark={false} onFinish={handleCreate}>
           <Form.Item
             name="subject_id"
             label="Môn học phụ trách"
@@ -499,17 +714,18 @@ export default function ClassroomsPage() {
             valuePropName="checked"
             initialValue={false}
           >
-            <Switch checkedChildren="Bật (cần duyệt)" unCheckedChildren="Tắt (vào thẳng)" />
+            <Switch checkedChildren="Cần duyệt" unCheckedChildren="Tự động" />
           </Form.Item>
 
-          <Paragraph type="secondary" style={{ fontSize: 13 }}>
-            * Hệ thống sẽ tự động cấp một <b>Mã lớp 6 ký tự</b> ngẫu nhiên để học sinh tự tham gia vào lớp.
-          </Paragraph>
+          <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 0 }}>
+            * Hệ thống sẽ tự động cấp một <strong>Mã lớp 6 ký tự</strong> ngẫu nhiên để học sinh tự
+            tham gia vào lớp.
+          </p>
 
-          <div style={{ textAlign: 'right', marginTop: 16 }}>
+          <div style={{ textAlign: 'right', marginTop: 20 }}>
             <Space>
               <Button onClick={() => setIsCreateOpen(false)}>Hủy</Button>
-              <Button type="primary" htmlType="submit">
+              <Button type="primary" htmlType="submit" loading={creating}>
                 Tạo lớp
               </Button>
             </Space>
@@ -517,19 +733,48 @@ export default function ClassroomsPage() {
         </Form>
       </Modal>
 
-      {/* Drawer Classroom Detail & Member Management / Gradebook */}
       <Drawer
-        title={selectedClass ? `Lớp: ${selectedClass.name} (${selectedClass.class_code})` : 'Chi tiết lớp'}
-        width={960}
+        rootClassName="classroom-detail-panel"
+        title={
+          selectedClass ? (
+            <div>
+              <div style={{ fontWeight: 700, fontSize: 17, color: 'var(--text-primary)' }}>
+                {selectedClass.name}
+              </div>
+              <div
+                style={{
+                  fontSize: 12.5,
+                  fontWeight: 500,
+                  color: 'var(--text-muted)',
+                  marginTop: 4,
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: '4px 12px',
+                }}
+              >
+                <span>Môn: {selectedClass.subject?.name || '—'}</span>
+                <span>Năm học: {selectedClass.academic_year || '—'}</span>
+                <span>Mã lớp: {selectedClass.class_code}</span>
+              </div>
+            </div>
+          ) : (
+            'Chi tiết lớp học'
+          )
+        }
+        size="min(1360px, 100vw)"
         open={Boolean(selectedClass)}
         onClose={() => {
           setSelectedClass(null);
           setGradebook(null);
         }}
         extra={
-          <Space>
+          <Space wrap>
             {drawerTab === 'members' && (
-              <Button type="primary" icon={<UserAddOutlined />} onClick={() => setIsAddStudentsOpen(true)}>
+              <Button
+                type="primary"
+                icon={<UserAddOutlined />}
+                onClick={() => setIsAddStudentsOpen(true)}
+              >
                 Thêm học sinh
               </Button>
             )}
@@ -543,27 +788,37 @@ export default function ClassroomsPage() {
       >
         {selectedClass && (
           <div>
-            <Card size="small" style={{ marginBottom: 16, background: '#f5f5f5' }}>
-              <Space split={<Text type="secondary">|</Text>} wrap>
-                <span>Môn: <b>{selectedClass.subject?.name}</b></span>
-                <span>Năm học: <b>{selectedClass.academic_year || '---'}</b></span>
+            <div className="soft-banner soft-banner--blue" style={{ marginBottom: 16 }}>
+              <div className="soft-banner-content" style={{ flexWrap: 'wrap' }}>
+                <BookOutlined />
                 <span>
-                  Mã lớp:{' '}
-                  <Tag color="cyan" style={{ fontSize: 15, fontWeight: 'bold' }}>
-                    {selectedClass.class_code}
-                  </Tag>
-                  <Button size="small" type="link" onClick={() => copyCode(selectedClass.class_code)}>
+                  Môn: <strong>{selectedClass.subject?.name || '—'}</strong>
+                </span>
+                <span>·</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  Mã lớp:
+                  <span className="classroom-code-pill">{selectedClass.class_code}</span>
+                  <Button
+                    size="small"
+                    type="link"
+                    style={{ padding: 0 }}
+                    onClick={() => copyCode(selectedClass.class_code)}
+                  >
                     Sao chép
                   </Button>
                 </span>
+                <span>·</span>
                 <span>
                   Duyệt vào lớp:{' '}
-                  <b>{selectedClass.require_approval ? 'Bật (Cần duyệt)' : 'Tắt (Vào thẳng)'}</b>
+                  <strong>
+                    {selectedClass.require_approval ? 'Cần GV duyệt' : 'Tự động vào lớp'}
+                  </strong>
                 </span>
-              </Space>
-            </Card>
+              </div>
+            </div>
 
             <Tabs
+              className="app-tabs"
               activeKey={drawerTab}
               onChange={(key) => {
                 setDrawerTab(key);
@@ -574,62 +829,88 @@ export default function ClassroomsPage() {
               items={[
                 {
                   key: 'members',
-                  label: (
-                    <span>
-                      <TeamOutlined />
-                      Danh sách học sinh ({members.length})
-                    </span>
-                  ),
+                  label: `Danh sách học sinh (${members.length})`,
                   children: (
-                    <Table
-                      dataSource={members}
-                      columns={memberColumns}
-                      rowKey="id"
-                      loading={drawerLoading}
-                      pagination={{ pageSize: 10 }}
-                      size="small"
-                    />
+                    <div>
+                      <div className="app-toolbar" style={{ marginBottom: 12 }}>
+                        <Input
+                          aria-label="Tìm kiếm học sinh theo tên, email hoặc MSSV"
+          placeholder="Tìm kiếm học sinh theo tên, email hoặc MSSV..."
+                          prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+                          value={memberSearch}
+                          onChange={(e) => setMemberSearch(e.target.value)}
+                          style={{ width: 300 }}
+                          allowClear
+                        />
+                      </div>
+
+                      <Table
+                        className="app-table"
+                        dataSource={filteredMembers}
+                        columns={memberColumns}
+                        rowKey="id"
+                        loading={drawerLoading}
+                        pagination={{ pageSize: 10 }}
+                        scroll={{ x: 'max-content' }}
+                        size="small"
+                        locale={{
+                          emptyText: (
+                            <Empty
+                              image={Empty.PRESENTED_IMAGE_SIMPLE}
+                              description="Lớp học chưa có thành viên nào"
+                            />
+                          ),
+                        }}
+                      />
+                    </div>
                   ),
                 },
                 {
                   key: 'gradebook',
-                  label: (
-                    <span>
-                      <TableOutlined />
-                      Sổ điểm tổng hợp (Gradebook)
-                    </span>
-                  ),
+                  label: 'Sổ điểm tổng hợp',
                   children: (
                     <div>
                       {gradebook && (
-                        <Row gutter={16} style={{ marginBottom: 16 }}>
-                          <Col span={8}>
-                            <Card size="small">
-                              <Statistic title="Sĩ số lớp" value={gradebook.summary?.student_count || 0} suffix="học sinh" />
-                            </Card>
-                          </Col>
-                          <Col span={8}>
-                            <Card size="small">
-                              <Statistic title="Số bài thi đã giao" value={gradebook.summary?.exam_count || 0} suffix="bài" />
-                            </Card>
-                          </Col>
-                          <Col span={8}>
-                            <Card size="small">
-                              <Statistic
-                                title="Điểm trung bình cả lớp"
-                                value={gradebook.summary?.class_average !== null ? gradebook.summary?.class_average : '---'}
-                                precision={2}
-                                valueStyle={{ color: '#1677ff' }}
-                              />
-                            </Card>
-                          </Col>
-                        </Row>
+                        <div className="classroom-gradebook-summary">
+                          <StatCard
+                            icon={<TeamOutlined />}
+                            tone="blue"
+                            value={`${gradebook.summary?.student_count || 0} HS`}
+                            label="Sĩ số lớp"
+                          />
+                          <StatCard
+                            icon={<FileTextOutlined />}
+                            tone="green"
+                            value={`${gradebook.summary?.exam_count || 0} bài`}
+                            label="Số bài thi đã giao"
+                          />
+                          <StatCard
+                            icon={<BarChartOutlined />}
+                            tone="purple"
+                            value={
+                              gradebook.summary?.class_average != null
+                                ? Number(gradebook.summary.class_average).toFixed(2)
+                                : '—'
+                            }
+                            label="Điểm trung bình cả lớp"
+                          />
+                        </div>
                       )}
 
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                        <Text type="secondary">
-                          * Điểm số được tính theo cơ chế riêng từng bài thi (Lấy điểm cao nhất / Lần cuối / Trung bình) và quy về thang 10.
-                        </Text>
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          marginBottom: 12,
+                          gap: 12,
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                          * Điểm số được tính theo cơ chế riêng từng bài thi (Cao nhất / Lần cuối /
+                          Trung bình) và quy về thang 10.
+                        </span>
                         <Button
                           size="small"
                           icon={<ReloadOutlined />}
@@ -641,6 +922,7 @@ export default function ClassroomsPage() {
                       </div>
 
                       <Table
+                        className="app-table"
                         dataSource={gradebook?.rows || []}
                         columns={buildGradebookColumns()}
                         rowKey="student_id"
@@ -649,41 +931,69 @@ export default function ClassroomsPage() {
                         scroll={{ x: 'max-content' }}
                         size="small"
                         bordered
+                        locale={{
+                          emptyText: (
+                            <Empty
+                              image={Empty.PRESENTED_IMAGE_SIMPLE}
+                              description="Chưa có dữ liệu điểm thi trong lớp này"
+                            />
+                          ),
+                        }}
                       />
                     </div>
                   ),
                 },
                 {
                   key: 'settings',
-                  label: (
-                    <span>
-                      <SettingOutlined />
-                      Cài đặt lớp
-                    </span>
-                  ),
+                  label: 'Cài đặt lớp',
                   children: (
-                    <div style={{ maxWidth: 500, padding: 16 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+                    <div style={{ maxWidth: 560, padding: '8px 0' }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 16,
+                          padding: '16px 0',
+                          borderBottom: '1px solid var(--border-subtle)',
+                        }}
+                      >
                         <div>
-                          <div style={{ fontWeight: 600 }}>Yêu cầu giáo viên phê duyệt khi vào lớp</div>
-                          <Text type="secondary" style={{ fontSize: 13 }}>
-                            Học sinh nhập mã lớp sẽ ở trạng thái chờ duyệt, không vào thẳng được đề thi ngay.
-                          </Text>
+                          <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+                            Yêu cầu giáo viên phê duyệt khi vào lớp
+                          </div>
+                          <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                            Học sinh nhập mã lớp sẽ ở trạng thái chờ duyệt, không vào thẳng được đề
+                            thi ngay.
+                          </div>
                         </div>
                         <Switch
+                          loading={savingSetting}
                           checked={selectedClass.require_approval}
                           onChange={(val) => handleToggleClassSetting('require_approval', val)}
                         />
                       </div>
 
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 16,
+                          padding: '16px 0',
+                        }}
+                      >
                         <div>
-                          <div style={{ fontWeight: 600 }}>Trạng thái lớp học</div>
-                          <Text type="secondary" style={{ fontSize: 13 }}>
-                            Đóng lớp sẽ ngăn học sinh mới tham gia hoặc làm các bài thi thuộc lớp này.
-                          </Text>
+                          <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+                            Trạng thái mở lớp học
+                          </div>
+                          <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                            Đóng lớp sẽ ngăn học sinh mới tham gia hoặc làm các bài thi thuộc lớp
+                            này.
+                          </div>
                         </div>
                         <Switch
+                          loading={savingSetting}
                           checked={selectedClass.is_active}
                           onChange={(val) => handleToggleClassSetting('is_active', val)}
                         />
@@ -697,7 +1007,6 @@ export default function ClassroomsPage() {
         )}
       </Drawer>
 
-      {/* Modal Add Students by MSSV/Email */}
       <Modal
         title="Thêm học sinh vào lớp học"
         open={isAddStudentsOpen}
@@ -707,10 +1016,12 @@ export default function ClassroomsPage() {
         okText="Thêm vào lớp"
         cancelText="Đóng"
       >
-        <p>Nhập danh sách Email hoặc Mã sinh viên (phân tách bằng dấu xuống dòng hoặc dấu phẩy):</p>
+        <p style={{ color: 'var(--text-secondary)', marginBottom: 10 }}>
+          Nhập danh sách Email hoặc Mã sinh viên (phân tách bằng dấu xuống dòng hoặc dấu phẩy):
+        </p>
         <Input.TextArea
           rows={6}
-          placeholder="student1@demo.vn&#10;student2@demo.vn&#10;SV2026003"
+          placeholder={'student1@demo.vn\nstudent2@demo.vn\nSV2026003'}
           value={studentInput}
           onChange={(e) => setStudentInput(e.target.value)}
         />

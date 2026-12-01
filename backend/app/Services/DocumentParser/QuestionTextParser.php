@@ -61,8 +61,9 @@ class QuestionTextParser
         $lines = preg_split('/\n/', $body, -1, PREG_SPLIT_OFFSET_CAPTURE);
         $headings = [];
         foreach ($lines as $index => [$line, $offset]) {
-            $heading = $this->heading(ltrim($line));
-            if ($heading === null || ($heading['requires_options'] && ! $this->hasFollowingOptions($lines, $index))) {
+            [$headingCandidate, $leadingBytes, $leadingImages] = $this->stripLeadingLineImages($line);
+            $heading = $this->heading($headingCandidate);
+            if ($heading === null || ($heading['requires_options'] && ! $this->hasFollowingOptions($lines, $index, $headingCandidate))) {
                 continue;
             }
             if ($heading['requires_options'] && $headings !== []) {
@@ -74,13 +75,13 @@ class QuestionTextParser
                     continue;
                 }
             }
-            $leadingBytes = strlen($line) - strlen(ltrim($line));
             $headings[] = [
                 'start' => $offset,
                 'content_start' => $offset + $leadingBytes + $heading['content_offset'],
                 'number' => $heading['number'],
                 'requires_options' => $heading['requires_options'],
                 'source_page' => $this->sourcePage($sourceBlocks, $offset + $leadingBytes),
+                'leading_images' => $leadingImages,
             ];
         }
         if ($headings === []) {
@@ -91,16 +92,43 @@ class QuestionTextParser
 
         $questions = [];
         $numbers = array_count_values(array_column($headings, 'number'));
+        $carryPrefix = '';
         foreach ($headings as $index => $heading) {
             $heading['duplicate_number'] = $numbers[$heading['number']] > 1;
             $start = $heading['content_start'];
             $length = ($headings[$index + 1]['start'] ?? strlen($body)) - $start;
-            $question = $this->parseQuestionBlock(substr($body, $start, $length), substr($boldMask, $start, $length), $heading, $answerKeys);
+            $rawBlock = substr($body, $start, $length);
+            $rawBoldMask = substr($boldMask, $start, $length);
+
+            $nextCarryPrefix = '';
+            if ($index + 1 < count($headings)) {
+                [$rawBlock, $rawBoldMask, $nextCarryPrefix] = $this->detachTrailingNextQuestionPrefix($rawBlock, $rawBoldMask);
+            }
+
+            $question = $this->parseQuestionBlock($rawBlock, $rawBoldMask, $heading, $answerKeys, $carryPrefix);
             $question['temp_id'] = 'q_'.($index + 1);
             $questions[] = $question;
+            $carryPrefix = $nextCarryPrefix;
         }
 
         return $questions;
+    }
+
+    /**
+     * Separate leading <img> tags before a heading so floating images on the heading line
+     * do not prevent question detection.
+     */
+    private function stripLeadingLineImages(string $line): array
+    {
+        $trimmed = ltrim($line);
+        $leadingBytes = strlen($line) - strlen($trimmed);
+        if (preg_match('/^(?<images>(?:<img\b[^>]*>[\t ]*)+)(?<rest>.*)$/iu', $trimmed, $matches)) {
+            $rest = ltrim($matches['rest']);
+
+            return [$rest, strlen($line) - strlen($rest), trim($matches['images'])];
+        }
+
+        return [$trimmed, $leadingBytes, null];
     }
 
     private function heading(string $line): ?array
@@ -133,13 +161,15 @@ class QuestionTextParser
         return null;
     }
 
-    private function hasFollowingOptions(array $lines, int $index): bool
+    private function hasFollowingOptions(array $lines, int $index, ?string $headingCandidate = null): bool
     {
-        $heading = $this->heading(ltrim($lines[$index][0]));
-        $following = substr(ltrim($lines[$index][0]), $heading['content_offset']);
+        $firstLine = $headingCandidate ?? ltrim($lines[$index][0]);
+        $heading = $this->heading($firstLine);
+        $following = substr($firstLine, $heading['content_offset']);
         for ($i = $index + 1; $i < count($lines); $i++) {
+            [$nextCandidate] = $this->stripLeadingLineImages($lines[$i][0]);
             $line = trim($lines[$i][0]);
-            if ($this->heading($line) !== null || preg_match('/^(?:Lời\s*giải|Giải\s*thích|Hướng\s*dẫn\s*giải)/iu', $line)) {
+            if ($this->heading($nextCandidate) !== null || preg_match('/^(?:Lời\s*giải|Giải\s*thích|Hướng\s*dẫn\s*giải)/iu', $line)) {
                 break;
             }
             $following .= "\n".$line;
@@ -235,7 +265,7 @@ class QuestionTextParser
         return [$text, $keys];
     }
 
-    private function parseQuestionBlock(string $raw, string $boldMask, array $heading, array $answerKeys): array
+    private function parseQuestionBlock(string $raw, string $boldMask, array $heading, array $answerKeys, string $carryPrefix = ''): array
     {
         $number = $heading['number'];
         $correctLabels = $answerKeys[$number] ?? [];
@@ -251,7 +281,13 @@ class QuestionTextParser
         }
 
         preg_match_all(self::OPTION_PATTERN, $raw, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
-        $content = $this->clean(substr($raw, 0, $matches[0][0][1] ?? strlen($raw)));
+        $stemContent = $this->clean(substr($raw, 0, $matches[0][0][1] ?? strlen($raw)));
+        $contentParts = array_filter([
+            trim($carryPrefix),
+            $stemContent,
+            trim((string) ($heading['leading_images'] ?? '')),
+        ], static fn (string $part): bool => $part !== '');
+        $content = implode("\n", $contentParts);
         $options = [];
         $styledLabels = [];
         foreach ($matches as $index => $match) {
@@ -342,5 +378,76 @@ class QuestionTextParser
     private function clean(string $text): string
     {
         return trim(str_replace('[[CORRECT]]', '', $text));
+    }
+
+    /**
+     * Detach standalone image lines or shared context prompts at the very end of a question block
+     * (after its last option) so they are prepended to the following question's stem.
+     */
+    private function detachTrailingNextQuestionPrefix(string $raw, string $boldMask): array
+    {
+        $hasExplanation = preg_match('/(?:^|\n)[\t ]*(?:Lời\s*giải|Giải\s*thích|Hướng\s*dẫn\s*giải)\s*[:.]?/iu', $raw) === 1;
+        if (preg_match_all(self::OPTION_PATTERN, $raw, $optMatches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE) === 0) {
+            return [$raw, $boldMask, ''];
+        }
+
+        $lastOpt = $optMatches[array_key_last($optMatches)];
+        $lastOptContentStart = $lastOpt[0][1] + strlen($lastOpt[0][0]);
+        $newlinePos = strpos($raw, "\n", $lastOptContentStart);
+        if ($newlinePos === false) {
+            return [$raw, $boldMask, ''];
+        }
+
+        $firstLineContent = $this->clean(substr($raw, $lastOptContentStart, $newlinePos - $lastOptContentStart));
+        $tailOffset = $newlinePos + 1;
+        $tail = substr($raw, $tailOffset);
+        $tailLines = preg_split('/\n/', $tail, -1, PREG_SPLIT_OFFSET_CAPTURE);
+
+        $detachLineIndex = null;
+        $sawContextIntro = false;
+
+        for ($i = count($tailLines) - 1; $i >= 0; $i--) {
+            $trimmed = trim($tailLines[$i][0]);
+            if ($trimmed === '') {
+                continue;
+            }
+
+            if ($this->isSharedContextIntroLine($trimmed)) {
+                $detachLineIndex = $i;
+                $sawContextIntro = true;
+
+                continue;
+            }
+
+            if ($this->isStandaloneImageLine($trimmed)) {
+                $detachLineIndex = $i;
+
+                continue;
+            }
+
+            break;
+        }
+
+        if ($detachLineIndex === null || ($hasExplanation && ! $sawContextIntro) || (! $sawContextIntro && $firstLineContent === '')) {
+            return [$raw, $boldMask, ''];
+        }
+
+        $detachStart = $tailOffset + $tailLines[$detachLineIndex][1];
+        $detached = trim(substr($raw, $detachStart));
+
+        return [substr($raw, 0, $detachStart), substr($boldMask, 0, $detachStart), $detached];
+    }
+
+    private function isStandaloneImageLine(string $trimmedLine): bool
+    {
+        return preg_match('/^(?:[\t ]*<img\b[^>]*>[\t ]*)+$/iu', $trimmedLine) === 1;
+    }
+
+    private function isSharedContextIntroLine(string $trimmedLine): bool
+    {
+        return preg_match(
+            '/^(?:(?:Dùng|Sử\s*dụng)\s+(?:ngữ\s*liệu|thông\s*tin|dữ\s*liệu|đoạn\s*văn|bảng|đồ\s*thị|hình)|(?:Đọc|Quan\s*sát|Dựa\s*vào)\s+(?:đoạn\s*văn|ngữ\s*liệu|bài\s*đọc|hình|bảng|đồ\s*thị|sơ\s*đồ)|(?:Ngữ\s*liệu|Đoạn\s*trích)\s*(?:\d*\s*)?[:.]|Read\s+the\s+following\b)|\btrả\s*lời\s+(?:các\s+)?câu(?:\s*hỏi)?\s*\d+/iu',
+            $trimmedLine,
+        ) === 1;
     }
 }

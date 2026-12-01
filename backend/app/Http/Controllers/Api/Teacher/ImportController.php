@@ -6,6 +6,7 @@ use App\Enums\Difficulty;
 use App\Enums\ExamType;
 use App\Enums\ReviewMode;
 use App\Http\Controllers\Controller;
+use App\Models\Classroom;
 use App\Models\DocumentImport;
 use App\Models\Exam;
 use App\Models\ExamClassroom;
@@ -72,13 +73,42 @@ class ImportController extends Controller
         return response()->json([
             'import_id' => $import->id,
             'original_filename' => $import->original_filename,
-            'file_url' => $import->file_path ? Storage::disk('public')->url($import->file_path) : null,
+            'file_url' => $import->file_path ? "/api/teacher/imports/{$import->id}/file" : null,
             'file_type' => $import->file_type,
             'draft_questions' => $draftQuestions,
             'total_parsed' => count($draftQuestions),
             'error_count' => count(array_filter($draftQuestions, fn ($q) => ! empty($q['has_error']))),
             'saved_at' => $import->draft_data['saved_at'] ?? null,
         ]);
+    }
+
+    /**
+     * Stream the original uploaded DOCX/PDF file only to the owning teacher or an admin.
+     */
+    public function downloadFile(Request $request, int $id)
+    {
+        $import = DocumentImport::findOrFail($id);
+
+        if ($request->user()->isTeacher() && $import->uploaded_by !== $request->user()->id) {
+            return response()->json(['message' => 'Bạn không sở hữu bản bóc tách này.'], 403);
+        }
+
+        if (! $import->file_path) {
+            return response()->json(['message' => 'Không tìm thấy tệp gốc.'], 404);
+        }
+
+        $disk = null;
+        if (Storage::disk('local')->exists($import->file_path)) {
+            $disk = 'local';
+        } elseif (Storage::disk('public')->exists($import->file_path)) {
+            $disk = 'public';
+        }
+
+        if (! $disk) {
+            return response()->json(['message' => 'Tệp gốc không tồn tại trên hệ thống lưu trữ.'], 404);
+        }
+
+        return Storage::disk($disk)->response($import->file_path, $import->original_filename);
     }
 
     /**
@@ -121,8 +151,12 @@ class ImportController extends Controller
             return response()->json(['message' => 'Bạn không có quyền xóa bản ghi bóc tách này.'], 403);
         }
 
-        if ($import->file_path && Storage::disk('public')->exists($import->file_path)) {
-            Storage::disk('public')->delete($import->file_path);
+        if ($import->file_path) {
+            foreach (['local', 'public'] as $diskName) {
+                if (Storage::disk($diskName)->exists($import->file_path)) {
+                    Storage::disk($diskName)->delete($import->file_path);
+                }
+            }
         }
 
         if ($import->questions_count === 0) {
@@ -147,10 +181,9 @@ class ImportController extends Controller
         $originalFilename = $file->getClientOriginalName();
         $ext = strtolower($file->getClientOriginalExtension());
 
-        // Save original file to public storage
-        $storedPath = $file->storeAs('imports', uniqid('doc_').'.'.$ext, 'public');
-        $absolutePath = Storage::disk('public')->path($storedPath);
-        $fileUrl = Storage::disk('public')->url($storedPath);
+        // Store original document on private disk so answer keys inside source files are never public
+        $storedPath = $file->storeAs('imports', (string) Str::uuid().'.'.$ext, 'local');
+        $absolutePath = Storage::disk('local')->path($storedPath);
 
         // Create import record
         $import = DocumentImport::create([
@@ -160,6 +193,7 @@ class ImportController extends Controller
             'file_type' => $ext,
             'status' => 'draft',
         ]);
+        $fileUrl = "/api/teacher/imports/{$import->id}/file";
 
         try {
             if ($ext === 'docx') {
@@ -223,6 +257,18 @@ class ImportController extends Controller
             'create_exam.end_time' => 'required_with:create_exam|date|after:create_exam.start_time',
             'create_exam.review_mode' => ['nullable', Rule::enum(ReviewMode::class)],
         ]);
+
+        if (! empty($validated['create_exam']['classroom_id'])) {
+            $classroom = Classroom::findOrFail($validated['create_exam']['classroom_id']);
+            if ($request->user()->isTeacher() && $classroom->teacher_id !== $request->user()->id) {
+                return response()->json(['message' => 'Bạn chỉ có quyền giao đề thi cho lớp học do chính mình phụ trách.'], 403);
+            }
+            if ((int) $classroom->subject_id !== (int) $validated['create_exam']['subject_id']) {
+                throw ValidationException::withMessages([
+                    'create_exam.classroom_id' => ['Lớp học được chọn không thuộc môn học của kỳ thi.'],
+                ]);
+            }
+        }
 
         $createdQuestionIds = [];
         $createdExam = null;

@@ -36,6 +36,13 @@ class QuestionCategoryController extends Controller
             'name' => 'required|string|max:200',
         ]);
 
+        if (! empty($validated['parent_id'])) {
+            $parent = QuestionCategory::findOrFail($validated['parent_id']);
+            if ((int) $parent->subject_id !== (int) $validated['subject_id']) {
+                return response()->json(['message' => 'Danh mục cha phải thuộc cùng môn học.'], 422);
+            }
+        }
+
         $validated['created_by'] = $request->user()->id;
 
         $category = QuestionCategory::create($validated);
@@ -60,8 +67,18 @@ class QuestionCategoryController extends Controller
             'parent_id' => 'nullable|exists:question_categories,id',
         ]);
 
-        if (!empty($validated['parent_id']) && (int) $validated['parent_id'] === $id) {
-            return response()->json(['message' => 'Không thể đặt danh mục làm cha của chính nó.'], 422);
+        if (! empty($validated['parent_id'])) {
+            $parentId = (int) $validated['parent_id'];
+            if ($parentId === $id) {
+                return response()->json(['message' => 'Không thể đặt danh mục làm cha của chính nó.'], 422);
+            }
+            $parent = QuestionCategory::findOrFail($parentId);
+            if ((int) $parent->subject_id !== (int) $category->subject_id) {
+                return response()->json(['message' => 'Danh mục cha phải thuộc cùng môn học.'], 422);
+            }
+            if (in_array($parentId, $category->getAllDescendantIds(), true)) {
+                return response()->json(['message' => 'Không thể đặt danh mục con làm cha của danh mục hiện tại.'], 422);
+            }
         }
 
         $category->update($validated);
