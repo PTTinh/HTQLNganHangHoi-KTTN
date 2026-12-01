@@ -223,7 +223,8 @@
 }
 
 .ant-table-cell {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .ant-table-pagination {

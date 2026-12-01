@@ -5,6 +5,7 @@ import RoleGuard from './components/RoleGuard';
 import HomeRedirect from './components/HomeRedirect';
 import PageLoader from './components/PageLoader';
 import LoginPage from './pages/auth/LoginPage';
+import RegisterPage from './pages/auth/RegisterPage';
 
 // Lazy-loaded pages so students entering the exam room do not preload teacher/admin bundles
 const lazyPage = (loader) => (
@@ -17,6 +18,10 @@ export const router = createBrowserRouter([
   {
     path: '/login',
     element: <LoginPage />,
+  },
+  {
+    path: '/register',
+    element: <RegisterPage />,
   },
   {
     path: '/',

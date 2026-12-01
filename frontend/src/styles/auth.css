@@ -1,8 +1,16 @@
 /* ==========================================================================
-   Login Split Screen (Page 1)
+   Login & Register Split Screen
    ========================================================================== */
+.auth-page-layout {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-canvas);
+}
+
 .login-shell {
-  min-height: 100vh;
+  flex: 1 0 auto;
+  min-height: 100dvh;
   display: flex;
   background: var(--bg-canvas);
 }
@@ -68,27 +76,97 @@
   box-shadow: 0 12px 34px rgba(16, 34, 61, 0.08);
 }
 
-.login-demo-btn {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: 10px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--border-color);
-  background: #f8fafc;
-  color: var(--text-primary);
-  font-weight: 600;
-  font-size: 13px;
-  cursor: pointer;
-  min-height: 44px;
-  transition: all 0.15s ease;
+.auth-switch-row {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+  text-align: center;
+  font-size: 13.5px;
+  color: var(--text-muted);
 }
 
-.login-demo-btn:hover {
-  border-color: var(--brand-primary);
-  background: var(--brand-soft);
+.auth-switch-link {
+  font-weight: 600;
   color: var(--brand-primary);
+  text-decoration: none;
+}
+
+.auth-switch-link:hover {
+  color: var(--brand-primary-hover);
+  text-decoration: underline;
+}
+
+.auth-role-picker.ant-radio-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.auth-role-picker .ant-radio-button-wrapper {
+  height: auto;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px !important;
+  border: 1px solid var(--border-color) !important;
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.35;
+  padding-block: 6px;
+  padding-inline: 10px;
+  text-align: center;
+  background: #f8fafc;
+  color: var(--text-secondary);
+}
+
+.auth-role-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.auth-role-label .anticon {
+  flex-shrink: 0;
+}
+
+.auth-registration-policies {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.auth-policy-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.auth-policy-links button {
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.auth-terms-field.ant-form-item {
+  margin-bottom: 0;
+}
+
+.auth-role-picker .ant-radio-button-wrapper::before {
+  display: none !important;
+}
+
+.auth-role-picker .ant-radio-button-wrapper-checked {
+  background: var(--brand-soft) !important;
+  border-color: var(--brand-primary) !important;
+  color: var(--brand-primary) !important;
 }
 
 .login-mobile-brand {
@@ -101,16 +179,20 @@
 .login-hero-features { display: flex; flex-direction: column; gap: 18px; max-width: 460px; }
 .login-hero-feature > div { max-width: 340px; }
 .login-hero-feature-icon { width: 46px; height: 46px; }
-.login-shell { min-height: 100dvh; }
 .profile-card { height: 100%; }
 @media (min-width: 1024px) and (max-width: 1200px) {
   .login-hero { padding: 32px; }
   .login-workspace { opacity: .35; }
 }
+@media (max-width: 1023px) {
+  .login-shell { min-height: auto; }
+}
 @media (max-width: 767px) {
   .login-panel { padding: 24px 16px; }
   .login-form-card { box-shadow: var(--shadow-card); }
   .login-form-card .ant-input, .login-form-card input { font-size: 16px; }
-  .login-demo-btn { text-align: left; gap: 10px; font-size: 12px; }
+}
+@media (max-width: 420px) {
+  .auth-role-picker.ant-radio-group { grid-template-columns: 1fr; }
 }
 

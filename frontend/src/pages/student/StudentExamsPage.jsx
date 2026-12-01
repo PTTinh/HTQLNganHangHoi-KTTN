@@ -21,6 +21,7 @@ import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import api from '../../api/client';
 import PageHeader from '../../components/PageHeader';
+import { requestAppFullscreen } from '../../utils/fullscreen';
 
 export default function StudentExamsPage() {
   const navigate = useNavigate();
@@ -230,7 +231,10 @@ export default function StudentExamsPage() {
                 <button
                   type="button"
                   className="pill-btn pill-btn--amber"
-                  onClick={() => navigate(`/student/exam-room/${record.id}`)}
+                  onClick={() => {
+                    void requestAppFullscreen();
+                    navigate(`/student/exam-room/${record.id}`);
+                  }}
                 >
                   Tiếp tục thi <ArrowRightOutlined />
                 </button>
@@ -238,7 +242,10 @@ export default function StudentExamsPage() {
                 <button
                   type="button"
                   className="pill-btn pill-btn--blue"
-                  onClick={() => navigate(`/student/exam-room/${record.id}`)}
+                  onClick={() => {
+                    void requestAppFullscreen();
+                    navigate(`/student/exam-room/${record.id}`);
+                  }}
                 >
                   {latest ? 'Thi lại' : 'Vào thi'} <ArrowRightOutlined />
                 </button>
@@ -344,6 +351,7 @@ export default function StudentExamsPage() {
             onClick={() => {
               const exId = historyExam.id;
               setHistoryExam(null);
+              void requestAppFullscreen();
               navigate(`/student/exam-room/${exId}`);
             }}
           >

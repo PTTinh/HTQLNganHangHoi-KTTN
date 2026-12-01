@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Row, Col, Card, Table, Spin, Button, Empty } from 'antd';
+import { Row, Col, Card, Table, Spin, Button, Empty, Grid } from 'antd';
 import {
   ArrowRightOutlined,
   BookOutlined,
@@ -41,6 +41,8 @@ function StatProgressRow({ label, rightText, rightColor, percent, barColor }) {
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 8,
           marginBottom: 7,
           fontSize: 13.5,
         }}
@@ -82,6 +84,10 @@ export default function AdminDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const navigate = useNavigate();
+  const screens = Grid.useBreakpoint();
+  const isMobile = Object.keys(screens).length === 0
+    ? typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches
+    : !screens.md;
 
   const fetchStats = useCallback(async () => {
     setLoading(true);
@@ -133,6 +139,7 @@ export default function AdminDashboardPage() {
       title: 'Kỳ thi',
       dataIndex: 'title',
       key: 'title',
+      width: 240,
       render: (title, r) => (
         <div>
           <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{title}</div>
@@ -153,7 +160,7 @@ export default function AdminDashboardPage() {
     {
       title: 'Trạng thái',
       key: 'finished_count',
-      width: 140,
+      width: 155,
       align: 'right',
       render: (_, r) => (
         <span className="app-pill app-pill--green">
@@ -169,6 +176,7 @@ export default function AdminDashboardPage() {
       title: 'Thí sinh',
       dataIndex: ['student', 'full_name'],
       key: 'student',
+      width: 190,
       render: (name, record) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <span
@@ -190,6 +198,7 @@ export default function AdminDashboardPage() {
       title: 'Đề thi',
       dataIndex: ['exam', 'title'],
       key: 'exam',
+      width: 210,
       render: (title, record) => (
         <div>
           <div style={{ color: 'var(--text-primary)', fontWeight: 500 }}>{title || '—'}</div>
@@ -203,7 +212,7 @@ export default function AdminDashboardPage() {
       title: 'Kết quả',
       dataIndex: 'total_score',
       key: 'total_score',
-      width: 90,
+      width: 95,
       render: (score) =>
         score !== null && score !== undefined ? (
           <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{Number(score).toFixed(2)}</span>
@@ -215,7 +224,7 @@ export default function AdminDashboardPage() {
       title: 'Trạng thái',
       dataIndex: 'status',
       key: 'status',
-      width: 135,
+      width: 145,
       render: (status) => {
         const s = ATTEMPT_STATUS_MAP[status] || { label: status, cls: 'app-pill--slate' };
         return <span className={`app-pill ${s.cls}`}>{s.label}</span>;
@@ -395,7 +404,7 @@ export default function AdminDashboardPage() {
             variant="borderless"
             style={{ height: '100%' }}
             title={
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
                 <span><span className="admin-section-icon"><CalendarOutlined /></span>Các ca thi đang mở</span>
                 {!!live_exams?.length && <span className="app-pill app-pill--red">
                   <span className="app-pill-dot" />
@@ -410,19 +419,48 @@ export default function AdminDashboardPage() {
             }
             styles={{ body: { padding: 0 } }}
           >
-            <Table
-              className="app-table"
-              dataSource={live_exams || []}
-              columns={liveExamColumns}
-              rowKey="id"
-              pagination={false}
-              scroll={{ x: 460 }}
-              locale={{
-                emptyText: (
+            {isMobile ? (
+              live_exams && live_exams.length > 0 ? (
+                <div className="mobile-data-list">
+                  {live_exams.map((r) => (
+                    <div key={r.id} className="mobile-data-item">
+                      <div className="mobile-data-item-title">{r.title}</div>
+                      <div className="mobile-data-item-meta">
+                        <span style={{ fontWeight: 600, color: 'var(--brand-primary)' }}>{r.exam_code}</span> ·{' '}
+                        {r.subject?.name || 'Môn học'} · {r.teacher?.full_name || 'Giáo viên'}
+                      </div>
+                      <div className="mobile-data-item-footer">
+                        <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                          Đang làm: <strong style={{ color: 'var(--text-primary)' }}>{r.in_progress_count || 0}</strong>
+                        </span>
+                        <span className="app-pill app-pill--green">
+                          <span className="app-pill-dot" />
+                          Đang diễn ra ({r.finished_count || 0})
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div style={{ padding: 20 }}>
                   <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Hiện không có ca thi nào đang mở" />
-                ),
-              }}
-            />
+                </div>
+              )
+            ) : (
+              <Table
+                className="app-table"
+                dataSource={live_exams || []}
+                columns={liveExamColumns}
+                rowKey="id"
+                pagination={false}
+                scroll={{ x: 520 }}
+                locale={{
+                  emptyText: (
+                    <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Hiện không có ca thi nào đang mở" />
+                  ),
+                }}
+              />
+            )}
           </Card>
         </Col>
 
@@ -439,17 +477,68 @@ export default function AdminDashboardPage() {
             }
             styles={{ body: { padding: 0 } }}
           >
-            <Table
-              className="app-table"
-              dataSource={recent_attempts || []}
-              columns={attemptColumns}
-              rowKey="id"
-              pagination={false}
-              scroll={{ x: 540 }}
-              locale={{
-                emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có lượt thi nào gần đây" />,
-              }}
-            />
+            {isMobile ? (
+              recent_attempts && recent_attempts.length > 0 ? (
+                <div className="mobile-data-list">
+                  {recent_attempts.map((record) => {
+                    const statusMeta = ATTEMPT_STATUS_MAP[record.status] || {
+                      label: record.status,
+                      cls: 'app-pill--slate',
+                    };
+                    const scoreText =
+                      record.total_score !== null && record.total_score !== undefined
+                        ? `${Number(record.total_score).toFixed(2)} đ`
+                        : '—';
+                    return (
+                      <div key={record.id} className="mobile-data-item">
+                        <div className="mobile-data-item-top">
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                            <span
+                              className="user-avatar-chip"
+                              style={{ background: getAvatarColor(record.student?.student_code || record.student?.full_name) }}
+                            >
+                              {getInitials(record.student?.full_name)}
+                            </span>
+                            <div style={{ minWidth: 0 }}>
+                              <div className="mobile-data-item-title">{record.student?.full_name || '—'}</div>
+                              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                                {record.student?.student_code || '—'}
+                              </div>
+                            </div>
+                          </div>
+                          <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
+                            {scoreText}
+                          </span>
+                        </div>
+                        <div className="mobile-data-item-meta">
+                          {record.exam?.title || '—'} ·{' '}
+                          {record.exam?.exam_type === 'fixed' ? 'Đề cố định' : 'Ma trận'}
+                        </div>
+                        <div className="mobile-data-item-footer">
+                          <span className={`app-pill ${statusMeta.cls}`}>{statusMeta.label}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div style={{ padding: 20 }}>
+                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có lượt thi nào gần đây" />
+                </div>
+              )
+            ) : (
+              <Table
+                className="app-table"
+                dataSource={recent_attempts || []}
+                columns={attemptColumns}
+                rowKey="id"
+                pagination={false}
+                scroll={{ x: 640 }}
+                locale={{
+                  emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có lượt thi nào gần đây" />,
+                }}
+              />
+            )}
           </Card>
         </Col>
       </Row>

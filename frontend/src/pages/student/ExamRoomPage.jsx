@@ -31,6 +31,12 @@ import api from '../../api/client';
 import { ExamCapSvg } from '../../components/BrandLogo';
 import MathContent from '../../components/MathContent';
 import QuestionPalette from '../../components/QuestionPalette';
+import {
+  exitAppFullscreen,
+  getFullscreenElement,
+  isFullscreenSupported,
+  requestAppFullscreen,
+} from '../../utils/fullscreen';
 
 export default function ExamRoomPage() {
   const { examId } = useParams();
@@ -67,16 +73,67 @@ export default function ExamRoomPage() {
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [fullscreen, setFullscreen] = useState(() => Boolean(document.fullscreenElement));
+  const fullscreenSupported = isFullscreenSupported();
+  const [fullscreen, setFullscreen] = useState(() => Boolean(getFullscreenElement()));
   const completedRef = useRef(false);
+  const wasFullscreenRef = useRef(Boolean(getFullscreenElement()));
+  const fullscreenTransitionUntilRef = useRef(0);
 
-  const requestFullscreen = () => {
-    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-      document.documentElement.requestFullscreen().catch(() => {
-        message.info('Trình duyệt chưa cho phép toàn màn hình. Bạn có thể thử lại bằng nút bên trên.');
-      });
+  useEffect(() => {
+    // Allow initial fullscreen request triggered on the previous page to settle without false blur warnings.
+    fullscreenTransitionUntilRef.current = Date.now() + 2000;
+  }, []);
+
+  const requestFullscreen = useCallback(async ({ silent = false } = {}) => {
+    if (!isFullscreenSupported()) return false;
+    if (getFullscreenElement()) {
+      wasFullscreenRef.current = true;
+      setFullscreen(true);
+      return true;
     }
-  };
+
+    fullscreenTransitionUntilRef.current = Date.now() + 2500;
+    if (blurTimerRef.current) {
+      clearTimeout(blurTimerRef.current);
+      blurTimerRef.current = null;
+    }
+
+    const entered = await requestAppFullscreen();
+    if (entered || getFullscreenElement()) {
+      wasFullscreenRef.current = true;
+      setFullscreen(true);
+      fullscreenTransitionUntilRef.current = Date.now() + 1500;
+      window.focus?.();
+      return true;
+    }
+
+    fullscreenTransitionUntilRef.current = Date.now() + 400;
+    if (!silent) {
+      message.info('Trình duyệt chưa cho phép toàn màn hình. Bạn có thể thử lại bằng nút bên trên.');
+    }
+    return false;
+  }, []);
+
+  useEffect(() => {
+    if (paper) return undefined;
+    const syncFullscreen = () => {
+      const active = Boolean(getFullscreenElement());
+      setFullscreen(active);
+      wasFullscreenRef.current = active;
+      if (active) {
+        fullscreenTransitionUntilRef.current = Math.max(
+          fullscreenTransitionUntilRef.current,
+          Date.now() + 1500,
+        );
+      }
+    };
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    document.addEventListener('webkitfullscreenchange', syncFullscreen);
+    return () => {
+      document.removeEventListener('fullscreenchange', syncFullscreen);
+      document.removeEventListener('webkitfullscreenchange', syncFullscreen);
+    };
+  }, [paper]);
 
   useEffect(() => {
     if (!paper) return;
@@ -90,6 +147,7 @@ export default function ExamRoomPage() {
         if (data.status !== 'in_progress') {
           completedRef.current = true;
           localStorage.removeItem(localDraftKey);
+          void exitAppFullscreen();
           navigate(`/student/exam-result/${paper.attempt_id}`, { replace: true });
         } else {
           setRemainingSeconds(data.remaining_seconds);
@@ -109,6 +167,15 @@ export default function ExamRoomPage() {
 
   useEffect(() => {
     if (!paper) return;
+
+    const isInFullscreenTransition = () => Date.now() < fullscreenTransitionUntilRef.current;
+
+    const clearPendingBlur = () => {
+      if (blurTimerRef.current) {
+        clearTimeout(blurTimerRef.current);
+        blurTimerRef.current = null;
+      }
+    };
 
     const recordViolation = async (type, details) => {
       if (completedRef.current) return;
@@ -132,7 +199,10 @@ export default function ExamRoomPage() {
             title: 'Bài thi bị đình chỉ!',
             content: res.data.message,
             okText: 'Xem kết quả',
-            onOk: () => navigate(`/student/exam-result/${paper.attempt_id}`),
+            onOk: () => {
+              void exitAppFullscreen();
+              navigate(`/student/exam-result/${paper.attempt_id}`);
+            },
           });
         } else {
           setWarningModalText(res.data.message);
@@ -146,7 +216,10 @@ export default function ExamRoomPage() {
             title: 'Bài thi bị đình chỉ!',
             content: err.response.data.message,
             okText: 'Xem kết quả',
-            onOk: () => navigate(`/student/exam-result/${paper.attempt_id}`),
+            onOk: () => {
+              void exitAppFullscreen();
+              navigate(`/student/exam-result/${paper.attempt_id}`);
+            },
           });
         }
       }
@@ -154,44 +227,68 @@ export default function ExamRoomPage() {
 
     const handleVisibilityChange = () => {
       if (document.hidden) {
-        if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+        clearPendingBlur();
         recordViolation('tab_switch', 'Thí sinh chuyển sang tab hoặc cửa sổ khác');
       }
     };
 
     const handleWindowBlur = () => {
-      if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+      clearPendingBlur();
+      if (completedRef.current || isInFullscreenTransition()) return;
       blurTimerRef.current = setTimeout(() => {
-        if (!document.hidden && !document.hasFocus()) {
+        if (
+          !completedRef.current &&
+          !isInFullscreenTransition() &&
+          !document.hidden &&
+          !document.hasFocus()
+        ) {
           recordViolation('window_blur', 'Thí sinh rời tiêu điểm màn hình thi quá 3 giây');
         }
       }, 3000);
     };
 
-    const handleWindowFocus = () => {
-      if (blurTimerRef.current) {
-        clearTimeout(blurTimerRef.current);
-        blurTimerRef.current = null;
-      }
-    };
-
     const handleFullscreenChange = () => {
-      setFullscreen(Boolean(document.fullscreenElement));
-      if (!document.fullscreenElement) {
+      const active = Boolean(getFullscreenElement());
+      setFullscreen(active);
+
+      if (active) {
+        wasFullscreenRef.current = true;
+        fullscreenTransitionUntilRef.current = Math.max(
+          fullscreenTransitionUntilRef.current,
+          Date.now() + 1500,
+        );
+        clearPendingBlur();
+        window.focus?.();
+        return;
+      }
+
+      if (wasFullscreenRef.current && !isInFullscreenTransition() && !completedRef.current) {
+        wasFullscreenRef.current = false;
         recordViolation('exit_fullscreen', 'Thí sinh thoát chế độ toàn màn hình');
+      } else {
+        wasFullscreenRef.current = false;
       }
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('blur', handleWindowBlur);
-    window.addEventListener('focus', handleWindowFocus);
+    window.addEventListener('focus', clearPendingBlur);
+    document.addEventListener('pointerdown', clearPendingBlur, { passive: true });
+    document.addEventListener('touchstart', clearPendingBlur, { passive: true });
+    window.addEventListener('keydown', clearPendingBlur, { passive: true });
     document.addEventListener('fullscreenchange', handleFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
 
     return () => {
+      clearPendingBlur();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('blur', handleWindowBlur);
-      window.removeEventListener('focus', handleWindowFocus);
+      window.removeEventListener('focus', clearPendingBlur);
+      document.removeEventListener('pointerdown', clearPendingBlur);
+      document.removeEventListener('touchstart', clearPendingBlur);
+      window.removeEventListener('keydown', clearPendingBlur);
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
     };
   }, [paper, localDraftKey, navigate]);
 
@@ -405,6 +502,7 @@ export default function ExamRoomPage() {
       if (data.status !== 'in_progress') {
         completedRef.current = true;
         localStorage.removeItem(localDraftKey);
+        void exitAppFullscreen();
         navigate(`/student/exam-result/${paper.attempt_id}`, { replace: true });
         return;
       }
@@ -424,6 +522,7 @@ export default function ExamRoomPage() {
       });
       completedRef.current = true;
       localStorage.removeItem(localDraftKey);
+      void exitAppFullscreen();
       navigate(`/student/exam-result/${paper.attempt_id}`);
     } catch {
       setSyncStatus('error');
@@ -484,9 +583,7 @@ export default function ExamRoomPage() {
       completedRef.current = true;
       localStorage.removeItem(localDraftKey);
       message.success('Nộp bài thi thành công!');
-      if (document.fullscreenElement) {
-        document.exitFullscreen().catch(() => {});
-      }
+      await exitAppFullscreen();
       navigate(`/student/exam-result/${paper.attempt_id}`);
     } catch (err) {
       message.error(err.response?.data?.message || 'Có lỗi xảy ra khi nộp bài.');
@@ -527,7 +624,12 @@ export default function ExamRoomPage() {
             </Space>
           }
           open={true}
-          onOk={() => initExam(accessPassword)}
+          onOk={() => {
+            if (accessPassword.trim()) {
+              void requestFullscreen({ silent: true });
+            }
+            void initExam(accessPassword);
+          }}
           onCancel={() => navigate('/student/exams')}
           confirmLoading={passwordSubmitting}
           okText="Vào phòng thi"
@@ -553,7 +655,12 @@ export default function ExamRoomPage() {
               setAccessPassword(e.target.value);
               if (passwordError) setPasswordError('');
             }}
-            onPressEnter={() => initExam(accessPassword)}
+            onPressEnter={() => {
+              if (accessPassword.trim()) {
+                void requestFullscreen({ silent: true });
+              }
+              void initExam(accessPassword);
+            }}
           />
         </Modal>
       </div>
@@ -678,7 +785,7 @@ export default function ExamRoomPage() {
         </div>
       </Card>
 
-      {!fullscreen && document.fullscreenEnabled ? (
+      {!fullscreen && fullscreenSupported ? (
         <div
           className="soft-banner soft-banner--blue"
           style={{
@@ -691,9 +798,17 @@ export default function ExamRoomPage() {
           }}
         >
           <span>Bật chế độ toàn màn hình để tập trung làm bài thi và tránh ghi nhận thoát màn hình.</span>
-          <Button aria-label="Bật toàn màn hình" icon={<FullscreenOutlined />} onClick={requestFullscreen}>
+          <Button
+            aria-label="Bật toàn màn hình"
+            icon={<FullscreenOutlined />}
+            onClick={() => void requestFullscreen()}
+          >
             Bật toàn màn hình
           </Button>
+        </div>
+      ) : !fullscreenSupported ? (
+        <div className="soft-banner soft-banner--blue" style={{ marginBottom: 16, fontSize: 13 }}>
+          <span>Thiết bị này không hỗ trợ toàn màn hình trình duyệt. Vui lòng giữ nguyên tab làm bài và không chuyển sang ứng dụng khác.</span>
         </div>
       ) : null}
 
@@ -876,7 +991,7 @@ export default function ExamRoomPage() {
         open={warningModalOpen}
         onOk={() => {
           setWarningModalOpen(false);
-          requestFullscreen();
+          void requestFullscreen({ silent: true });
         }}
         okText="Tôi cam kết quay lại bài thi ngay"
         cancelButtonProps={{ style: { display: 'none' } }}

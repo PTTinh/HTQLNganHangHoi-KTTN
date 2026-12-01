@@ -24,6 +24,7 @@ import api from '../../api/client';
 import { useAuthStore } from '../../stores/authStore';
 import PageHeader from '../../components/PageHeader';
 import StatCard from '../../components/StatCard';
+import { requestAppFullscreen } from '../../utils/fullscreen';
 
 const FB_STATUS_META = {
   resolved: { label: 'Đã giải đáp', cls: 'app-pill--green' },
@@ -141,7 +142,10 @@ export default function StudentDashboardPage() {
           <button
             type="button"
             className="pill-btn pill-btn--blue"
-            onClick={() => navigate(`/student/exam-room/${r.id}`)}
+            onClick={() => {
+              void requestAppFullscreen();
+              navigate(`/student/exam-room/${r.id}`);
+            }}
           >
             Vào thi <ArrowRightOutlined />
           </button>

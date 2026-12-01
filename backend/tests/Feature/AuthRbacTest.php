@@ -128,5 +128,147 @@ class AuthRbacTest extends TestCase
         $response->assertStatus(201)
             ->assertJsonPath('classroom.id', $classroom->id);
     }
-}
 
+    public function test_user_can_register_as_student(): void
+    {
+        $response = $this->postJson('/api/auth/register', [
+            'full_name' => 'Nguyễn Văn Đăng Ký',
+            'email' => 'Student.New@demo.vn',
+            'role' => 'student',
+            'student_code' => 'SV2026999',
+            'password' => 'secret123',
+            'terms_accepted' => true,
+            'password_confirmation' => 'secret123',
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonStructure(['access_token', 'user' => ['id', 'full_name', 'email', 'role', 'student_code', 'status']])
+            ->assertJsonPath('user.email', 'student.new@demo.vn')
+            ->assertJsonPath('user.role', 'student')
+            ->assertJsonPath('user.student_code', 'SV2026999')
+            ->assertJsonPath('user.status', 'active');
+
+        $this->assertDatabaseHas('users', [
+            'email' => 'student.new@demo.vn',
+            'role' => 'student',
+            'student_code' => 'SV2026999',
+            'status' => 'active',
+        ]);
+    }
+
+    public function test_user_can_register_as_teacher_and_clears_student_code(): void
+    {
+        $response = $this->postJson('/api/auth/register', [
+            'full_name' => 'ThS. Trần Văn Giảng Viên',
+            'email' => 'teacher.new@demo.vn',
+            'role' => 'teacher',
+            'student_code' => 'SHOULD_BE_IGNORED',
+            'password' => 'secret123',
+            'terms_accepted' => true,
+            'password_confirmation' => 'secret123',
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('user.role', 'teacher')
+            ->assertJsonPath('user.student_code', null);
+
+        $this->assertDatabaseHas('users', [
+            'email' => 'teacher.new@demo.vn',
+            'role' => 'teacher',
+            'student_code' => null,
+            'status' => 'active',
+        ]);
+    }
+
+    public function test_public_registration_requires_terms_acceptance(): void
+    {
+        $payload = [
+            'full_name' => 'Nguyễn Văn Đăng Ký',
+            'email' => 'no-consent@demo.vn',
+            'role' => 'student',
+            'password' => 'secret123',
+            'password_confirmation' => 'secret123',
+        ];
+
+        $this->postJson('/api/auth/register', $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['terms_accepted']);
+
+        $this->postJson('/api/auth/register', array_merge($payload, [
+            'role' => 'teacher',
+            'terms_accepted' => false,
+        ]))->assertUnprocessable()
+            ->assertJsonValidationErrors(['terms_accepted']);
+
+        $this->assertDatabaseMissing('users', ['email' => $payload['email']]);
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    public function test_public_registration_rejects_admin_role(): void
+    {
+        $response = $this->postJson('/api/auth/register', [
+            'full_name' => 'Fake Admin',
+            'email' => 'fakeadmin@demo.vn',
+            'role' => 'admin',
+            'password' => 'secret123',
+            'terms_accepted' => true,
+            'password_confirmation' => 'secret123',
+        ]);
+
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['role']);
+
+        $this->assertDatabaseMissing('users', [
+            'email' => 'fakeadmin@demo.vn',
+        ]);
+    }
+
+    public function test_registration_validates_duplicates_confirmation_and_blank_student_code(): void
+    {
+        // First student with blank student_code
+        $this->postJson('/api/auth/register', [
+            'full_name' => 'Học sinh Một',
+            'email' => 'hs1@demo.vn',
+            'role' => 'student',
+            'student_code' => '   ',
+            'password' => 'secret123',
+            'terms_accepted' => true,
+            'password_confirmation' => 'secret123',
+        ])->assertStatus(201)
+            ->assertJsonPath('user.student_code', null);
+
+        // Second student also with blank student_code should succeed without unique collision
+        $this->postJson('/api/auth/register', [
+            'full_name' => 'Học sinh Hai',
+            'email' => 'hs2@demo.vn',
+            'role' => 'student',
+            'student_code' => '',
+            'password' => 'secret123',
+            'terms_accepted' => true,
+            'password_confirmation' => 'secret123',
+        ])->assertStatus(201)
+            ->assertJsonPath('user.student_code', null);
+
+        // Duplicate email rejected
+        $this->postJson('/api/auth/register', [
+            'full_name' => 'Trùng Email',
+            'email' => 'hs1@demo.vn',
+            'role' => 'student',
+            'password' => 'secret123',
+            'terms_accepted' => true,
+            'password_confirmation' => 'secret123',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['email']);
+
+        // Mismatched confirmation rejected
+        $this->postJson('/api/auth/register', [
+            'full_name' => 'Sai Mật Khẩu',
+            'email' => 'hs3@demo.vn',
+            'role' => 'student',
+            'password' => 'secret123',
+            'terms_accepted' => true,
+            'password_confirmation' => 'khongkhop',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['password']);
+    }
+}

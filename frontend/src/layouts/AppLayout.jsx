@@ -19,6 +19,7 @@ import {
 import { useAuthStore } from '../stores/authStore';
 import api from '../api/client';
 import BrandLogo, { ExamCapSvg } from '../components/BrandLogo';
+import AppFooter from '../components/AppFooter';
 import booksIllustration from '../assets/illustrations/books.svg';
 
 const { Header, Sider, Content, Footer } = Layout;
@@ -388,8 +389,8 @@ export default function AppLayout() {
           <Outlet />
         </Content>
 
-        <Footer className="app-footer">
-          Exam System · Hệ thống Ngân hàng Câu hỏi &amp; Thi Trắc nghiệm Trực tuyến ©2026
+        <Footer className="app-footer-wrap">
+          <AppFooter />
         </Footer>
       </Layout>
     </Layout>

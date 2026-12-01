@@ -26,6 +26,7 @@ import {
 } from '@ant-design/icons';
 import api from '../../api/client';
 import PageHeader from '../../components/PageHeader';
+import { requestAppFullscreen } from '../../utils/fullscreen';
 import { getAvatarColor, getInitials } from '../../utils/ui';
 
 const CARD_ACCENTS = ['#2269eb', '#7c3aed', '#059669', '#d97706'];
@@ -206,7 +207,10 @@ export default function StudentClassroomsPage() {
             <button
               type="button"
               className="pill-btn pill-btn--amber"
-              onClick={() => navigate(`/student/exam-room/${r.id}`)}
+              onClick={() => {
+                void requestAppFullscreen();
+                navigate(`/student/exam-room/${r.id}`);
+              }}
             >
               Tiếp tục thi
             </button>
@@ -217,7 +221,10 @@ export default function StudentClassroomsPage() {
             <button
               type="button"
               className="pill-btn pill-btn--blue"
-              onClick={() => navigate(`/student/exam-room/${r.id}`)}
+              onClick={() => {
+                void requestAppFullscreen();
+                navigate(`/student/exam-room/${r.id}`);
+              }}
             >
               Vào thi ngay
             </button>

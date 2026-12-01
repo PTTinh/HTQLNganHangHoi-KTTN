@@ -96,12 +96,14 @@ export default function SubjectsPage() {
       title: 'Tên môn học',
       dataIndex: 'name',
       key: 'name',
+      width: 190,
       render: (name) => <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{name}</span>,
     },
     {
       title: 'Mô tả',
       dataIndex: 'description',
       key: 'description',
+      width: 230,
       ellipsis: true,
       render: (desc) => <span style={{ color: 'var(--text-secondary)' }}>{desc || '—'}</span>,
     },
@@ -189,7 +191,7 @@ export default function SubjectsPage() {
           columns={columns}
           rowKey="id"
           loading={loading}
-          scroll={{ x: 760 }}
+          scroll={{ x: 960 }}
           locale={{
             emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có môn học nào" />,
           }}

@@ -465,7 +465,8 @@ export default function ExamsPage() {
             <Descriptions
               bordered
               size="small"
-              column={2}
+              column={{ xs: 1, sm: 2 }}
+              styles={{ label: { whiteSpace: 'nowrap', width: 112 } }}
               style={{ marginBottom: 18 }}
             >
               <Descriptions.Item label="Mã đề">
@@ -518,11 +519,11 @@ export default function ExamsPage() {
                     <strong style={{ color: 'var(--text-primary)' }}>
                       Câu {q.order} ({q.score} điểm)
                     </strong>
-                    <Space size={6}>
+                    <Space size={6} wrap style={{ maxWidth: '100%' }}>
                       <span className="app-pill app-pill--blue">
                         {DIFFICULTY_LABELS[q.difficulty] || q.difficulty}
                       </span>
-                      {q.category && <span className="app-pill app-pill--slate">{q.category}</span>}
+                      {q.category && <span className="app-pill app-pill--slate app-pill--wrap">{q.category}</span>}
                     </Space>
                   </div>
 

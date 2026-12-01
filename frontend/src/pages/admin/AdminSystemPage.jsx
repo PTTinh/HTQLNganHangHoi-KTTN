@@ -234,6 +234,7 @@ export default function AdminSystemPage() {
       title: 'Nội dung câu hỏi',
       dataIndex: 'content',
       key: 'content',
+      width: 260,
       render: (text) => (
         <div style={{ maxHeight: 78, overflow: 'hidden', color: 'var(--text-secondary)' }}>
           <MathContent content={text} />
@@ -316,6 +317,7 @@ export default function AdminSystemPage() {
       title: 'Tên lớp học',
       dataIndex: 'name',
       key: 'name',
+      width: 210,
       render: (text, r) => (
         <div>
           <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{text}</div>
@@ -329,6 +331,7 @@ export default function AdminSystemPage() {
       title: 'Giáo viên phụ trách',
       dataIndex: 'teacher',
       key: 'teacher',
+      width: 220,
       render: (teacher) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
           <span className="user-avatar-chip" style={{ width: 30, height: 30, fontSize: 11, background: getAvatarColor(teacher?.email || teacher?.full_name) }}>
@@ -429,6 +432,7 @@ export default function AdminSystemPage() {
       title: 'Chi tiết hành động',
       dataIndex: 'details',
       key: 'details',
+      width: 260,
       render: (d) => <span style={{ color: 'var(--text-secondary)' }}>{d}</span>,
     },
   ];
@@ -479,7 +483,7 @@ export default function AdminSystemPage() {
                     dataSource={pendingQuestions}
                     rowKey="id"
                     loading={loadingQuestions}
-                    scroll={{ x: 860 }}
+                    scroll={{ x: 1020 }}
                     locale={{
                       emptyText: (
                         <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có câu hỏi nào đang chờ kiểm duyệt" />
@@ -511,7 +515,7 @@ export default function AdminSystemPage() {
                   dataSource={classrooms}
                   rowKey="id"
                   loading={loadingClassrooms}
-                  scroll={{ x: 840 }}
+                  scroll={{ x: 980 }}
                   locale={{
                     emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có lớp học nào" />,
                   }}
@@ -587,7 +591,7 @@ export default function AdminSystemPage() {
                     dataSource={auditLogs}
                     rowKey="id"
                     loading={loadingLogs}
-                    scroll={{ x: 840 }}
+                    scroll={{ x: 1000 }}
                     locale={{
                       emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có nhật ký hoạt động" />,
                     }}

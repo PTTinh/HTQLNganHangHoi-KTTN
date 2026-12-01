@@ -230,6 +230,7 @@ export default function UsersPage() {
       title: 'Họ và tên',
       dataIndex: 'full_name',
       key: 'full_name',
+      width: 220,
       render: (name, r) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
           <span
@@ -238,7 +239,9 @@ export default function UsersPage() {
           >
             {getInitials(name)}
           </span>
-          <div style={{ minWidth: 0, fontWeight: 600, color: 'var(--text-primary)' }}>{name}</div>
+          <div style={{ minWidth: 0, flex: 1, fontWeight: 600, color: 'var(--text-primary)', wordBreak: 'break-word' }}>
+            {name}
+          </div>
         </div>
       ),
     },
@@ -247,21 +250,21 @@ export default function UsersPage() {
       dataIndex: 'email',
       key: 'email',
       ellipsis: true,
-      width: 200,
+      width: 210,
       render: (email) => <span style={{ color: 'var(--text-secondary)' }}>{email}</span>,
     },
     {
       title: 'MSSV',
       dataIndex: 'student_code',
       key: 'student_code',
-      width: 130,
+      width: 125,
       render: (code) => <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{code || '—'}</span>,
     },
     {
       title: 'Vai trò',
       dataIndex: 'role',
       key: 'role',
-      width: 150,
+      width: 145,
       render: (role) => {
         const meta = ROLE_META[role] || { label: role, cls: 'app-pill--slate' };
         return <span className={`app-pill ${meta.cls}`}>{meta.label}</span>;
@@ -271,7 +274,7 @@ export default function UsersPage() {
       title: 'Trạng thái',
       dataIndex: 'status',
       key: 'status',
-      width: 140,
+      width: 135,
       render: (status) => (
         <span className={`app-pill ${status === 'active' ? 'app-pill--green' : 'app-pill--red'}`}>
           <span className="app-pill-dot" />
@@ -282,7 +285,7 @@ export default function UsersPage() {
     {
       title: 'Hành động',
       key: 'actions',
-      width: 100,
+      width: 96,
       align: 'center',
       render: (_, r) => {
         const isActive = r.status === 'active';
@@ -446,7 +449,7 @@ export default function UsersPage() {
           columns={columns}
           rowKey="id"
           loading={loading}
-          scroll={{ x: 860 }}
+          scroll={{ x: 980 }}
           rowSelection={{
             selectedRowKeys,
             onChange: setSelectedRowKeys,

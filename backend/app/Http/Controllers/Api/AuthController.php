@@ -2,15 +2,75 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
+    public function register(Request $request): JsonResponse
+    {
+        $studentCodeInput = trim((string) $request->input('student_code', ''));
+        $roleInput = trim((string) $request->input('role', ''));
+
+        $request->merge([
+            'full_name' => trim((string) $request->input('full_name', '')),
+            'email' => strtolower(trim((string) $request->input('email', ''))),
+            'role' => $roleInput !== '' ? $roleInput : Role::Student->value,
+            'student_code' => $studentCodeInput !== '' ? $studentCodeInput : null,
+        ]);
+
+        $validated = $request->validate([
+            'full_name' => 'required|string|min:2|max:100',
+            'email' => 'required|email|max:150|unique:users,email',
+            'role' => ['required', Rule::in([Role::Student->value, Role::Teacher->value])],
+            'student_code' => 'nullable|string|max:50|unique:users,student_code',
+            'password' => 'required|string|min:6|max:100|confirmed',
+            'terms_accepted' => 'accepted',
+        ], [
+            'full_name.required' => 'Vui lòng nhập họ và tên.',
+            'full_name.min' => 'Họ và tên phải có ít nhất 2 ký tự.',
+            'full_name.max' => 'Họ và tên tối đa 100 ký tự.',
+            'email.required' => 'Vui lòng nhập địa chỉ email.',
+            'email.email' => 'Địa chỉ email không đúng định dạng.',
+            'email.unique' => 'Địa chỉ email này đã được đăng ký.',
+            'role.in' => 'Vai trò đăng ký chỉ hỗ trợ Học sinh hoặc Giáo viên.',
+            'student_code.max' => 'Mã học sinh / sinh viên tối đa 50 ký tự.',
+            'student_code.unique' => 'Mã học sinh / sinh viên này đã tồn tại trên hệ thống.',
+            'password.required' => 'Vui lòng nhập mật khẩu.',
+            'password.min' => 'Mật khẩu phải có ít nhất 6 ký tự.',
+            'password.confirmed' => 'Xác nhận mật khẩu không khớp.',
+            'terms_accepted.accepted' => 'Vui lòng đồng ý với Điều khoản sử dụng để đăng ký.',
+        ]);
+
+        $studentCode = $validated['role'] === Role::Teacher->value
+            ? null
+            : ($validated['student_code'] ?? null);
+
+        $user = User::create([
+            'full_name' => $validated['full_name'],
+            'email' => $validated['email'],
+            'password' => Hash::make($validated['password']),
+            'role' => $validated['role'],
+            'student_code' => $studentCode,
+            'status' => 'active',
+        ]);
+
+        $token = $user->createToken('auth_token')->plainTextToken;
+
+        return response()->json([
+            'message' => 'Đăng ký tài khoản thành công.',
+            'access_token' => $token,
+            'token_type' => 'Bearer',
+            'user' => $this->userPayload($user),
+        ], 201);
+    }
+
     public function login(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -20,7 +80,7 @@ class AuthController extends Controller
 
         $user = User::where('email', $validated['email'])->first();
 
-        if (!$user || !Hash::check($validated['password'], $user->password)) {
+        if (! $user || ! Hash::check($validated['password'], $user->password)) {
             throw ValidationException::withMessages([
                 'email' => ['Thông tin đăng nhập không chính xác.'],
             ]);
@@ -38,15 +98,7 @@ class AuthController extends Controller
             'message' => 'Đăng nhập thành công.',
             'access_token' => $token,
             'token_type' => 'Bearer',
-            'user' => [
-                'id' => $user->id,
-                'full_name' => $user->full_name,
-                'email' => $user->email,
-                'role' => $user->role->value,
-                'student_code' => $user->student_code,
-                'avatar_url' => $user->avatar_url,
-                'status' => $user->status,
-            ],
+            'user' => $this->userPayload($user),
         ]);
     }
 
@@ -61,18 +113,8 @@ class AuthController extends Controller
 
     public function me(Request $request): JsonResponse
     {
-        $user = $request->user();
-
         return response()->json([
-            'user' => [
-                'id' => $user->id,
-                'full_name' => $user->full_name,
-                'email' => $user->email,
-                'role' => $user->role->value,
-                'student_code' => $user->student_code,
-                'avatar_url' => $user->avatar_url,
-                'status' => $user->status,
-            ],
+            'user' => $this->userPayload($request->user()),
         ]);
     }
 
@@ -89,16 +131,21 @@ class AuthController extends Controller
 
         return response()->json([
             'message' => 'Cập nhật thông tin thành công.',
-            'user' => [
-                'id' => $user->id,
-                'full_name' => $user->full_name,
-                'email' => $user->email,
-                'role' => $user->role->value,
-                'student_code' => $user->student_code,
-                'avatar_url' => $user->avatar_url,
-                'status' => $user->status,
-            ],
+            'user' => $this->userPayload($user),
         ]);
+    }
+
+    private function userPayload(User $user): array
+    {
+        return [
+            'id' => $user->id,
+            'full_name' => $user->full_name,
+            'email' => $user->email,
+            'role' => $user->role instanceof Role ? $user->role->value : (string) $user->role,
+            'student_code' => $user->student_code,
+            'avatar_url' => $user->avatar_url,
+            'status' => $user->status,
+        ];
     }
 
     public function changePassword(Request $request): JsonResponse
@@ -110,7 +157,7 @@ class AuthController extends Controller
             'new_password' => 'required|string|min:6|confirmed',
         ]);
 
-        if (!Hash::check($validated['current_password'], $user->password)) {
+        if (! Hash::check($validated['current_password'], $user->password)) {
             throw ValidationException::withMessages([
                 'current_password' => ['Mật khẩu hiện tại không đúng.'],
             ]);
@@ -131,4 +178,3 @@ class AuthController extends Controller
         ]);
     }
 }
-
