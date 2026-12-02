@@ -112,8 +112,15 @@ class SendAccountMail implements ShouldBeEncrypted, ShouldQueue
         // Avoid persisting provider exceptions that may include recipient addresses.
         try {
             Mail::to($this->email)->send(new AccountMessage($subject, $body));
-        } catch (TransportExceptionInterface) {
-            throw new RuntimeException('Account email transport failed.');
+        } catch (TransportExceptionInterface $error) {
+            $status = (int) $error->getCode();
+            $details = match (true) {
+                $status === 534 || $status === 535 => " (SMTP {$status}, check the account credentials or app password)",
+                $status >= 400 && $status <= 599 => " (SMTP {$status})",
+                default => '',
+            };
+
+            throw new RuntimeException("Account email transport failed{$details}.");
         }
     }
 

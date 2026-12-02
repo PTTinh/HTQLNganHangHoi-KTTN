@@ -44,9 +44,16 @@ class AccountSecurityController extends Controller
 
     public function sendVerification(Request $request): JsonResponse
     {
-        DB::transaction(function () use ($request) {
+        $alreadyVerified = false;
+
+        DB::transaction(function () use ($request, &$alreadyVerified) {
             $user = $this->lockAccount($request);
-            if (! $user->email_verified_at && ! $this->emails->issue(
+            if ($user->email_verified_at !== null) {
+                $alreadyVerified = true;
+
+                return;
+            }
+            if (! $this->emails->issue(
                 $user,
                 AccountEmailService::VERIFY,
                 AccountEmailService::normalize($user->email),
@@ -54,6 +61,13 @@ class AccountSecurityController extends Controller
                 $this->tooSoon();
             }
         });
+
+        if ($alreadyVerified) {
+            return response()->json([
+                'message' => 'Email tài khoản này đã được xác minh.',
+                'already_verified' => true,
+            ]);
+        }
 
         return response()->json(['message' => 'Hãy kiểm tra hộp thư để nhận mã xác minh.'], 202);
     }
@@ -89,7 +103,7 @@ class AccountSecurityController extends Controller
                 return false;
             }
 
-            if ($user->email_verification_required) {
+            if ($user->email_verification_required && ($user->isPendingRegistration() || (int) $request->user('sanctum')?->id !== (int) $user->id)) {
                 if (! isset($takeover['password'])) {
                     throw ValidationException::withMessages([
                         'password' => 'Vui lòng đặt mật khẩu để hoàn tất xác minh email.',
@@ -154,6 +168,9 @@ class AccountSecurityController extends Controller
             if (! Hash::check($data['current_password'], $user->password)) {
                 throw ValidationException::withMessages(['current_password' => 'Mật khẩu hiện tại không đúng.']);
             }
+            if (AccountEmailService::normalize($user->email) === $email) {
+                throw ValidationException::withMessages(['new_email' => 'Địa chỉ email mới phải khác email hiện tại.']);
+            }
             $this->ensureNewEmailAvailable($email);
             if (! $this->emails->issue($user, AccountEmailService::CHANGE, $email)) {
                 $this->tooSoon();
@@ -178,7 +195,11 @@ class AccountSecurityController extends Controller
                 $oldEmail = $user->email;
                 $oldEmailVerified = $user->email_verified_at !== null;
                 $this->emails->invalidateCredentials($user);
-                $user->forceFill(['email' => $email, 'email_verified_at' => now()])->save();
+                $user->forceFill([
+                    'email' => $email,
+                    'email_verified_at' => now(),
+                    'pending_registration_expires_at' => null,
+                ])->save();
                 if ($oldEmailVerified) {
                     SendAccountMail::enqueue($user, $oldEmail, SendAccountMail::EMAIL_CHANGED);
                 }
@@ -245,6 +266,26 @@ class AccountSecurityController extends Controller
         return response()->json(['message' => 'Đặt lại mật khẩu thành công. Vui lòng đăng nhập.']);
     }
 
+    public function revokeOtherSessions(Request $request): JsonResponse
+    {
+        $revokedCount = DB::transaction(function () use ($request) {
+            $user = $this->lockAccount($request);
+            $currentTokenId = $request->user()->currentAccessToken()?->id;
+
+            return $user->tokens()
+                ->when($currentTokenId !== null, fn ($query) => $query->whereKeyNot($currentTokenId))
+                ->delete();
+        });
+
+        return response()->json([
+            'message' => $revokedCount > 0
+                ? "Đã đăng xuất khỏi {$revokedCount} phiên đăng nhập khác."
+                : 'Không có phiên đăng nhập nào khác cần đăng xuất.',
+            'revoked_count' => $revokedCount,
+            'active_sessions_count' => 1,
+        ]);
+    }
+
     private function forgotCredentials(string $email): array
     {
         return [
@@ -290,6 +331,11 @@ class AccountSecurityController extends Controller
 
     private function code(Request $request): string
     {
+        $rawCode = $request->input('code');
+        if (is_string($rawCode)) {
+            $request->merge(['code' => preg_replace('/\s+/', '', $rawCode)]);
+        }
+
         return $request->validate(['code' => 'required|string|regex:/^[0-9]{6}$/D'], [
             'code.required' => 'Vui lòng nhập mã xác minh.',
             'code.regex' => 'Mã xác minh gồm 6 chữ số.',

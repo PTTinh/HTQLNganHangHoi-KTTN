@@ -11,7 +11,7 @@ Dự án gồm **Backend Laravel 12 (PHP 8.2+)** và **Frontend React 19 (Vite 8
 ```text
 /home/<cpanel_user>/
 ├── exam_app/
-│   └── backend/                  # Toàn bộ mã nguồn Laravel 12 (nằm ngoài public_html để bảo mật)
+│   └── backend/                  # Mã nguồn Laravel 12 nằm ngoài Document Root
 │       ├── app/
 │       ├── bootstrap/
 │       ├── config/
@@ -21,7 +21,7 @@ Dự án gồm **Backend Laravel 12 (PHP 8.2+)** và **Frontend React 19 (Vite 8
 │       ├── vendor/               # Đã được GitHub Actions đóng gói sẵn (--no-dev)
 │       └── .env                  # Cấu hình môi trường Production (KHÔNG bị ghi đè khi deploy)
 │
-└── public_html/                  # Thư mục gốc của tên miền (Document Root)
+└── tracnghiem.pttinh.io.vn/        # Document Root mặc định của subdomain
     ├── assets/                   # Các gói JS/CSS/Fonts đã tách chunk từ frontend/dist
     ├── index.html                # Giao diện React SPA
     ├── index.php                 # Front Controller của Laravel (tự động trỏ về ../exam_app/backend)
@@ -32,7 +32,7 @@ Dự án gồm **Backend Laravel 12 (PHP 8.2+)** và **Frontend React 19 (Vite 8
 
 ### Tại sao kiến trúc này tối ưu cho cPanel?
 1. **Không cần Node.js hoặc Composer trên cPanel**: Toàn bộ quá trình `npm ci && npm run build` và `composer install --no-dev` được thực thi trên máy chủ của **GitHub Actions**, tránh triệt để lỗi *Out of Memory* hoặc thiếu Node.js trên Shared Hosting.
-2. **Bảo mật tuyệt đối file `.env` và mã nguồn**: Thư mục `exam_app/backend` nằm ngoài `public_html`, người dùng bên ngoài không thể truy cập trực tiếp vào bất kỳ file cấu hình hay mã nguồn PHP nào.
+2. **Cấu hình và mã nguồn Laravel** nằm trong `exam_app/backend`, bên ngoài Document Root.
 3. **Không gặp lỗi CORS & Mixed Content**: Các lời gọi API (`/api/*`) và đường dẫn ảnh đề thi (`/storage/*`) dùng đường dẫn tương đối gốc (root-relative), hoạt động đồng nhất với SSL (`https://`) của tên miền.
 4. **Bảo vệ đề gốc và dự phòng `symlink()`**: Tệp Word/PDF gốc giáo viên tải lên được lưu trong `storage/app/private/imports/` và chỉ phục vụ qua API đã xác thực quyền; đồng thời route `/storage/{path}` trong `backend/routes/web.php` chỉ phục vụ thư mục ảnh câu hỏi (`questions/*`) và file mẫu (`samples/*`) khi Hosting khóa hàm `symlink()`.
 
@@ -64,8 +64,8 @@ APP_NAME="Hệ thống Thi Trắc nghiệm"
 APP_ENV=production
 APP_KEY=base64:... # Sinh tự động bằng lệnh: php artisan key:generate --force
 APP_DEBUG=false
-APP_URL=https://ten-mien-cua-ban.com
-FRONTEND_URL=https://ten-mien-cua-ban.com
+APP_URL=https://tracnghiem.pttinh.io.vn
+FRONTEND_URL=https://tracnghiem.pttinh.io.vn
 APP_TIMEZONE=Asia/Ho_Chi_Minh
 
 APP_LOCALE=vi
@@ -130,8 +130,9 @@ Hệ thống có lệnh `php artisan attempts:auto-submit` được lập lịch
 ### Gửi thư xác minh và khôi phục tài khoản
 
 - Bật Xác minh 2 bước cho hộp thư gửi, tạo mật khẩu ứng dụng Google và lưu trong `MAIL_PASSWORD` trên cPanel. Đặt `FRONTEND_URL` là URL HTTPS mà người dùng dùng để truy cập React. [Mật khẩu ứng dụng Google](https://support.google.com/accounts/answer/185833) · [Cấu hình Gmail SMTP](https://support.google.com/mail/answer/7104828)
-- Chạy migration trước khi đưa luồng đăng ký mới vào sử dụng. Cron `schedule:run` mỗi phút chạy hàng đợi `account-mail` trên database, kể cả khi `QUEUE_CONNECTION=sync`. Khi chạy cục bộ, dùng `php artisan schedule:work` hoặc `php artisan queue:work database --queue=account-mail`. Có thể dùng SMTP của hộp thư thử nghiệm hoặc Mailpit khi phát triển. Mailer `array` chỉ dùng cho kiểm thử.
-- Sau khi triển khai, đăng ký một tài khoản thử bằng hộp thư bạn kiểm soát, xác minh mã rồi thử **Quên mật khẩu**. Kiểm tra liên kết mở đúng tên miền. Nếu thư chưa đến, kiểm tra cron, thư rác và `php artisan queue:failed`. Sau khi sửa lỗi, yêu cầu mã hoặc liên kết mới nếu thư cũ đã hết hạn.
+- Chạy migration trước khi bật luồng email. Dùng `php artisan schedule:list` để kiểm tra lịch `queue:work database --queue=account-mail`. Cron `schedule:run` chạy mỗi phút để xử lý hàng đợi, kể cả khi `QUEUE_CONNECTION=sync`. Cấu hình SMTP trên cPanel lấy từ nhà cung cấp gửi thư. Trên máy phát triển, dùng `composer run dev:api` trong `backend/` và cấu hình SMTP của Mailpit hoặc hộp thư thử nghiệm.
+- Sau khi triển khai, dùng tài khoản thử và các hộp thư bạn kiểm soát để thử **Xác minh email**, **Đổi email** và **Quên mật khẩu**. Kiểm tra liên kết đặt lại mật khẩu mở đúng tên miền. Nếu tác vụ vẫn chờ, kiểm tra cron và đường dẫn PHP CLI. Nếu tác vụ đã thất bại, kiểm tra `php artisan queue:failed` và cấu hình SMTP. Yêu cầu mã hoặc liên kết mới nếu thư cũ đã hết hạn.
+- Nếu Gmail trả `SMTP 535`, tạo mật khẩu ứng dụng mới cho đúng tài khoản trong `MAIL_USERNAME` rồi cập nhật `MAIL_PASSWORD`. Đặt `MAIL_FROM_ADDRESS` thành cùng địa chỉ hoặc địa chỉ gửi thay đã xác minh. Tải lại cấu hình và khởi động lại tiến trình gửi thư nếu đang chạy liên tục.
 
 ---
 
@@ -185,11 +186,20 @@ Nếu gói cPanel của bạn không bật SSH Access, bạn chỉ cần bỏ tr
 
 ---
 
-### Tùy chỉnh đường dẫn nâng cao (GitHub Variables - Tùy chọn)
-Nếu bạn muốn deploy vào một **Subdomain** (ví dụ thư mục web là `~/thi.tenmien.com` thay vì `~/public_html`) hoặc chỉ định đường dẫn PHP cụ thể trên CloudLinux, hãy vào **Settings -> Secrets and variables -> Actions -> Tab Variables** và tạo:
-- `CPANEL_PUBLIC_DIR`: Đường dẫn thư mục public (mặc định: `~/public_html`)
-- `CPANEL_APP_DIR`: Đường dẫn thư mục đặt Laravel (mặc định: `~/exam_app/backend`)
-- `CPANEL_PHP_BIN`: Đường dẫn thực thi PHP CLI trên cPanel (mặc định: `php`, hoặc `/opt/alt/php82/usr/bin/php` trên CloudLinux)
+### Document Root và GitHub Actions Variables
+
+Trong **cPanel → Domains**, xem **Document Root** của `tracnghiem.pttinh.io.vn`. Workflow mặc định dùng thư mục `tracnghiem.pttinh.io.vn` ngay trong home của tài khoản cPanel. [Hướng dẫn xem Document Root](https://docs.cpanel.net/cpanel/domains/domains/manage-the-domain/#domain-information)
+
+Kiểm tra các biến hiện có trong **GitHub → Settings → Secrets and variables → Actions → Variables**. Giá trị đã lưu được ưu tiên hơn mặc định của workflow.
+
+| Biến | Mặc định | Khi cần chỉnh |
+| :--- | :--- | :--- |
+| `CPANEL_PUBLIC_DIR` | `~/tracnghiem.pttinh.io.vn` | Dùng Document Root chính xác cho SSH, ví dụ `~/public_html/tracnghiem.pttinh.io.vn` nếu subdomain nằm dưới `public_html`. |
+| `CPANEL_FTP_PUBLIC_DIR` | `/tracnghiem.pttinh.io.vn/` | Dùng đường dẫn Document Root nhìn từ thư mục gốc của tài khoản FTP, có dấu `/` cuối. |
+| `CPANEL_APP_DIR` | `~/exam_app/backend` | Đường dẫn Laravel cho SSH. Bố cục ở trên dùng giá trị mặc định để `index.php` tìm được backend. |
+| `CPANEL_PHP_BIN` | `php` | Đặt đường dẫn PHP CLI nếu hosting yêu cầu, ví dụ `/opt/alt/php82/usr/bin/php`. |
+
+Nếu chạy bằng cPanel Git Version Control, `.cpanel.yml` dùng biến `PUBLIC_DIR`. Đặt biến này theo Document Root thực tế của subdomain.
 
 ---
 
@@ -222,7 +232,7 @@ GitHub Actions sẽ tự động chạy toàn bộ 91 bài test, build lại gia
 | Triệu chứng / Lỗi | Nguyên nhân phổ biến | Cách khắc phục nhanh |
 | :--- | :--- | :--- |
 | **Lỗi 500 Internal Server Error** ngay khi mở trang | Chưa có file `.env`, thiếu `APP_KEY`, hoặc sai quyền ghi thư mục `storage`. | Kiểm tra file `~/exam_app/backend/storage/logs/laravel.log`. Chạy `chmod -R 775 ~/exam_app/backend/storage ~/exam_app/backend/bootstrap/cache` và `php artisan key:generate --force`. |
-| **Đăng nhập xong nhưng gọi API báo 401 Unauthenticated** | Apache CGI/FastCGI trên cPanel cắt bỏ header `Authorization: Bearer ...`. | Đảm bảo file `public_html/.htaccess` có dòng `RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]` (đã được cấu hình sẵn trong dự án). |
-| **Bấm F5 tại trang `/login` hoặc `/teacher/exams` bị báo lỗi 404** | Thiếu `.htaccess` trong `public_html` hoặc `index.php` chưa trỏ đúng về Laravel. | Kiểm tra file `public_html/.htaccess` (nhớ bật *Show Hidden Files (dotfiles)* trong cPanel File Manager). |
-| **Upload file Word/PDF báo lỗi dung lượng hoặc lỗi 500 khi bóc tách** | Giới hạn `upload_max_filesize` mặc định của cPanel là 2MB hoặc chưa bật extension `zip`, `dom`, `xml`. | Kiểm tra file `public_html/.user.ini` (đã đặt sẵn `20M`) và vào **Select PHP Version -> Extensions** bật `zip`, `xml`, `dom`, `gd`, `fileinfo`. |
-| **Ảnh trong câu hỏi Word không hiển thị** | Chưa có symlink `public_html/storage` và route fallback bị cache cũ. | Chạy `cd ~/exam_app/backend && php artisan optimize:clear`. Hệ thống có sẵn cả symlink lẫn route dự phòng `/storage/{path}`. |
+| **Đăng nhập xong nhưng gọi API báo 401 Unauthenticated** | Apache CGI/FastCGI trên cPanel cắt bỏ header `Authorization: Bearer ...`. | Kiểm tra `.htaccess` trong Document Root có dòng `RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]`. |
+| **Bấm F5 tại trang `/login` hoặc `/teacher/exams` bị báo lỗi 404** | Thiếu `.htaccess` trong Document Root hoặc `index.php` chưa trỏ đúng về Laravel. | Kiểm tra `.htaccess` trong Document Root và bật *Show Hidden Files (dotfiles)* trong cPanel File Manager nếu cần. |
+| **Upload file Word/PDF báo lỗi dung lượng hoặc lỗi 500 khi bóc tách** | Giới hạn `upload_max_filesize` mặc định của cPanel là 2MB hoặc chưa bật extension `zip`, `dom`, `xml`. | Kiểm tra `.user.ini` trong Document Root và bật `zip`, `xml`, `dom`, `gd`, `fileinfo` trong **Select PHP Version → Extensions**. |
+| **Ảnh trong câu hỏi Word không hiển thị** | Thiếu symlink `storage` trong Document Root hoặc cache route dự phòng đã cũ. | Chạy `cd ~/exam_app/backend && php artisan optimize:clear`. Route `/storage/{path}` phục vụ ảnh và file mẫu khi hosting giới hạn symlink. |

@@ -1,10 +1,10 @@
 <?php
 
+use App\Http\Controllers\Api\AccountSecurityController;
 use App\Http\Controllers\Api\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Api\Admin\SubjectController as AdminSubjectController;
 use App\Http\Controllers\Api\Admin\SystemManageController as AdminSystemManageController;
 use App\Http\Controllers\Api\Admin\UserController as AdminUserController;
-use App\Http\Controllers\Api\AccountSecurityController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\Student\AttemptController as StudentAttemptController;
 use App\Http\Controllers\Api\Student\ClassroomController as StudentClassroomController;
@@ -42,6 +42,7 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/email/verification/send', [AccountSecurityController::class, 'sendVerification'])->middleware('throttle:account-mail');
             Route::post('/email/change/request', [AccountSecurityController::class, 'requestEmailChange'])->middleware('throttle:account-mail');
             Route::post('/email/change/confirm', [AccountSecurityController::class, 'confirmEmailChange'])->middleware('throttle:account-confirm');
+            Route::post('/sessions/revoke-others', [AccountSecurityController::class, 'revokeOtherSessions'])->middleware('throttle:account-confirm');
         });
 
         // Shared read-only metadata for all active authenticated roles

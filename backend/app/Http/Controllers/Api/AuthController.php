@@ -190,11 +190,15 @@ class AuthController extends Controller
             'full_name' => $user->full_name,
             'email' => $user->email,
             'email_verified_at' => $user->email_verified_at,
+            'email_verification_required' => (bool) $user->email_verification_required,
             'role' => $user->role instanceof Role ? $user->role->value : (string) $user->role,
             'student_code' => $user->student_code,
             'student_code_verified' => (bool) $user->student_code_verified,
             'avatar_url' => $user->avatar_url,
             'status' => $user->status,
+            'created_at' => $user->created_at,
+            'updated_at' => $user->updated_at,
+            'active_sessions_count' => $user->tokens()->count(),
         ];
     }
 

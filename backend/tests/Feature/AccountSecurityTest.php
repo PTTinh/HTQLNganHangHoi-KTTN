@@ -7,11 +7,14 @@ use App\Mail\AccountMessage;
 use App\Models\User;
 use App\Services\AccountEmailService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Queue;
+use RuntimeException;
+use Symfony\Component\Mailer\Exception\TransportException;
 use Tests\TestCase;
 
 class AccountSecurityTest extends TestCase
@@ -201,6 +204,112 @@ class AccountSecurityTest extends TestCase
         $this->assertNotNull($payload);
         $this->assertStringNotContainsString($email, $payload);
         $this->assertSame(64, strlen(DB::table('account_email_codes')->value('digest')));
+    }
+
+    public function test_account_mail_worker_delivers_verification_change_and_reset_requests(): void
+    {
+        Mail::fake();
+        config(['app.frontend_url' => 'https://exam.example.com']);
+        $verifyUser = User::factory()->unverified()->create();
+        $resetUser = User::factory()->create();
+        $newEmail = 'change-destination@example.com';
+        $this->signIn($verifyUser);
+
+        $this->postJson('/api/auth/email/verification/send')->assertAccepted();
+        $this->postJson('/api/auth/email/change/request', [
+            'new_email' => $newEmail,
+            'current_password' => 'password',
+        ])->assertAccepted();
+        $this->postJson('/api/auth/forgot-password', ['email' => $resetUser->email])->assertAccepted();
+
+        $jobs = DB::table('jobs')->where('queue', 'account-mail');
+        $this->assertSame(3, $jobs->count());
+        Mail::assertNothingSent();
+
+        for ($index = 0; $index < 3; $index++) {
+            $this->assertSame(0, Artisan::call('queue:work', [
+                'connection' => 'database',
+                '--queue' => 'account-mail',
+                '--once' => true,
+            ]));
+        }
+
+        $this->assertSame(0, $jobs->count());
+        Mail::assertSentCount(3);
+        Mail::assertSent(AccountMessage::class, fn (AccountMessage $mail) => $mail->hasTo($verifyUser->email));
+        Mail::assertSent(AccountMessage::class, fn (AccountMessage $mail) => $mail->hasTo($newEmail));
+        Mail::assertSent(AccountMessage::class, fn (AccountMessage $mail) => $mail->hasTo($resetUser->email)
+            && str_contains($mail->render(), 'https://exam.example.com/reset-password#email='));
+    }
+
+    public function test_account_mail_reports_smtp_status_without_provider_details(): void
+    {
+        $email = 'destination@example.com';
+        Mail::shouldReceive('to')->once()->with($email)
+            ->andThrow(new TransportException("Authentication rejected for {$email}", 535));
+        $job = new SendAccountMail(1, $email, SendAccountMail::PASSWORD_CHANGED);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageMatches('/^Account email transport failed \(SMTP 535, check the account credentials or app password\)\.$/D');
+
+        $job->handle(app(AccountEmailService::class));
+    }
+
+    public function test_authenticated_user_can_verify_email_with_spaced_code_and_send_returns_already_verified(): void
+    {
+        Queue::fake();
+        $user = User::factory()->unverified()->create();
+        $this->signIn($user);
+
+        $this->postJson('/api/auth/email/verification/send')->assertAccepted();
+        $secret = $this->lastMail(AccountEmailService::VERIFY)->secret;
+        $spacedCode = ' '.substr($secret, 0, 3).' '.substr($secret, 3, 3).' ';
+
+        $this->postJson('/api/auth/email/verification/confirm', [
+            'email' => $user->email,
+            'code' => $spacedCode,
+        ])->assertNoContent();
+
+        $this->assertNotNull($user->fresh()->email_verified_at);
+
+        $this->postJson('/api/auth/email/verification/send')
+            ->assertOk()
+            ->assertJsonPath('already_verified', true);
+    }
+
+    public function test_email_change_rejects_same_current_email(): void
+    {
+        Queue::fake();
+        $user = User::factory()->create(['email' => 'current@example.com']);
+        $this->signIn($user);
+
+        $this->postJson('/api/auth/email/change/request', [
+            'new_email' => ' Current@Example.com ',
+            'current_password' => 'password',
+        ])->assertUnprocessable()->assertJsonValidationErrors('new_email');
+    }
+
+    public function test_me_includes_session_count_and_revoke_other_sessions_preserves_current_token(): void
+    {
+        $user = User::factory()->create();
+        $this->signIn($user);
+        $user->createToken('tablet');
+        $user->createToken('mobile');
+
+        $this->getJson('/api/auth/me')
+            ->assertOk()
+            ->assertJsonPath('user.active_sessions_count', 3)
+            ->assertJsonStructure(['user' => ['id', 'created_at', 'email_verification_required', 'active_sessions_count']]);
+
+        $this->postJson('/api/auth/sessions/revoke-others')
+            ->assertOk()
+            ->assertJsonPath('revoked_count', 2)
+            ->assertJsonPath('active_sessions_count', 1);
+
+        $this->assertSame(1, $user->tokens()->count());
+        $this->getJson('/api/auth/me')
+            ->assertOk()
+            ->assertJsonPath('user.active_sessions_count', 1);
     }
 
     private function lastMail(string $purpose): SendAccountMail

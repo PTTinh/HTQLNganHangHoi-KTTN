@@ -24,6 +24,39 @@
 .teacher-docked-panel .ant-drawer-footer { padding: 16px 20px calc(16px + env(safe-area-inset-bottom)); background: var(--bg-surface); }
 .teacher-docked-panel .ant-drawer-body { overscroll-behavior: contain; }
 .teacher-docked-panel .ant-drawer-close { min-width: 36px; min-height: 36px; }
+.question-editor-panel .ant-drawer-header { align-items: center; }
+.question-editor-panel .ant-drawer-close { min-width: 44px; min-height: 44px; }
+.question-editor-panel .ant-drawer-body { padding: 16px; overflow-x: hidden; }
+.question-editor-panel .ant-drawer-footer { padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+.question-editor-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.question-editor-form { display: grid; gap: 16px; }
+.question-editor-settings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.question-editor-form .ant-form-item { margin-bottom: 0; min-width: 0; }
+.question-editor-form .ant-form-item-label { padding-bottom: 4px; }
+.question-editor-form .ant-form-item-label > label { font-weight: 600; }
+.question-editor-form .ant-form-item-extra { margin-top: 4px; color: var(--text-muted); }
+.question-editor-section { min-width: 0; padding-top: 16px; border-top: 1px solid var(--border-color); }
+.question-editor-section h3 { margin: 0; font-size: 14px; font-weight: 700; }
+.question-editor-section p { margin: 4px 0 8px; color: var(--text-secondary); }
+.question-editor-form .question-editor-options { display: grid; gap: 8px; }
+.question-editor-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+}
+.question-editor-option[data-correct="true"] { background: var(--success-soft); border-color: var(--success-border); }
+.question-editor-option .ant-radio-wrapper { min-height: 44px; min-width: 44px; margin: 0; align-items: center; }
+.question-editor-preview { margin: 8px 0 0; padding: 0 12px; }
+.question-editor-preview summary { min-height: 44px; line-height: 44px; font-weight: 600; cursor: pointer; }
+.question-editor-preview .math-content { display: block; margin-bottom: 12px; }
 .teacher-preview-questions > div { background: var(--bg-surface) !important; }
 .teacher-preview-questions .option-grid-2 { grid-template-columns: 1fr; }
 .teacher-category-tree .ant-tree { font-size: 13px; }
@@ -436,6 +469,9 @@
   .teacher-exam-report .kpi-icon { width: 30px; height: 30px; font-size: 16px; }
   .teacher-exam-report .kpi-value { font-size: 19px; }
   .teacher-filterbar { padding: 12px; }
+}
+@media (max-width: 375px) {
+  .question-editor-settings { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Compact question-bank rows; expanded details remain available to every reader. */
