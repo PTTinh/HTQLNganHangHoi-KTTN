@@ -78,13 +78,13 @@ class AccountSecurityController extends Controller
         $code = $this->code($request);
         $takeover = $request->validate([
             'full_name' => 'nullable|string|min:2|max:100',
-            'role' => ['nullable', Rule::in([Role::Student->value, Role::Teacher->value])],
+            'role' => ['nullable', Rule::in([Role::Student->value])],
             'student_code' => 'nullable|string|max:50',
             'password' => 'nullable|string|min:6|max:100|confirmed',
         ], [
             'full_name.min' => 'Họ và tên phải có ít nhất 2 ký tự.',
             'full_name.max' => 'Họ và tên tối đa 100 ký tự.',
-            'role.in' => 'Vai trò đăng ký chỉ hỗ trợ Học sinh hoặc Giáo viên.',
+            'role.in' => 'Đăng ký công khai chỉ dành cho Học sinh / Sinh viên. Tài khoản Giáo viên do Quản trị viên cấp.',
             'student_code.max' => 'Mã học sinh / sinh viên tối đa 50 ký tự.',
             'password.min' => 'Mật khẩu phải có ít nhất 6 ký tự.',
             'password.confirmed' => 'Xác nhận mật khẩu không khớp.',
@@ -114,13 +114,10 @@ class AccountSecurityController extends Controller
             }
 
             if ($user->isPendingRegistration() && $hasProfileChanges) {
-                $targetRole = $takeover['role']
-                    ?? ($user->role instanceof Role ? $user->role->value : (string) $user->role);
+                $targetRole = Role::Student->value;
 
                 $targetStudentCode = $user->student_code;
-                if ($targetRole === Role::Teacher->value) {
-                    $targetStudentCode = null;
-                } elseif ($request->exists('student_code')) {
+                if ($request->exists('student_code')) {
                     $trimmedCode = trim((string) ($takeover['student_code'] ?? ''));
                     $targetStudentCode = $trimmedCode !== '' ? $trimmedCode : null;
                 }

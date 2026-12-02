@@ -25,6 +25,7 @@ class UsersImport implements ToCollection, WithHeadingRow
     public function collection(Collection $rows)
     {
         $emails = app(AccountEmailService::class);
+        $placeholderHash = null;
 
         foreach ($rows as $index => $row) {
             $rowNum = $index + 2; // +1 for 0-index, +1 for header
@@ -73,16 +74,17 @@ class UsersImport implements ToCollection, WithHeadingRow
             };
 
             $needsActivationLink = ($rawPass === '');
+            $passwordHash = $needsActivationLink
+                ? ($placeholderHash ??= Hash::make(Str::random(48)))
+                : Hash::make($rawPass);
 
-            DB::transaction(function () use ($fullName, $email, $role, $studentCode, $rawPass, $needsActivationLink) {
+            DB::transaction(function () use ($fullName, $email, $role, $studentCode, $passwordHash, $needsActivationLink) {
                 $user = new User([
                     'full_name' => $fullName,
                     'email' => $email,
                     'role' => $role,
                     'student_code' => $studentCode,
-                    'password' => $needsActivationLink
-                        ? Hash::make(Str::random(48))
-                        : Hash::make($rawPass),
+                    'password' => $passwordHash,
                     'status' => 'active',
                 ]);
                 $user->student_code_verified = ($studentCode !== null);

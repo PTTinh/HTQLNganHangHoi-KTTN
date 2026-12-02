@@ -125,7 +125,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/imports/{id}', [TeacherImportController::class, 'show']);
         Route::get('/imports/{id}/file', [TeacherImportController::class, 'downloadFile']);
         Route::put('/imports/{id}/draft', [TeacherImportController::class, 'saveDraft']);
-        Route::post('/imports/parse', [TeacherImportController::class, 'parse']);
+        Route::post('/imports/parse', [TeacherImportController::class, 'parse'])->middleware('throttle:20,1');
         Route::post('/imports/{id}/confirm', [TeacherImportController::class, 'confirm']);
         Route::delete('/imports/{id}', [TeacherImportController::class, 'destroy']);
 
@@ -176,12 +176,12 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/attempts/{id}/cheat-log', [StudentAttemptController::class, 'cheatLog']);
         Route::post('/attempts/{id}/submit', [StudentAttemptController::class, 'submit']);
         Route::get('/attempts/{id}/result', [StudentAttemptController::class, 'result']);
-        Route::post('/attempts/{id}/report-question', [StudentAttemptController::class, 'reportQuestion']);
+        Route::post('/attempts/{id}/report-question', [StudentAttemptController::class, 'reportQuestion'])->middleware('throttle:15,1');
 
         // Mistake Notebook & Self-study Practice
         Route::prefix('practice')->group(function () {
             Route::get('/mistakes', [StudentPracticeController::class, 'mistakes']);
-            Route::post('/parse-file', [StudentPracticeController::class, 'parseFile']);
+            Route::post('/parse-file', [StudentPracticeController::class, 'parseFile'])->middleware('throttle:15,1');
             Route::get('/decks', [StudentPracticeController::class, 'indexDecks']);
             Route::post('/decks', [StudentPracticeController::class, 'storeDeck']);
             Route::get('/decks/{id}', [StudentPracticeController::class, 'showDeck']);

@@ -4,10 +4,11 @@ namespace App\Exports;
 
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithTitle;
 
-class ClassroomGradebookExport implements FromArray, ShouldAutoSize, WithHeadings, WithTitle
+class ClassroomGradebookExport extends SafeExcelValueBinder implements FromArray, ShouldAutoSize, WithCustomValueBinder, WithHeadings, WithTitle
 {
     /**
      * @param  array  $gradebook  Output of GradebookService::build()

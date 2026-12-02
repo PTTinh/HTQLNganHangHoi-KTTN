@@ -86,13 +86,31 @@ function useIsDrawerViewport() {
 }
 
 export default function AppLayout() {
-  const { user, logout } = useAuthStore();
+  const { user, token, updateUser, logout } = useAuthStore();
   const navigate = useNavigate();
   const location = useLocation();
   const isMobile = useIsDrawerViewport();
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    if (!token) return undefined;
+    let cancelled = false;
+    api
+      .get('/auth/me')
+      .then((res) => {
+        if (!cancelled && res.data?.user) {
+          updateUser(res.data.user);
+        }
+      })
+      .catch(() => {
+        // 401 and ACCOUNT_LOCKED 403 are handled by the Axios response interceptor.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, updateUser]);
 
   const role = user?.role || 'student';
   const roleInfo = ROLE_CONFIG[role] || ROLE_CONFIG.student;

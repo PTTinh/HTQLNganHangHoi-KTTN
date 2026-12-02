@@ -24,10 +24,14 @@ export default function MathContent({ content, className = '' }) {
       }
     });
 
-    // 2. Replace inline math: $...$ (avoiding monetary $ like $100 by requiring non-digit or closing dollar)
-    text = text.replace(/\$([^$\n]+?)\$/g, (match, formula) => {
+    // 2. Replace inline math: $...$ (avoiding monetary prose like "$100 lên $150")
+    text = text.replace(/\$(?!\s)([^$\n]+?)(?<!\s)\$/g, (match, formula) => {
+      const trimmed = formula.trim();
+      if (/^\d[\d.,]*\s+\p{L}/u.test(trimmed)) {
+        return match;
+      }
       try {
-        return katex.renderToString(formula.trim(), {
+        return katex.renderToString(trimmed, {
           displayMode: false,
           throwOnError: false,
         });

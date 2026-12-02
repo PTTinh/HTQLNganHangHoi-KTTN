@@ -7,6 +7,7 @@ use App\Models\AttemptAnswer;
 use App\Models\ClassroomMember;
 use App\Models\Exam;
 use App\Models\ExamAttempt;
+use App\Models\ExamQuestionSnapshot;
 
 class StatisticsService
 {
@@ -131,18 +132,24 @@ class StatisticsService
         $topAttemptIds = $attempts->take($groupSize)->pluck('id')->all();
         $bottomAttemptIds = $attempts->reverse()->take($groupSize)->pluck('id')->all();
 
-        // 2. Fetch all answers for this exam
+        // 2. Fetch all answers for this exam and frozen snapshots
         $completedAttemptIds = $attempts->pluck('id')->all();
         $answers = AttemptAnswer::whereIn('attempt_id', $completedAttemptIds)
             ->with(['question.options'])
             ->get();
+        $examSnapshots = ExamQuestionSnapshot::where('exam_id', $exam->id)
+            ->get()
+            ->keyBy('question_id');
 
         $questionGroups = $answers->groupBy('question_id');
         $itemStats = [];
 
         foreach ($questionGroups as $questionId => $qAnswers) {
             $question = $qAnswers->first()->question;
-            if (! $question) {
+            $snap = $examSnapshots->get($questionId)?->snapshot
+                ?? $qAnswers->first(fn ($a) => is_array($a->question_snapshot) && ! empty($a->question_snapshot))?->question_snapshot;
+
+            if (! $question && ! $snap) {
                 continue;
             }
 
@@ -150,19 +157,38 @@ class StatisticsService
             $correctCount = $qAnswers->where('is_correct', true)->count();
             $difficultyP = ($attemptCount > 0) ? round($correctCount / $attemptCount, 2) : 0.0;
 
-            // Options distribution: count how many students chose each option
+            // Options distribution: prefer frozen exam/attempt snapshot so mid/post-exam bank edits never skew history
             $optionCounts = [];
-            foreach ($question->options as $opt) {
-                $countChosen = $qAnswers->where('selected_option_id', $opt->id)->count();
-                $pct = ($attemptCount > 0) ? round(($countChosen / $attemptCount) * 100, 1) : 0;
-                $optionCounts[] = [
-                    'option_id' => $opt->id,
-                    'label' => $opt->label,
-                    'is_correct' => (bool) $opt->is_correct,
-                    'content' => $opt->content,
-                    'chosen_count' => $countChosen,
-                    'percentage' => $pct,
-                ];
+            if ($snap && ! empty($snap['options'])) {
+                $snapOptions = collect($snap['options'])
+                    ->sortBy(fn ($o) => [(int) ($o['sort_order'] ?? 0), (int) ($o['id'] ?? 0)])
+                    ->values();
+                foreach ($snapOptions as $opt) {
+                    $optId = (int) ($opt['id'] ?? 0);
+                    $countChosen = $qAnswers->where('selected_option_id', $optId)->count();
+                    $pct = ($attemptCount > 0) ? round(($countChosen / $attemptCount) * 100, 1) : 0;
+                    $optionCounts[] = [
+                        'option_id' => $optId,
+                        'label' => $opt['label'] ?? '',
+                        'is_correct' => ! empty($opt['is_correct']),
+                        'content' => $opt['content'] ?? '',
+                        'chosen_count' => $countChosen,
+                        'percentage' => $pct,
+                    ];
+                }
+            } elseif ($question) {
+                foreach ($question->options as $opt) {
+                    $countChosen = $qAnswers->where('selected_option_id', $opt->id)->count();
+                    $pct = ($attemptCount > 0) ? round(($countChosen / $attemptCount) * 100, 1) : 0;
+                    $optionCounts[] = [
+                        'option_id' => $opt->id,
+                        'label' => $opt->label,
+                        'is_correct' => (bool) $opt->is_correct,
+                        'content' => $opt->content,
+                        'chosen_count' => $countChosen,
+                        'percentage' => $pct,
+                    ];
+                }
             }
 
             // Discrimination index D = p(top) - p(bottom)
@@ -200,9 +226,9 @@ class StatisticsService
             }
 
             $itemStats[] = [
-                'question_id' => $question->id,
-                'content' => $question->content,
-                'difficulty_level' => $question->difficulty->value,
+                'question_id' => (int) $questionId,
+                'content' => $snap['content'] ?? ($question?->content ?? ''),
+                'difficulty_level' => $question?->difficulty?->value ?? 'remember',
                 'attempt_count' => $attemptCount,
                 'correct_count' => $correctCount,
                 'difficulty_p' => $difficultyP,
@@ -221,15 +247,14 @@ class StatisticsService
     public function getMonitorData(Exam $exam): array
     {
         $inProgress = ExamAttempt::with(['student:id,full_name,student_code,email'])
+            ->withCount([
+                'answers as answered_count' => fn ($q) => $q->whereNotNull('selected_option_id'),
+            ])
             ->where('exam_id', $exam->id)
             ->where('status', AttemptStatus::InProgress)
             ->get();
 
         return $inProgress->map(function ($att) {
-            $answeredCount = AttemptAnswer::where('attempt_id', $att->id)
-                ->whereNotNull('selected_option_id')
-                ->count();
-
             return [
                 'attempt_id' => $att->id,
                 'student_id' => $att->student_id,
@@ -238,7 +263,7 @@ class StatisticsService
                 'started_at' => $att->started_at->toISOString(),
                 'remaining_seconds' => $att->remainingSeconds(),
                 'total_questions' => $att->total_questions,
-                'answered_count' => $answeredCount,
+                'answered_count' => (int) $att->answered_count,
                 'violation_count' => $att->violation_count,
             ];
         })->all();

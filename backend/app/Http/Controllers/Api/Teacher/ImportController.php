@@ -134,9 +134,16 @@ class ImportController extends Controller
 
         // Keep the full question payload (difficulty, category, explanation...) rather than only validated keys
         $questions = array_values($request->input('questions', []));
+        $draftData = [
+            'questions' => $questions,
+            'saved_at' => now()->toISOString(),
+        ];
+        if (! empty($import->draft_data['image_dir'])) {
+            $draftData['image_dir'] = $import->draft_data['image_dir'];
+        }
 
         $import->update([
-            'draft_data' => ['questions' => $questions, 'saved_at' => now()->toISOString()],
+            'draft_data' => $draftData,
             'parsed_count' => count($questions),
         ]);
 
@@ -161,6 +168,10 @@ class ImportController extends Controller
 
         if ($import->questions_count === 0) {
             Storage::disk('public')->deleteDirectory("questions/{$import->id}");
+            $imageDir = $import->draft_data['image_dir'] ?? null;
+            if (is_string($imageDir) && preg_match('/^imp_\d+_[a-z0-9]+$/', $imageDir)) {
+                Storage::disk('public')->deleteDirectory("questions/{$imageDir}");
+            }
         }
 
         $import->delete();
@@ -193,11 +204,12 @@ class ImportController extends Controller
             'file_type' => $ext,
             'status' => 'draft',
         ]);
+        $imageDir = 'imp_'.$import->id.'_'.Str::lower(Str::random(16));
         $fileUrl = "/api/teacher/imports/{$import->id}/file";
 
         try {
             if ($ext === 'docx') {
-                $blocks = $this->docxExtractor->extractBlocks($absolutePath, $import->id);
+                $blocks = $this->docxExtractor->extractBlocks($absolutePath, $imageDir);
             } else {
                 $blocks = $this->pdfExtractor->extractBlocks($absolutePath);
             }
@@ -206,7 +218,11 @@ class ImportController extends Controller
 
             // Persist the draft so the teacher can reopen and continue editing later
             $import->update([
-                'draft_data' => ['questions' => $draftQuestions, 'saved_at' => now()->toISOString()],
+                'draft_data' => [
+                    'questions' => $draftQuestions,
+                    'saved_at' => now()->toISOString(),
+                    'image_dir' => $imageDir,
+                ],
                 'parsed_count' => count($draftQuestions),
             ]);
 
@@ -220,10 +236,17 @@ class ImportController extends Controller
                 'error_count' => count(array_filter($draftQuestions, fn ($q) => $q['has_error'])),
             ]);
         } catch (\Throwable $e) {
+            Storage::disk('public')->deleteDirectory("questions/{$imageDir}");
             $import->update(['status' => 'failed']);
 
+            if (! $e instanceof \RuntimeException) {
+                report($e);
+            }
+
             return response()->json([
-                'message' => 'Lỗi khi xử lý bóc tách tài liệu: '.$e->getMessage(),
+                'message' => $e instanceof \RuntimeException
+                    ? 'Lỗi khi xử lý bóc tách tài liệu: '.$e->getMessage()
+                    : 'Không thể xử lý bóc tách tài liệu. Vui lòng kiểm tra định dạng tệp và thử lại.',
             ], 422);
         }
     }

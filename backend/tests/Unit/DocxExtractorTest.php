@@ -90,7 +90,7 @@ class DocxExtractorTest extends TestCase
         $blocks = $this->extractFixture(DocumentFixtures::docx($body, [
             'word/styles.xml' => $styles,
             'word/_rels/document.xml.rels' => '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Target="media/image1.png" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"/></Relationships>',
-            'word/media/image1.png' => 'image-bytes',
+            'word/media/image1.png' => DocumentFixtures::png(),
         ]));
         $this->assertSame("A. Một\tphần\ntiếp theo", $blocks[1]['text']);
         $this->assertSame([], $blocks[3]['bold_ranges']);
@@ -178,7 +178,7 @@ class DocxExtractorTest extends TestCase
             .'<w:p><w:r><w:t>Lời giải: </w:t></w:r>'.$math.'</w:p>';
         $blocks = $this->extractFixture(DocumentFixtures::docx($body, [
             'word/_rels/document.xml.rels' => '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Target="media/image1.png" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"/></Relationships>',
-            'word/media/image1.png' => 'image-bytes',
+            'word/media/image1.png' => DocumentFixtures::png(),
         ]));
         $range = $blocks[0]['bold_ranges'][0];
         $this->assertSame('kết quả', substr($blocks[0]['text'], $range['start'], $range['length']));
@@ -214,7 +214,7 @@ class DocxExtractorTest extends TestCase
 
         $blocks = $this->extractFixture(DocumentFixtures::docx($body, [
             'word/_rels/document.xml.rels' => '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Target="media/image1.png" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"/></Relationships>',
-            'word/media/image1.png' => 'image-bytes',
+            'word/media/image1.png' => DocumentFixtures::png(),
         ]));
 
         $questions = (new QuestionTextParser)->parseBlocks($blocks);
@@ -225,5 +225,51 @@ class DocxExtractorTest extends TestCase
         $this->assertSame(10, $questions[1]['question_number']);
         $this->assertStringContainsString('Cho đồ thị như hình vẽ', $questions[1]['content']);
         $this->assertStringContainsString('<img', $questions[1]['content']);
+    }
+
+    public function test_rejects_malicious_non_image_external_and_traversal_relationships(): void
+    {
+        Storage::fake('public');
+        $body = DocumentFixtures::paragraph('Câu 1: Kiểm tra bảo mật')
+            .'<w:p><w:r>'
+            .'<w:drawing><a:blip r:embed="rIdPhp"/></w:drawing>'
+            .'<w:drawing><a:blip r:embed="rIdSvg"/></w:drawing>'
+            .'<w:drawing><a:blip r:embed="rIdHtml"/></w:drawing>'
+            .'<w:drawing><a:blip r:embed="rIdSpoof"/></w:drawing>'
+            .'<w:drawing><a:blip r:embed="rIdExternal"/></w:drawing>'
+            .'<w:drawing><a:blip r:embed="../../evil"/></w:drawing>'
+            .'</w:r></w:p>';
+
+        $rels = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            .'<Relationship Id="rIdPhp" Target="media/shell.php" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"/>'
+            .'<Relationship Id="rIdSvg" Target="media/xss.svg" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"/>'
+            .'<Relationship Id="rIdHtml" Target="media/xss.html" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"/>'
+            .'<Relationship Id="rIdSpoof" Target="media/fake.png" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"/>'
+            .'<Relationship Id="rIdExternal" Target="https://evil.example/pic.png" TargetMode="External" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"/>'
+            .'<Relationship Id="../../evil" Target="media/good.png" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"/>'
+            .'</Relationships>';
+
+        $docxBytes = DocumentFixtures::docx($body, [
+            'word/_rels/document.xml.rels' => $rels,
+            'word/media/shell.php' => '<?php phpinfo(); ?>',
+            'word/media/xss.svg' => '<svg onload="alert(1)"/>',
+            'word/media/xss.html' => '<script>alert(1)</script>',
+            'word/media/fake.png' => '<?php echo 1; ?>',
+            'word/media/good.png' => DocumentFixtures::png(),
+        ]);
+
+        $path = tempnam(sys_get_temp_dir(), 'docx_sec_');
+        try {
+            file_put_contents($path, $docxBytes);
+            $blocks = (new DocxExtractor)->extractBlocks($path, 'sec');
+        } finally {
+            unlink($path);
+        }
+
+        $files = Storage::disk('public')->allFiles('questions/sec');
+        $this->assertSame(['questions/sec/img_evil.png'], $files);
+        $this->assertStringNotContainsString('shell.php', $blocks[1]['text']);
+        $this->assertStringNotContainsString('fake.png', $blocks[1]['text']);
+        $this->assertStringContainsString('questions/sec/img_evil.png', $blocks[1]['text']);
     }
 }

@@ -27,7 +27,7 @@ class GradingService
     public function autoSubmitIfDue(ExamAttempt $attempt): ExamAttempt
     {
         return DB::transaction(function () use ($attempt) {
-            $exam = Exam::whereKey($attempt->exam_id)->lockForUpdate()->firstOrFail();
+            $exam = Exam::whereKey($attempt->exam_id)->sharedLock()->firstOrFail();
             $attempt = ExamAttempt::whereKey($attempt->id)->lockForUpdate()->firstOrFail();
             $attempt->setRelation('exam', $exam);
 

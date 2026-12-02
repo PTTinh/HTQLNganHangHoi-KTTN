@@ -53,6 +53,17 @@ class DocumentFixtures
         return self::docx($body, ['word/styles.xml' => $styles]);
     }
 
+    /** Minimal valid 1x1 transparent PNG binary with optional trailing comment to distinguish fixtures. */
+    public static function png(string $comment = ''): string
+    {
+        $base = base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+            true
+        );
+
+        return $comment === '' ? $base : $base.$comment;
+    }
+
     public static function docx(string $body, array $extraParts = []): string
     {
         $path = tempnam(sys_get_temp_dir(), 'docx_test_');

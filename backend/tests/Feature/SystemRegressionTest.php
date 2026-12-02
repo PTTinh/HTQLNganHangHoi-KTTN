@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
+use Tests\Support\DocumentFixtures;
 use Tests\TestCase;
 
 class SystemRegressionTest extends TestCase
@@ -204,7 +205,9 @@ class SystemRegressionTest extends TestCase
     {
         Storage::fake('public');
         Sanctum::actingAs($this->student);
-        foreach (['first-image', 'second-image'] as $bytes) {
+        $firstImage = DocumentFixtures::png('first-image');
+        $secondImage = DocumentFixtures::png('second-image');
+        foreach ([$firstImage, $secondImage] as $bytes) {
             $path = tempnam(sys_get_temp_dir(), 'practice');
             try {
                 $zip = new \ZipArchive;
@@ -225,7 +228,7 @@ class SystemRegressionTest extends TestCase
         $images = $disk->allFiles('questions');
         $this->assertCount(2, $images);
         $contents = array_map(fn ($path) => $disk->get($path), $images);
-        $this->assertContains('first-image', $contents);
-        $this->assertContains('second-image', $contents);
+        $this->assertContains($firstImage, $contents);
+        $this->assertContains($secondImage, $contents);
     }
 }

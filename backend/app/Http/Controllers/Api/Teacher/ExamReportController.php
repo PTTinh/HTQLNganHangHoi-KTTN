@@ -117,7 +117,7 @@ class ExamReportController extends Controller
         ]);
 
         return DB::transaction(function () use ($examId, $attemptId, $validated) {
-            $lockedExam = Exam::whereKey($examId)->lockForUpdate()->firstOrFail();
+            $lockedExam = Exam::whereKey($examId)->sharedLock()->firstOrFail();
             if ($lockedExam->status === 'closed') {
                 return response()->json(['message' => 'Không thể cộng thêm giờ khi kỳ thi đã đóng.'], 422);
             }

@@ -1,4 +1,7 @@
 import axios from 'axios';
+import { useAuthStore } from '../stores/authStore';
+
+const PUBLIC_AUTH_PATHS = ['/login', '/register', '/verify-email', '/forgot-password', '/reset-password'];
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
@@ -20,14 +23,15 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Response interceptor to handle 401 unauthenticated
+// Response interceptor to handle 401 unauthenticated or locked account 403
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
-      localStorage.removeItem('auth_token');
-      localStorage.removeItem('auth_user');
-      if (window.location.pathname !== '/login') {
+    const status = error.response?.status;
+    const isLockedAccount = status === 403 && error.response?.data?.code === 'ACCOUNT_LOCKED';
+    if (status === 401 || isLockedAccount) {
+      useAuthStore.getState().logout();
+      if (!PUBLIC_AUTH_PATHS.includes(window.location.pathname)) {
         window.location.href = '/login';
       }
     }

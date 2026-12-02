@@ -205,4 +205,49 @@ class ImportParsingTest extends TestCase
         Sanctum::actingAs($admin);
         $this->get("/api/teacher/imports/{$importId}/file")->assertOk();
     }
+
+    public function test_failed_parse_cleans_up_extracted_images_and_uses_unguessable_image_dir(): void
+    {
+        $this->login('teacher');
+
+        // 1. Successful parse stores images under imp_<id>_<random> and delete cleans it up
+        $goodBody = DocumentFixtures::paragraph('Câu 1: Hình bên dưới là gì?')
+            .'<w:p><w:r><w:drawing><a:blip r:embed="rId1"/></w:drawing></w:r></w:p>'
+            .DocumentFixtures::paragraph('*A. Đúng B. Sai C. Sai D. Sai');
+        $goodDocx = DocumentFixtures::docx($goodBody, [
+            'word/_rels/document.xml.rels' => '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Target="media/image1.png" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"/></Relationships>',
+            'word/media/image1.png' => DocumentFixtures::png(),
+        ]);
+
+        $res = $this->postJson('/api/teacher/imports/parse', [
+            'file' => UploadedFile::fake()->createWithContent('good_img.docx', $goodDocx),
+        ])->assertOk();
+
+        $importId = $res->json('import_id');
+        $this->assertMatchesRegularExpression("#/storage/questions/imp_{$importId}_[a-z0-9]{16}/#", $res->json('draft_questions.0.content'));
+        $this->assertCount(1, Storage::disk('public')->allFiles('questions'));
+
+        $this->deleteJson("/api/teacher/imports/{$importId}")->assertOk();
+        $this->assertCount(0, Storage::disk('public')->allFiles('questions'));
+
+        // 2. Failed teacher parse removes extracted orphan images
+        $badBody = DocumentFixtures::paragraph('Đoạn văn bản không theo cấu trúc câu hỏi nào')
+            .'<w:p><w:r><w:drawing><a:blip r:embed="rId1"/></w:drawing></w:r></w:p>';
+        $badDocx = DocumentFixtures::docx($badBody, [
+            'word/_rels/document.xml.rels' => '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Target="media/image1.png" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"/></Relationships>',
+            'word/media/image1.png' => DocumentFixtures::png(),
+        ]);
+
+        $this->postJson('/api/teacher/imports/parse', [
+            'file' => UploadedFile::fake()->createWithContent('bad_img.docx', $badDocx),
+        ])->assertStatus(422);
+        $this->assertCount(0, Storage::disk('public')->allFiles('questions'));
+
+        // 3. Failed student practice parse removes extracted orphan images
+        $this->login('student');
+        $this->postJson('/api/student/practice/parse-file', [
+            'file' => UploadedFile::fake()->createWithContent('bad_practice.docx', $badDocx),
+        ])->assertStatus(422);
+        $this->assertCount(0, Storage::disk('public')->allFiles('questions'));
+    }
 }

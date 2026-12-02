@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\Sanctum;
+use Tests\Support\DocumentFixtures;
 use Tests\TestCase;
 
 class BusinessRulesRegressionTest extends TestCase
@@ -535,7 +536,7 @@ class BusinessRulesRegressionTest extends TestCase
             $zip->open($path, \ZipArchive::OVERWRITE);
             $zip->addFromString('word/document.xml', '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Câu 1: Test</w:t></w:r></w:p></w:body></w:document>');
             $zip->addFromString('word/_rels/document.xml.rels', '<Relationships><Relationship Id="rId1" Target="media/image1.png" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"/></Relationships>');
-            $zip->addFromString('word/media/image1.png', 'img-bytes');
+            $zip->addFromString('word/media/image1.png', DocumentFixtures::png());
             $zip->close();
 
             $upload = new UploadedFile($path, 'practice.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', null, true);

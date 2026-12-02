@@ -9,12 +9,15 @@ use App\Models\AttemptAnswer;
 use App\Models\Exam;
 use App\Models\ExamAttempt;
 use App\Models\ExamQuestion;
+use App\Models\ExamQuestionSnapshot;
 use App\Models\Question;
 use App\Models\QuestionCategory;
 use App\Models\QuestionOption;
 use App\Models\Subject;
 use App\Models\User;
+use App\Services\AttemptService;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class StatisticsTest extends TestCase
@@ -123,5 +126,78 @@ class StatisticsTest extends TestCase
             ->getJson("/api/teacher/exams/{$exam->id}/report/items");
         $itemsRes->assertStatus(200);
         $this->assertEquals(0.5, $itemsRes->json('0.difficulty_p')); // 1 out of 2 correct = 0.5
+    }
+
+    public function test_item_analysis_uses_frozen_snapshot_after_bank_question_edited_and_monitor_counts_answered(): void
+    {
+        $teacher = User::create([
+            'full_name' => 'Thầy Snapshot',
+            'email' => 'teacher-snap@demo.vn',
+            'password' => 'password',
+            'role' => Role::Teacher,
+            'status' => 'active',
+        ]);
+        $subject = Subject::create(['code' => 'SNAP01', 'name' => 'Snapshot Subject']);
+        $cat = QuestionCategory::create(['subject_id' => $subject->id, 'created_by' => $teacher->id, 'name' => 'Chương 1']);
+
+        $q = Question::create([
+            'category_id' => $cat->id,
+            'created_by' => $teacher->id,
+            'content' => 'Nội dung gốc trước khi sửa',
+            'difficulty' => 'remember',
+            'is_active' => true,
+        ]);
+        $optA = QuestionOption::create(['question_id' => $q->id, 'label' => 'A', 'content' => 'Đáp án A gốc', 'is_correct' => true, 'sort_order' => 1]);
+        $optB = QuestionOption::create(['question_id' => $q->id, 'label' => 'B', 'content' => 'Đáp án B gốc', 'is_correct' => false, 'sort_order' => 2]);
+
+        $exam = Exam::create([
+            'teacher_id' => $teacher->id,
+            'subject_id' => $subject->id,
+            'title' => 'Đề Snapshot Item Analysis',
+            'exam_code' => 'SNAPEX',
+            'exam_type' => ExamType::Fixed,
+            'duration_minutes' => 30,
+            'start_time' => now()->subMinute(),
+            'end_time' => now()->addHour(),
+            'status' => 'published',
+            'shuffle_questions' => false,
+            'shuffle_options' => false,
+            'total_score_scale' => 10.0,
+        ]);
+        ExamQuestion::create(['exam_id' => $exam->id, 'question_id' => $q->id, 'score' => 10.0, 'order_index' => 1]);
+
+        $st1 = User::create(['full_name' => 'SV 1', 'email' => 'sv1@demo.vn', 'password' => 'pass', 'role' => Role::Student, 'status' => 'active']);
+        $st2 = User::create(['full_name' => 'SV 2', 'email' => 'sv2@demo.vn', 'password' => 'pass', 'role' => Role::Student, 'status' => 'active']);
+
+        $attempt1 = app(AttemptService::class)->start($exam, $st1);
+        Sanctum::actingAs($st1);
+        $this->postJson("/api/student/attempts/{$attempt1->id}/submit", [
+            'answers' => [['question_id' => $q->id, 'selected_option_id' => $optA->id]],
+        ])->assertOk();
+
+        // Student 2 starts and saves an answer without submitting (monitor check)
+        $attempt2 = app(AttemptService::class)->start($exam, $st2);
+        Sanctum::actingAs($st2);
+        $this->putJson("/api/student/attempts/{$attempt2->id}/sync-answers", [
+            'answers' => [['question_id' => $q->id, 'selected_option_id' => $optB->id]],
+        ])->assertOk();
+
+        // Teacher mutates live question & flips correct answer in Question Bank
+        $q->update(['content' => 'Nội dung ĐÃ BỊ SỬA']);
+        $optA->update(['content' => 'A đã sửa', 'is_correct' => false]);
+        $optB->update(['content' => 'B đã sửa', 'is_correct' => true]);
+
+        Sanctum::actingAs($teacher);
+        $itemsRes = $this->getJson("/api/teacher/exams/{$exam->id}/report/items")->assertOk();
+        $this->assertSame('Nội dung gốc trước khi sửa', $itemsRes->json('0.content'));
+        $this->assertSame('Đáp án A gốc', $itemsRes->json('0.options_distribution.0.content'));
+        $this->assertTrue($itemsRes->json('0.options_distribution.0.is_correct'));
+        $this->assertFalse($itemsRes->json('0.options_distribution.1.is_correct'));
+        $this->assertSame(1, $itemsRes->json('0.options_distribution.0.chosen_count'));
+        $this->assertTrue(ExamQuestionSnapshot::where('exam_id', $exam->id)->where('question_id', $q->id)->exists());
+
+        $monitorRes = $this->getJson("/api/teacher/exams/{$exam->id}/monitor")->assertOk();
+        $this->assertCount(1, $monitorRes->json());
+        $this->assertSame(1, $monitorRes->json('0.answered_count'));
     }
 }

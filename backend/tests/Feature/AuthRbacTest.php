@@ -154,7 +154,7 @@ class AuthRbacTest extends TestCase
         ]);
     }
 
-    public function test_user_can_register_as_teacher_and_clears_student_code(): void
+    public function test_public_registration_and_verification_reject_teacher_role(): void
     {
         $response = $this->postJson('/api/auth/register', [
             'full_name' => 'ThS. Trần Văn Giảng Viên',
@@ -166,16 +166,21 @@ class AuthRbacTest extends TestCase
             'password_confirmation' => 'secret123',
         ]);
 
-        $response->assertStatus(201)
-            ->assertJsonPath('email', 'teacher.new@demo.vn')
-            ->assertJsonMissingPath('access_token');
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['role']);
 
-        $this->assertDatabaseHas('users', [
+        $this->assertDatabaseMissing('users', [
             'email' => 'teacher.new@demo.vn',
-            'role' => 'teacher',
-            'student_code' => null,
-            'status' => 'active',
         ]);
+
+        $this->postJson('/api/auth/email/verification/confirm', [
+            'email' => 'teacher.new@demo.vn',
+            'code' => '123456',
+            'role' => 'teacher',
+            'password' => 'secret123',
+            'password_confirmation' => 'secret123',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['role']);
     }
 
     public function test_public_registration_requires_terms_acceptance(): void
@@ -193,7 +198,6 @@ class AuthRbacTest extends TestCase
             ->assertJsonValidationErrors(['terms_accepted']);
 
         $this->postJson('/api/auth/register', array_merge($payload, [
-            'role' => 'teacher',
             'terms_accepted' => false,
         ]))->assertUnprocessable()
             ->assertJsonValidationErrors(['terms_accepted']);

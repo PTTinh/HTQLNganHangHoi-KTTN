@@ -38,7 +38,7 @@ Dự án gồm hai ứng dụng độc lập giao tiếp qua REST API:
   - Giám sát tiến độ thí sinh, cộng giờ, buộc nộp bài, reset lượt thi, xem phổ điểm, phân tích độ khó/chất lượng câu hỏi (item analysis) và xuất báo cáo Excel.
 
 ### Sinh viên / Học sinh (`student`)
-- **Lớp học & Kỳ thi**: Tham gia lớp học bằng mã lớp, xem kỳ thi theo lớp hoặc tìm nhanh kỳ thi bằng mã đề.
+- **Đăng ký & Lớp học**: Tự đăng ký tài khoản công khai với xác minh email OTP (tài khoản Giáo viên do Quản trị viên cấp hoặc import Excel), tham gia lớp học bằng mã lớp, xem kỳ thi theo lớp hoặc tìm nhanh kỳ thi bằng mã đề.
 - **Phòng thi trực tuyến toàn màn hình**: Đếm ngược thời gian theo máy chủ, lưu nháp và đồng bộ đáp án tự động, giữ nguyên thứ tự câu hỏi/phương án khi tải lại trang, ghi nhận hành vi bất thường (`tab_switch`, `window_blur`, `exit_fullscreen`, `copy_paste`), tự động nộp bài khi hết giờ hoặc quá ngưỡng cảnh báo.
 - **Kết quả & Phản hồi**: Xem điểm số, lời giải/đáp án đúng theo cấu hình `review_mode` của đề thi và gửi báo lỗi câu hỏi nếu phát hiện sai sót.
 - **Sổ tay lỗi sai & Tự luyện**: Ôn tập lại các câu từng trả lời sai trong kỳ thi và tự tải lên tệp Word/PDF để tạo bộ đề tự luyện cá nhân (tách biệt với sổ điểm chính thức).
@@ -55,9 +55,9 @@ DoAn2/
 ├── AGENTS.md                     # Hướng dẫn kỹ thuật & quy ước phát triển trong repo
 ├── backend/                      # Ứng dụng Laravel 12 REST API
 │   ├── app/
-│   │   ├── Console/Commands/     # Lệnh Artisan attempts:auto-submit
+│   │   ├── Console/Commands/     # Lệnh Artisan attempts:auto-submit, auth:prune-pending-registrations
 │   │   ├── Enums/                # Role, Difficulty, ExamType, ReviewMode, AttemptStatus, ViolationType
-│   │   ├── Http/Controllers/Api/ # Controllers theo vai trò: Auth, Admin, Teacher, Student
+│   │   ├── Http/Controllers/Api/ # Controllers theo vai trò: Auth, AccountSecurity, Admin, Teacher, Student
 │   │   ├── Models/               # Eloquent models
 │   │   └── Services/             # Nghiệp vụ thi, chấm điểm, thống kê, bóc tách DOCX/PDF/OMML
 │   ├── config/                   # Cấu hình hệ thống (exam.php, document_parser.php, cors.php, ...)

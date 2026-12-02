@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Form, Input, Button, Checkbox, Radio, message } from 'antd';
+import { Form, Input, Button, Checkbox, message } from 'antd';
 import {
   ArrowRightOutlined,
   ExclamationCircleOutlined,
@@ -8,10 +8,8 @@ import {
   IdcardOutlined,
   LockOutlined,
   MailOutlined,
-  ReadOutlined,
   RiseOutlined,
   SafetyCertificateOutlined,
-  TeamOutlined,
   UserOutlined,
 } from '@ant-design/icons';
 import api from '../../api/client';
@@ -46,7 +44,6 @@ export default function RegisterPage() {
   const [activePolicy, setActivePolicy] = useState(null);
   const navigate = useNavigate();
   const [form] = Form.useForm();
-  const selectedRole = Form.useWatch('role', form) || 'student';
   const termsAccepted = Form.useWatch('terms_accepted', form) === true;
 
   const handleRegister = async (values) => {
@@ -57,8 +54,8 @@ export default function RegisterPage() {
       const payload = {
         full_name: values.full_name,
         email: values.email,
-        role: values.role || 'student',
-        student_code: values.role === 'teacher' ? null : values.student_code?.trim() || null,
+        role: 'student',
+        student_code: values.student_code?.trim() || null,
         password: values.password,
         password_confirmation: values.password_confirmation,
         terms_accepted: values.terms_accepted,
@@ -179,7 +176,7 @@ export default function RegisterPage() {
                 Đăng ký tài khoản
               </h2>
               <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
-                Chọn vai trò Học sinh hoặc Giáo viên để bắt đầu sử dụng hệ thống
+                Tạo tài khoản Học sinh / Sinh viên để tham gia lớp học và làm bài thi (tài khoản Giáo viên do Quản trị viên cấp)
               </p>
             </div>
 
@@ -208,26 +205,10 @@ export default function RegisterPage() {
             <Form
               form={form}
               layout="vertical"
-              initialValues={{ role: 'student', terms_accepted: false }}
+              initialValues={{ terms_accepted: false }}
               onFinish={handleRegister}
               requiredMark={false}
             >
-              <Form.Item
-                name="role"
-                label={<span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>Vai trò tài khoản</span>}
-                rules={[{ required: true, message: 'Vui lòng chọn vai trò!' }]}
-                style={{ marginBottom: 14 }}
-              >
-                <Radio.Group className="auth-role-picker">
-                  <Radio.Button value="student">
-                    <span className="auth-role-label"><ReadOutlined aria-hidden="true" /> <span>Học sinh / Sinh viên</span></span>
-                  </Radio.Button>
-                  <Radio.Button value="teacher">
-                    <span className="auth-role-label"><TeamOutlined aria-hidden="true" /> <span>Giáo viên</span></span>
-                  </Radio.Button>
-                </Radio.Group>
-              </Form.Item>
-
               <Form.Item
                 name="full_name"
                 label={<span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>Họ và tên</span>}
@@ -264,24 +245,22 @@ export default function RegisterPage() {
                 />
               </Form.Item>
 
-              {selectedRole === 'student' && (
-                <Form.Item
-                  name="student_code"
-                  label={
-                    <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
-                      Mã học sinh / sinh viên <span style={{ fontWeight: 400, color: 'var(--text-muted)' }}>(không bắt buộc)</span>
-                    </span>
-                  }
-                  rules={[{ max: 50, message: 'Mã học sinh / sinh viên tối đa 50 ký tự!' }]}
-                  style={{ marginBottom: 14 }}
-                >
-                  <Input
-                    prefix={<IdcardOutlined style={{ color: '#94a3b8' }} />}
-                    placeholder="Ví dụ: SV2026001"
-                    size="large"
-                  />
-                </Form.Item>
-              )}
+              <Form.Item
+                name="student_code"
+                label={
+                  <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
+                    Mã học sinh / sinh viên <span style={{ fontWeight: 400, color: 'var(--text-muted)' }}>(không bắt buộc)</span>
+                  </span>
+                }
+                rules={[{ max: 50, message: 'Mã học sinh / sinh viên tối đa 50 ký tự!' }]}
+                style={{ marginBottom: 14 }}
+              >
+                <Input
+                  prefix={<IdcardOutlined style={{ color: '#94a3b8' }} />}
+                  placeholder="Ví dụ: SV2026001"
+                  size="large"
+                />
+              </Form.Item>
 
               <Form.Item
                 name="password"

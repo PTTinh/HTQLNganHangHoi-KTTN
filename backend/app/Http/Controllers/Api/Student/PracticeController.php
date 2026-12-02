@@ -150,10 +150,11 @@ class PracticeController extends Controller
 
         $storedPath = $file->storeAs('practice_tmp', uniqid('prac_').'.'.$ext, 'public');
         $absolutePath = Storage::disk('public')->path($storedPath);
+        $practiceDir = 'practice_'.$request->user()->id.'_'.(string) Str::uuid();
 
         try {
             if ($ext === 'docx') {
-                $blocks = $this->docxExtractor->extractBlocks($absolutePath, 'practice_'.$request->user()->id.'_'.(string) Str::uuid());
+                $blocks = $this->docxExtractor->extractBlocks($absolutePath, $practiceDir);
             } else {
                 $blocks = $this->pdfExtractor->extractBlocks($absolutePath);
             }
@@ -172,9 +173,16 @@ class PracticeController extends Controller
             ]);
         } catch (\Throwable $e) {
             Storage::disk('public')->delete($storedPath);
+            Storage::disk('public')->deleteDirectory("questions/{$practiceDir}");
+
+            if (! $e instanceof \RuntimeException) {
+                report($e);
+            }
 
             return response()->json([
-                'message' => 'Lỗi khi bóc tách tệp: '.$e->getMessage(),
+                'message' => $e instanceof \RuntimeException
+                    ? 'Lỗi khi bóc tách tệp: '.$e->getMessage()
+                    : 'Không thể bóc tách tệp ôn tập. Vui lòng kiểm tra định dạng tệp và thử lại.',
             ], 422);
         }
     }

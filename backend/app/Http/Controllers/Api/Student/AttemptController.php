@@ -41,7 +41,7 @@ class AttemptController extends Controller
     {
         $attempt = ExamAttempt::with('exam')->findOrFail($id);
 
-        if ($attempt->student_id !== $request->user()->id && ! $request->user()->isTeacher() && ! $request->user()->isAdmin()) {
+        if ($attempt->student_id !== $request->user()->id) {
             return response()->json(['message' => 'Bạn không có quyền truy cập lượt thi này.'], 403);
         }
 
@@ -242,7 +242,7 @@ class AttemptController extends Controller
     public function result(Request $request, int $id): JsonResponse
     {
         $attempt = ExamAttempt::with('exam')->findOrFail($id);
-        if ($attempt->student_id !== $request->user()->id && ! $request->user()->isTeacher() && ! $request->user()->isAdmin()) {
+        if ($attempt->student_id !== $request->user()->id) {
             return response()->json(['message' => 'Bạn không có quyền xem kết quả này.'], 403);
         }
 
@@ -258,7 +258,7 @@ class AttemptController extends Controller
 
     private function lockAttemptWithExam(ExamAttempt $attempt): ExamAttempt
     {
-        $exam = Exam::whereKey($attempt->exam_id)->lockForUpdate()->firstOrFail();
+        $exam = Exam::whereKey($attempt->exam_id)->sharedLock()->firstOrFail();
 
         return ExamAttempt::whereKey($attempt->id)->lockForUpdate()->firstOrFail()->setRelation('exam', $exam);
     }
@@ -280,14 +280,18 @@ class AttemptController extends Controller
             return response()->json(['message' => 'Câu hỏi không thuộc lượt thi này.'], 422);
         }
 
-        $feedback = QuestionFeedback::create([
-            'question_id' => $validated['question_id'],
-            'student_id' => $request->user()->id,
-            'attempt_id' => $attempt->id,
-            'exam_id' => $attempt->exam_id,
-            'content' => $validated['content'],
-            'status' => 'pending',
-        ]);
+        $feedback = QuestionFeedback::updateOrCreate(
+            [
+                'attempt_id' => $attempt->id,
+                'question_id' => $validated['question_id'],
+            ],
+            [
+                'student_id' => $request->user()->id,
+                'exam_id' => $attempt->exam_id,
+                'content' => $validated['content'],
+                'status' => 'pending',
+            ]
+        );
 
         return response()->json([
             'message' => 'Đã gửi phản hồi / báo lỗi câu hỏi cho giáo viên thành công.',

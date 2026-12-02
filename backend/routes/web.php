@@ -6,7 +6,11 @@ use Illuminate\Support\Facades\Storage;
 // Fallback for public storage assets (question images & samples only; never expose private imports)
 Route::get('/storage/{path}', function (string $path) {
     $normalized = ltrim($path, '/');
-    if (str_contains($normalized, '..') || ! preg_match('#^(questions|samples)/#', $normalized)) {
+    if (
+        str_contains($normalized, '..')
+        || ! preg_match('#^(questions|samples)/#', $normalized)
+        || ! preg_match('/\.(?:png|jpe?g|gif|webp|docx|pdf)$/i', $normalized)
+    ) {
         abort(404);
     }
 
@@ -15,7 +19,9 @@ Route::get('/storage/{path}', function (string $path) {
         abort(404);
     }
 
-    return $disk->response($normalized);
+    return $disk->response($normalized, null, [
+        'X-Content-Type-Options' => 'nosniff',
+    ]);
 })->where('path', '.*');
 
 // Serve React SPA index.html in unified production deployment, or Laravel welcome view in backend-only mode

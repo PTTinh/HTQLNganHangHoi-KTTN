@@ -139,7 +139,7 @@ Hệ thống có lệnh `php artisan attempts:auto-submit` được lập lịch
 ## 3. Cấu Hình GitHub Actions CI/CD Tự Động Cập Nhật Qua cPanel
 
 File workflow đã được thiết lập sẵn tại [.github/workflows/deploy-cpanel.yml](file:///.github/workflows/deploy-cpanel.yml), gồm **2 giai đoạn (Jobs)**:
-- **Job 1 (`test-and-build`)**: Tự động khởi tạo MySQL 8.0, chạy toàn bộ **91 bài kiểm thử PHPUnit** ở Backend, kiểm tra `oxlint` và chạy `vite build` ở Frontend. Nếu bất kỳ bài test nào lỗi, quá trình deploy sẽ dừng lại ngay để bảo vệ server.
+- **Job 1 (`test-and-build`)**: Tự động khởi tạo MySQL 8.0, chạy toàn bộ **132 bài kiểm thử PHPUnit** ở Backend, kiểm tra `oxlint` và chạy `vite build` ở Frontend. Nếu bất kỳ bài test nào lỗi, quá trình deploy sẽ dừng lại ngay để bảo vệ server.
 - **Job 2 (`deploy-cpanel`)**: Tự động chạy khi code được gộp/đẩy lên nhánh `main` (hoặc `master`), hoặc khi kích hoạt thủ công trong tab **Actions**. Hỗ trợ **2 chế độ kết nối cPanel**:
   - **Phương án A (Khuyên dùng): Qua SSH + Rsync** (Tự động đồng bộ file + tự động chạy `migrate --force` và `config:cache`).
   - **Phương án B (Dự phòng): Qua FTP/FTPS** (Dành cho các gói Shared Hosting không cấp quyền SSH).
@@ -223,7 +223,7 @@ git add .
 git commit -m "feat: cap nhat tinh nang moi"
 git push origin main
 ```
-GitHub Actions sẽ tự động chạy toàn bộ 91 bài test, build lại giao diện React, đồng bộ lên cPanel, chạy migration mới (nếu có) và làm mới cache mà **không làm mất ảnh câu hỏi, không làm mất file `.env` và không làm gián đoạn dữ liệu đang thi**.
+GitHub Actions sẽ tự động chạy toàn bộ 132 bài test, build lại giao diện React, đồng bộ lên cPanel, chạy migration mới (nếu có) và làm mới cache mà **không làm mất ảnh câu hỏi, không làm mất file `.env` và không làm gián đoạn dữ liệu đang thi**.
 
 ---
 

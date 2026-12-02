@@ -6,10 +6,11 @@ use App\Models\Exam;
 use App\Models\ExamAttempt;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 
-class ExamScoresExport implements FromCollection, WithHeadings, WithMapping, ShouldAutoSize
+class ExamScoresExport extends SafeExcelValueBinder implements FromCollection, ShouldAutoSize, WithCustomValueBinder, WithHeadings, WithMapping
 {
     private int $stt = 0;
 
@@ -71,4 +72,3 @@ class ExamScoresExport implements FromCollection, WithHeadings, WithMapping, Sho
         ];
     }
 }
-

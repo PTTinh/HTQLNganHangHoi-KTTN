@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Alert, Button, Checkbox, Form, Input, Radio, message } from 'antd';
+import { Alert, Button, Checkbox, Form, Input, message } from 'antd';
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import api from '../../api/client';
 import BrandLogo from '../../components/BrandLogo';
@@ -21,7 +21,6 @@ export default function AccountRecoveryPage({ mode }) {
   const [feedback, setFeedback] = useState(null);
   const [cooldown, setCooldown] = useState(0);
   const [claimMode, setClaimMode] = useState(() => Boolean(location.state?.claim));
-  const selectedRole = Form.useWatch('role', form) || 'student';
   const resetParams = new URLSearchParams(location.hash.slice(1));
   const resetToken = resetParams.get('token');
   const resetEmail = resetParams.get('email');
@@ -73,8 +72,8 @@ export default function AccountRecoveryPage({ mode }) {
         password_confirmation: values.password_confirmation,
         ...(claimMode && {
           full_name: values.full_name,
-          role: values.role || 'student',
-          student_code: values.role === 'teacher' ? null : values.student_code?.trim() || null,
+          role: 'student',
+          student_code: values.student_code?.trim() || null,
         }),
       });
     }
@@ -134,7 +133,7 @@ export default function AccountRecoveryPage({ mode }) {
             <Form
               form={form}
               layout="vertical"
-              initialValues={{ email: location.state?.email, role: 'student' }}
+              initialValues={{ email: location.state?.email }}
               onFinish={submit}
               requiredMark={false}
               disabled={Boolean(pending)}
@@ -151,16 +150,6 @@ export default function AccountRecoveryPage({ mode }) {
               {mode === 'verify' && claimMode && (
                 <>
                   <Form.Item
-                    name="role"
-                    label="Vai trò tài khoản"
-                    rules={[{ required: true, message: 'Vui lòng chọn vai trò!' }]}
-                  >
-                    <Radio.Group className="auth-role-picker">
-                      <Radio.Button value="student">Học sinh / Sinh viên</Radio.Button>
-                      <Radio.Button value="teacher">Giáo viên</Radio.Button>
-                    </Radio.Group>
-                  </Form.Item>
-                  <Form.Item
                     name="full_name"
                     label="Họ và tên"
                     rules={[
@@ -170,11 +159,9 @@ export default function AccountRecoveryPage({ mode }) {
                   >
                     <Input placeholder="Nguyễn Văn A" autoComplete="name" />
                   </Form.Item>
-                  {selectedRole === 'student' && (
-                    <Form.Item name="student_code" label="Mã học sinh / sinh viên (không bắt buộc)">
-                      <Input placeholder="Ví dụ: SV2026001" />
-                    </Form.Item>
-                  )}
+                  <Form.Item name="student_code" label="Mã học sinh / sinh viên (không bắt buộc)">
+                    <Input placeholder="Ví dụ: SV2026001" />
+                  </Form.Item>
                 </>
               )}
               {(mode === 'reset' || mode === 'verify') && <NewPasswordFields />}

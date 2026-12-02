@@ -50,7 +50,7 @@ class AttemptService
 
         // 3. Resume active attempt or finalize an expired one in its own committed transaction
         $resumable = DB::transaction(function () use ($exam, $student) {
-            $lockedExam = Exam::whereKey($exam->id)->lockForUpdate()->firstOrFail();
+            $lockedExam = Exam::whereKey($exam->id)->sharedLock()->firstOrFail();
             User::whereKey($student->id)->lockForUpdate()->firstOrFail();
 
             if (! $lockedExam->isPublished()) {
@@ -103,7 +103,7 @@ class AttemptService
 
         // 6. Initialize new attempt inside locked transaction to prevent concurrent start race conditions
         return DB::transaction(function () use ($exam, $student, $ip) {
-            $lockedExam = Exam::whereKey($exam->id)->lockForUpdate()->firstOrFail();
+            $lockedExam = Exam::whereKey($exam->id)->sharedLock()->firstOrFail();
             User::whereKey($student->id)->lockForUpdate()->firstOrFail();
 
             if (! $lockedExam->isPublished() || now()->gt($lockedExam->end_time)) {
@@ -171,7 +171,8 @@ class AttemptService
 
             $snapshots = ExamQuestionSnapshot::freezeForExam($lockedExam->id, array_column($items, 'question_id'));
 
-            // Create attempt_answers with shuffled options and frozen question snapshot
+            // Create attempt_answers with shuffled options and frozen question snapshot in bulk
+            $answerRows = [];
             foreach ($items as $index => $item) {
                 $qId = (int) $item['question_id'];
                 $snap = $snapshots[$qId] ?? null;
@@ -193,18 +194,24 @@ class AttemptService
                     shuffle($optIds);
                 }
 
-                AttemptAnswer::create([
+                $answerRows[] = [
                     'attempt_id' => $attempt->id,
                     'question_id' => $qId,
                     'question_order' => $index + 1,
-                    'options_order' => $optIds,
-                    'question_snapshot' => $snap,
+                    'options_order' => json_encode($optIds),
+                    'question_snapshot' => $snap ? json_encode($snap, JSON_UNESCAPED_UNICODE) : null,
                     'selected_option_id' => null,
-                    'is_flagged' => false,
-                    'max_score' => $item['score'],
+                    'is_flagged' => 0,
+                    'max_score' => (float) $item['score'],
+                    'is_correct' => null,
                     'score_earned' => 0.0,
                     'sync_version' => 0,
-                ]);
+                    'updated_at' => null,
+                ];
+            }
+
+            if (! empty($answerRows)) {
+                AttemptAnswer::insert($answerRows);
             }
 
             return $attempt;

@@ -39,7 +39,7 @@ class AuthController extends Controller
             $validated = $request->validate([
                 'full_name' => 'required|string|min:2|max:100',
                 'email' => 'required|email|max:150|unique:users,email',
-                'role' => ['required', Rule::in([Role::Student->value, Role::Teacher->value])],
+                'role' => ['required', Rule::in([Role::Student->value])],
                 'student_code' => 'nullable|string|max:50|unique:users,student_code',
                 'password' => 'required|string|min:6|max:100|confirmed',
                 'terms_accepted' => 'accepted',
@@ -50,7 +50,7 @@ class AuthController extends Controller
                 'email.required' => 'Vui lòng nhập địa chỉ email.',
                 'email.email' => 'Địa chỉ email không đúng định dạng.',
                 'email.unique' => 'Địa chỉ email này đã được đăng ký.',
-                'role.in' => 'Vai trò đăng ký chỉ hỗ trợ Học sinh hoặc Giáo viên.',
+                'role.in' => 'Đăng ký công khai chỉ dành cho Học sinh / Sinh viên. Tài khoản Giáo viên do Quản trị viên cấp.',
                 'student_code.max' => 'Mã học sinh / sinh viên tối đa 50 ký tự.',
                 'student_code.unique' => 'Mã học sinh / sinh viên này đã tồn tại trên hệ thống.',
                 'password.required' => 'Vui lòng nhập mật khẩu.',
@@ -76,16 +76,14 @@ class AuthController extends Controller
             throw $e;
         }
 
-        $studentCode = $validated['role'] === Role::Teacher->value
-            ? null
-            : ($validated['student_code'] ?? null);
+        $studentCode = $validated['student_code'] ?? null;
 
         DB::transaction(function () use ($validated, $studentCode) {
             $user = new User([
                 'full_name' => $validated['full_name'],
                 'email' => $validated['email'],
                 'password' => Hash::make($validated['password']),
-                'role' => $validated['role'],
+                'role' => Role::Student->value,
                 'student_code' => $studentCode,
                 'status' => 'active',
             ]);

@@ -238,7 +238,7 @@ jobs:
           SSH_CMD="ssh -i ~/.ssh/id_cpanel -p ${SSH_PORT} -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
 
           # Đảm bảo thư mục đích tồn tại trên cPanel
-          $SSH_CMD "${SSH_USER}@${SSH_HOST}" "mkdir -p ${CPANEL_APP_DIR} ${CPANEL_PUBLIC_DIR}"
+          $SSH_CMD "${SSH_USER}@${SSH_HOST}" "mkdir -p ${CPANEL_APP_DIR}/storage/app/public ${CPANEL_PUBLIC_DIR}"
 
           # Đồng bộ mã nguồn Backend (giữ nguyên .env và thư mục storage trên cPanel)
           rsync -az --delete \
@@ -246,6 +246,12 @@ jobs:
             --exclude='.env' \
             --exclude='storage/' \
             deploy_bundle/exam_app/backend/ "${SSH_USER}@${SSH_HOST}:${CPANEL_APP_DIR}/"
+
+          # Đồng bộ .htaccess bảo vệ thư mục storage/app/public
+          rsync -az \
+            -e "$SSH_CMD" \
+            deploy_bundle/exam_app/backend/storage/app/public/.htaccess \
+            "${SSH_USER}@${SSH_HOST}:${CPANEL_APP_DIR}/storage/app/public/.htaccess" || true
 
           # Đồng bộ thư mục samples nếu chưa có trên server
           rsync -az \

@@ -189,7 +189,7 @@ export const router = createBrowserRouter([
       {
         path: 'student/exam-result/:attemptId',
         element: (
-          <RoleGuard roles={['student', 'teacher', 'admin']}>
+          <RoleGuard roles={['student']}>
             {lazyPage(() => import('./pages/student/ExamResultPage'))}
           </RoleGuard>
         ),

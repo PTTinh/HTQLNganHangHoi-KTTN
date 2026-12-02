@@ -68,6 +68,13 @@ export default function ExamRoomPage() {
   const debounceTimerRef = useRef(null);
   const blurTimerRef = useRef(null);
   const submissionInProgressRef = useRef(false);
+  const deadlineAtRef = useRef(null);
+
+  const syncCountdownDeadline = useCallback((seconds) => {
+    const safeSeconds = Math.max(0, Number(seconds) || 0);
+    deadlineAtRef.current = Date.now() + safeSeconds * 1000;
+    setRemainingSeconds(safeSeconds);
+  }, []);
 
   const [violationCount, setViolationCount] = useState(0);
   const [maxWarnings, setMaxWarnings] = useState(3);
@@ -155,7 +162,7 @@ export default function ExamRoomPage() {
           void exitAppFullscreen();
           navigate(`/student/exam-result/${paper.attempt_id}`, { replace: true });
         } else {
-          setRemainingSeconds(data.remaining_seconds);
+          syncCountdownDeadline(data.remaining_seconds);
           const nextAnswers = { ...answersRef.current };
           const nextFlags = { ...flagsRef.current };
           const updatedQuestions = (data.questions || []).filter((q) => {
@@ -193,7 +200,7 @@ export default function ExamRoomPage() {
       clearInterval(timer);
       window.removeEventListener('focus', refresh);
     };
-  }, [paper, localDraftKey, navigate]);
+  }, [paper, localDraftKey, navigate, syncCountdownDeadline]);
 
   useEffect(() => {
     if (!paper) return;
@@ -300,6 +307,21 @@ export default function ExamRoomPage() {
       }
     };
 
+    const isEditableTarget = (target) =>
+      target instanceof Element
+      && Boolean(target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]'));
+
+    const handleContextMenu = (e) => {
+      if (isEditableTarget(e.target)) return;
+      e.preventDefault();
+    };
+
+    const handleCopyPaste = (e) => {
+      if (isEditableTarget(e.target)) return;
+      e.preventDefault();
+      recordViolation('copy_paste', 'Thí sinh thực hiện sao chép hoặc dán nội dung trong phòng thi');
+    };
+
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('blur', handleWindowBlur);
     window.addEventListener('focus', clearPendingBlur);
@@ -308,6 +330,10 @@ export default function ExamRoomPage() {
     window.addEventListener('keydown', clearPendingBlur, { passive: true });
     document.addEventListener('fullscreenchange', handleFullscreenChange);
     document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+    document.addEventListener('contextmenu', handleContextMenu);
+    document.addEventListener('copy', handleCopyPaste);
+    document.addEventListener('cut', handleCopyPaste);
+    document.addEventListener('paste', handleCopyPaste);
 
     return () => {
       clearPendingBlur();
@@ -319,6 +345,10 @@ export default function ExamRoomPage() {
       window.removeEventListener('keydown', clearPendingBlur);
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
       document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
+      document.removeEventListener('contextmenu', handleContextMenu);
+      document.removeEventListener('copy', handleCopyPaste);
+      document.removeEventListener('cut', handleCopyPaste);
+      document.removeEventListener('paste', handleCopyPaste);
     };
   }, [paper, localDraftKey, navigate]);
 
@@ -337,8 +367,8 @@ export default function ExamRoomPage() {
       const data = res.data;
 
       setPasswordModalOpen(false);
+      syncCountdownDeadline(data.remaining_seconds);
       setPaper(data);
-      setRemainingSeconds(data.remaining_seconds);
       setViolationCount(data.violation_count);
       setMaxWarnings(data.max_cheat_warnings);
 
@@ -433,7 +463,7 @@ export default function ExamRoomPage() {
       setLoading(false);
       setPasswordSubmitting(false);
     }
-  }, [examId, localDraftKey, navigate]);
+  }, [examId, localDraftKey, navigate, syncCountdownDeadline]);
 
   const persistLocalDraft = useCallback(() => {
     const attemptId = paper?.attempt_id;
@@ -521,7 +551,7 @@ export default function ExamRoomPage() {
           }
           persistLocalDraft();
           setSyncStatus(Object.keys(pendingChangesRef.current).length ? 'saving' : 'synced');
-          if (typeof data.remaining_seconds === 'number') setRemainingSeconds(data.remaining_seconds);
+          if (typeof data.remaining_seconds === 'number') syncCountdownDeadline(data.remaining_seconds);
           return !data.conflicts?.length;
         })
         .catch(() => {
@@ -530,7 +560,7 @@ export default function ExamRoomPage() {
         })
         .finally(() => { syncInFlightRef.current = null; });
     }, 2000);
-  }, [paper, loading, getPendingAnswers, applyAnswerConflicts, persistLocalDraft]);
+  }, [paper, loading, getPendingAnswers, applyAnswerConflicts, persistLocalDraft, syncCountdownDeadline]);
 
   const dismissDraftConflict = useCallback((questionId) => {
     if (!draftConflictsRef.current[questionId]) return;
@@ -582,17 +612,20 @@ export default function ExamRoomPage() {
       const question = paper.questions[currentQIndex];
       if (!question) return;
       const key = event.key.toLowerCase();
+      const optionCount = question.options?.length || 0;
       if (key === 'arrowleft' || key === 'arrowright') {
         if (event.target instanceof HTMLInputElement && event.target.type === 'radio') return;
         event.preventDefault();
         setCurrentQIndex((index) =>
           Math.max(0, Math.min(paper.questions.length - 1, index + (key === 'arrowright' ? 1 : -1))),
         );
-      } else if (key === 'f') {
+      } else if (key === 'g' || (key === 'f' && optionCount < 6)) {
         event.preventDefault();
         handleToggleFlag(question.question_id);
       } else {
-        const optionIndex = /^[1-4]$/.test(key) ? Number(key) - 1 : ['a', 'b', 'c', 'd'].indexOf(key);
+        const optionIndex = /^[1-6]$/.test(key)
+          ? Number(key) - 1
+          : ['a', 'b', 'c', 'd', 'e', 'f'].indexOf(key);
         const option = question.options[optionIndex];
         if (option) {
           event.preventDefault();
@@ -633,7 +666,7 @@ export default function ExamRoomPage() {
         return;
       }
       if (data.remaining_seconds > 0) {
-        setRemainingSeconds(data.remaining_seconds);
+        syncCountdownDeadline(data.remaining_seconds);
         return;
       }
       message.warning('Hết thời gian làm bài! Hệ thống đang tự động nộp bài...');
@@ -648,47 +681,38 @@ export default function ExamRoomPage() {
     } catch (error) {
       applyAnswerConflicts(error.response?.data?.conflicts ?? []);
       setSyncStatus('error');
-      setRemainingSeconds(1);
+      syncCountdownDeadline(1);
     } finally {
       submissionInProgressRef.current = false;
     }
-  }, [paper, localDraftKey, navigate, getPendingAnswers, applyAnswerConflicts]);
+  }, [paper, localDraftKey, navigate, getPendingAnswers, applyAnswerConflicts, syncCountdownDeadline]);
 
   useEffect(() => {
     const initialLoad = setTimeout(() => {
       void initExam();
     }, 0);
 
-    const handleContextMenu = (e) => e.preventDefault();
-    const handleCopyPaste = (e) => e.preventDefault();
-
-    document.addEventListener('contextmenu', handleContextMenu);
-    document.addEventListener('copy', handleCopyPaste);
-    document.addEventListener('cut', handleCopyPaste);
-    document.addEventListener('paste', handleCopyPaste);
-
     return () => {
       clearTimeout(initialLoad);
-      document.removeEventListener('contextmenu', handleContextMenu);
-      document.removeEventListener('copy', handleCopyPaste);
-      document.removeEventListener('cut', handleCopyPaste);
-      document.removeEventListener('paste', handleCopyPaste);
       if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
       if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
     };
   }, [initExam]);
 
   useEffect(() => {
-    if (!paper || loading) return;
-    if (remainingSeconds <= 0) {
-      const submission = setTimeout(() => {
+    if (!paper || loading) return undefined;
+    const tick = () => {
+      if (deadlineAtRef.current === null || completedRef.current) return;
+      const nextSeconds = Math.max(0, Math.ceil((deadlineAtRef.current - Date.now()) / 1000));
+      setRemainingSeconds(nextSeconds);
+      if (nextSeconds <= 0) {
         void handleAutoSubmitTimeOut();
-      }, 0);
-      return () => clearTimeout(submission);
-    }
-    const timer = setTimeout(() => setRemainingSeconds((prev) => Math.max(0, prev - 1)), 1000);
-    return () => clearTimeout(timer);
-  }, [remainingSeconds, paper, loading, handleAutoSubmitTimeOut]);
+      }
+    };
+    tick();
+    const timer = setInterval(tick, 500);
+    return () => clearInterval(timer);
+  }, [paper, loading, handleAutoSubmitTimeOut]);
 
   const handleFinalSubmit = async () => {
     if (!paper || submissionInProgressRef.current || completedRef.current) return;
@@ -715,7 +739,9 @@ export default function ExamRoomPage() {
       message.error(err.response?.data?.message || 'Có lỗi xảy ra khi nộp bài.');
     } finally {
       submissionInProgressRef.current = false;
-      if (!completedRef.current) setRemainingSeconds((seconds) => Math.max(1, seconds));
+      if (!completedRef.current && (deadlineAtRef.current === null || deadlineAtRef.current <= Date.now())) {
+        syncCountdownDeadline(1);
+      }
       setSubmitting(false);
     }
   };
@@ -1078,7 +1104,7 @@ export default function ExamRoomPage() {
             <div>
               <strong>Lưu ý làm bài:</strong> Đáp án được tự động đồng bộ lên máy chủ. Vui lòng không chuyển tab hoặc thoát chế độ toàn màn hình.
             </div>
-            <div>Phím tắt: Mũi tên trái/phải để chuyển câu · Phím A–D hoặc 1–4 để chọn đáp án · Phím F để đánh dấu xem lại.</div>
+            <div>Phím tắt: Mũi tên trái/phải để chuyển câu · Phím A–F hoặc 1–6 để chọn đáp án · Phím F (hoặc G với câu 6 phương án) để đánh dấu xem lại.</div>
           </div>
         </Col>
 

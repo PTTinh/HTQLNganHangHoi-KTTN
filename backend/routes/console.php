@@ -12,6 +12,5 @@ Schedule::command('attempts:auto-submit')->everyMinute();
 Schedule::command('auth:prune-pending-registrations')->everyFifteenMinutes();
 Schedule::command('queue:work database --queue=account-mail --stop-when-empty --max-time=45')
     ->everyMinute()
-    ->withoutOverlapping(5)
-    ->runInBackground();
+    ->withoutOverlapping(5);
 Schedule::command('auth:clear-resets')->daily();

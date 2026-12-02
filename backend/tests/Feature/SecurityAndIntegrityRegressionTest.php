@@ -3,23 +3,30 @@
 namespace Tests\Feature;
 
 use App\Enums\AttemptStatus;
+use App\Exports\ClassroomGradebookExport;
+use App\Exports\ExamScoresExport;
 use App\Jobs\SendAccountMail;
 use App\Models\Classroom;
 use App\Models\Exam;
 use App\Models\ExamAttempt;
 use App\Models\Question;
 use App\Models\QuestionCategory;
+use App\Models\QuestionFeedback;
 use App\Models\Subject;
 use App\Models\SystemSetting;
 use App\Models\User;
 use App\Services\AccountEmailService;
 use App\Services\AttemptService;
+use App\Services\GradebookService;
 use App\Services\GradingService;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Queue;
 use Laravel\Sanctum\Sanctum;
+use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 class SecurityAndIntegrityRegressionTest extends TestCase
@@ -651,5 +658,119 @@ class SecurityAndIntegrityRegressionTest extends TestCase
             ->assertOk()
             ->assertJsonPath('total', 1)
             ->assertJsonPath('data.0.student.email', 'studentp25@audit.test');
+    }
+
+    public function test_excel_exports_prevent_formula_injection_for_user_controlled_fields(): void
+    {
+        $classroom = Classroom::create([
+            'teacher_id' => $this->teacher->id,
+            'subject_id' => $this->subject->id,
+            'name' => 'Lớp Excel Safe',
+            'class_code' => 'XLS001',
+            'is_active' => true,
+        ]);
+
+        $student = $this->createStudent('formula', [
+            'full_name' => '=HYPERLINK("http://evil.example","Click")',
+            'student_code' => '+CMD|calc',
+        ]);
+        $classroom->members()->create([
+            'student_id' => $student->id,
+            'status' => 'approved',
+            'joined_at' => now(),
+        ]);
+
+        $exam = $this->createFixedExam();
+        $exam->classrooms()->attach($classroom->id);
+        ExamAttempt::create([
+            'exam_id' => $exam->id,
+            'student_id' => $student->id,
+            'attempt_number' => 1,
+            'started_at' => now()->subMinutes(20),
+            'expires_at' => now()->subMinutes(10),
+            'submitted_at' => now()->subMinutes(10),
+            'total_questions' => 1,
+            'correct_count' => 1,
+            'total_score' => 10.0,
+            'status' => AttemptStatus::Submitted,
+        ]);
+
+        foreach ([
+            new ExamScoresExport($exam),
+            new ClassroomGradebookExport(app(GradebookService::class)->build($classroom)),
+        ] as $export) {
+            $tmp = tempnam(sys_get_temp_dir(), 'xlsx_safe_');
+            try {
+                file_put_contents($tmp, Excel::raw($export, \Maatwebsite\Excel\Excel::XLSX));
+                $sheet = IOFactory::load($tmp)->getActiveSheet();
+                $this->assertSame(DataType::TYPE_STRING, $sheet->getCell('B2')->getDataType());
+                $this->assertSame('+CMD|calc', $sheet->getCell('B2')->getValue());
+                $this->assertSame(DataType::TYPE_STRING, $sheet->getCell('C2')->getDataType());
+                $this->assertSame('=HYPERLINK("http://evil.example","Click")', $sheet->getCell('C2')->getValue());
+            } finally {
+                if (file_exists($tmp)) {
+                    unlink($tmp);
+                }
+            }
+        }
+    }
+
+    public function test_report_question_updates_existing_feedback_and_assign_teacher_transfers_exclusive_exams(): void
+    {
+        $student = $this->createStudent('fb');
+        $otherTeacher = User::create([
+            'full_name' => 'New Teacher',
+            'email' => 'newteacher@audit.test',
+            'password' => 'password',
+            'role' => 'teacher',
+            'status' => 'active',
+        ]);
+
+        $classroom = Classroom::create([
+            'teacher_id' => $this->teacher->id,
+            'subject_id' => $this->subject->id,
+            'name' => 'Lớp Chuyển Giao',
+            'class_code' => 'XFER01',
+            'is_active' => true,
+        ]);
+        $classroom->members()->create([
+            'student_id' => $student->id,
+            'status' => 'approved',
+            'joined_at' => now(),
+        ]);
+
+        $exam = $this->createFixedExam();
+        $exam->classrooms()->attach($classroom->id);
+
+        $attempt = app(AttemptService::class)->start($exam, $student);
+        Sanctum::actingAs($student);
+
+        $this->postJson("/api/student/attempts/{$attempt->id}/report-question", [
+            'question_id' => $this->question->id,
+            'content' => 'Báo lỗi lần 1',
+        ])->assertCreated();
+
+        $this->postJson("/api/student/attempts/{$attempt->id}/report-question", [
+            'question_id' => $this->question->id,
+            'content' => 'Báo lỗi lần 2 đã sửa nội dung',
+        ])->assertCreated();
+
+        $this->assertSame(1, QuestionFeedback::where('attempt_id', $attempt->id)->where('question_id', $this->question->id)->count());
+        $this->assertDatabaseHas('question_feedbacks', [
+            'attempt_id' => $attempt->id,
+            'question_id' => $this->question->id,
+            'content' => 'Báo lỗi lần 2 đã sửa nội dung',
+        ]);
+
+        // Admin reassigns classroom to new teacher -> exclusive exam transfers so new teacher can view report
+        Sanctum::actingAs($this->admin);
+        $this->postJson("/api/admin/system/classrooms/{$classroom->id}/assign-teacher", [
+            'teacher_id' => $otherTeacher->id,
+        ])->assertOk();
+
+        $this->assertSame($otherTeacher->id, $exam->fresh()->teacher_id);
+
+        Sanctum::actingAs($otherTeacher);
+        $this->getJson("/api/teacher/exams/{$exam->id}/report/overview")->assertOk();
     }
 }

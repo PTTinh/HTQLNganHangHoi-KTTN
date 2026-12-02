@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\GradingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class SystemManageController extends Controller
 {
@@ -57,7 +58,18 @@ class SystemManageController extends Controller
 
         $teacher = User::where('id', $validated['teacher_id'])->whereIn('role', [Role::Teacher, Role::Admin])->firstOrFail();
 
-        $classroom->update(['teacher_id' => $teacher->id]);
+        DB::transaction(function () use ($classroom, $teacher) {
+            $oldTeacherId = $classroom->teacher_id;
+            $classroom->update(['teacher_id' => $teacher->id]);
+
+            if ($oldTeacherId && $oldTeacherId !== $teacher->id) {
+                Exam::where('teacher_id', $oldTeacherId)
+                    ->whereHas('classrooms', fn ($q) => $q->where('classrooms.id', $classroom->id))
+                    ->whereDoesntHave('classrooms', fn ($q) => $q->where('classrooms.id', '!=', $classroom->id))
+                    ->update(['teacher_id' => $teacher->id]);
+            }
+        });
+
         $classroom->load(['teacher:id,full_name,email', 'subject:id,code,name']);
 
         return response()->json([

@@ -29,8 +29,17 @@ class ExampleTest extends TestCase
         // Storage fallback route serves public disk files when symlink is unavailable
         $storageResponse = $this->get('/storage/questions/demo/test.png')->assertStatus(200);
         $this->assertSame('png-binary-content', $storageResponse->streamedContent());
+        $this->assertSame('nosniff', $storageResponse->headers->get('X-Content-Type-Options'));
 
         $this->get('/storage/questions/demo/missing.png')->assertNotFound();
+
+        // Dangerous file extensions on public disk are never served by the fallback route
+        Storage::disk('public')->put('questions/demo/shell.php', '<?php phpinfo();');
+        Storage::disk('public')->put('questions/demo/xss.html', '<script>alert(1)</script>');
+        Storage::disk('public')->put('questions/demo/xss.svg', '<svg onload="alert(1)"/>');
+        $this->get('/storage/questions/demo/shell.php')->assertNotFound();
+        $this->get('/storage/questions/demo/xss.html')->assertNotFound();
+        $this->get('/storage/questions/demo/xss.svg')->assertNotFound();
 
         // Private imports & path traversal are never exposed via /storage fallback
         Storage::disk('public')->put('imports/secret.docx', 'secret-doc');
