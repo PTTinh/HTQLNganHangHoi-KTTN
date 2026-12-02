@@ -22,6 +22,21 @@ class AccountEmailService
         return Str::lower(trim($email));
     }
 
+    public function registrationVerificationProof(User $user): ?string
+    {
+        if (! $user->isActive() || ! $user->isPendingRegistration() || $user->isPendingRegistrationExpired()) {
+            return null;
+        }
+
+        return hash_hmac('sha256', implode("\0", [
+            'registration-verification',
+            $user->id,
+            self::normalize($user->email),
+            $user->getAuthPassword(),
+            $user->pending_registration_expires_at->getTimestamp(),
+        ]), config('app.key'));
+    }
+
     public function pruneExpiredPendingRegistrations(?string $email = null, ?string $studentCode = null, ?int $exceptUserId = null): int
     {
         $normalizedEmail = $email !== null ? self::normalize($email) : '';

@@ -78,7 +78,7 @@ class AuthController extends Controller
 
         $studentCode = $validated['student_code'] ?? null;
 
-        DB::transaction(function () use ($validated, $studentCode) {
+        $verificationProof = DB::transaction(function () use ($validated, $studentCode) {
             $user = new User([
                 'full_name' => $validated['full_name'],
                 'email' => $validated['email'],
@@ -92,13 +92,16 @@ class AuthController extends Controller
             $user->pending_registration_expires_at = now()->addMinutes(AccountEmailService::PENDING_REGISTRATION_TTL_MINUTES);
             $user->save();
             $this->emails->issue($user, AccountEmailService::VERIFY, $user->email);
+
+            return $this->emails->registrationVerificationProof($user);
         });
 
         return response()->json([
             'message' => 'Đăng ký thành công. Hãy kiểm tra email để xác minh tài khoản.',
             'email' => $validated['email'],
             'email_verification_required' => true,
-        ], 201);
+            'verification_proof' => $verificationProof,
+        ], 201)->header('Cache-Control', 'no-store');
     }
 
     public function login(Request $request): JsonResponse
@@ -136,7 +139,8 @@ class AuthController extends Controller
                 return response()->json([
                     'message' => 'Vui lòng xác minh email trước khi đăng nhập.',
                     'code' => 'EMAIL_VERIFICATION_REQUIRED',
-                ], 403);
+                    'verification_proof' => $this->emails->registrationVerificationProof($user),
+                ], 403)->header('Cache-Control', 'no-store');
             }
 
             return response()->json([

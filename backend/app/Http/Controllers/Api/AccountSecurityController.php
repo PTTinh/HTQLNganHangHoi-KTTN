@@ -77,11 +77,14 @@ class AccountSecurityController extends Controller
         $email = $this->email($request);
         $code = $this->code($request);
         $takeover = $request->validate([
+            'verification_proof' => 'nullable|string|regex:/^[a-f0-9]{64}$/D|prohibits:password,password_confirmation,full_name,role,student_code',
             'full_name' => 'nullable|string|min:2|max:100',
             'role' => ['nullable', Rule::in([Role::Student->value])],
             'student_code' => 'nullable|string|max:50',
             'password' => 'nullable|string|min:6|max:100|confirmed',
         ], [
+            'verification_proof.regex' => 'Vui lòng đăng nhập để tiếp tục xác minh đăng ký.',
+            'verification_proof.prohibits' => 'Yêu cầu xác minh đăng ký chỉ cần địa chỉ email và mã xác minh.',
             'full_name.min' => 'Họ và tên phải có ít nhất 2 ký tự.',
             'full_name.max' => 'Họ và tên tối đa 100 ký tự.',
             'role.in' => 'Đăng ký công khai chỉ dành cho Học sinh / Sinh viên. Tài khoản Giáo viên do Quản trị viên cấp.',
@@ -90,12 +93,22 @@ class AccountSecurityController extends Controller
             'password.confirmed' => 'Xác nhận mật khẩu không khớp.',
         ]);
 
+        $verificationProof = $takeover['verification_proof'] ?? null;
         $hasProfileChanges = $request->filled('full_name')
             || $request->filled('role')
             || $request->exists('student_code');
 
-        $verified = DB::transaction(function () use ($request, $email, $code, $takeover, $hasProfileChanges) {
+        $verified = DB::transaction(function () use ($request, $email, $code, $takeover, $verificationProof, $hasProfileChanges) {
             $user = $this->activeUserByEmail($email);
+            if ($verificationProof !== null) {
+                $expectedProof = $user ? $this->emails->registrationVerificationProof($user) : null;
+                if ($expectedProof === null || ! hash_equals($expectedProof, $verificationProof)) {
+                    throw ValidationException::withMessages([
+                        'verification_proof' => 'Phiên xác minh đăng ký không còn hợp lệ. Vui lòng đăng nhập để tiếp tục.',
+                    ]);
+                }
+            }
+
             if (! $user || $user->email_verified_at || $user->isPendingRegistrationExpired()) {
                 return false;
             }
@@ -103,7 +116,7 @@ class AccountSecurityController extends Controller
                 return false;
             }
 
-            if ($user->email_verification_required && ($user->isPendingRegistration() || (int) $request->user('sanctum')?->id !== (int) $user->id)) {
+            if ($verificationProof === null && $user->email_verification_required && ($user->isPendingRegistration() || (int) $request->user('sanctum')?->id !== (int) $user->id)) {
                 if (! isset($takeover['password'])) {
                     throw ValidationException::withMessages([
                         'password' => 'Vui lòng đặt mật khẩu để hoàn tất xác minh email.',
@@ -113,7 +126,7 @@ class AccountSecurityController extends Controller
                 $this->emails->invalidateCredentials($user);
             }
 
-            if ($user->isPendingRegistration() && $hasProfileChanges) {
+            if ($verificationProof === null && $user->isPendingRegistration() && $hasProfileChanges) {
                 $targetRole = Role::Student->value;
 
                 $targetStudentCode = $user->student_code;

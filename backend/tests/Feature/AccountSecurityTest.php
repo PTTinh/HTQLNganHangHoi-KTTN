@@ -26,15 +26,24 @@ class AccountSecurityTest extends TestCase
         Queue::fake();
         Mail::fake();
         $email = 'registration@example.com';
-        $this->postJson('/api/auth/register', [
+        $registration = $this->postJson('/api/auth/register', [
             'full_name' => 'Người dùng mới',
             'email' => $email,
             'password' => 'start123',
             'password_confirmation' => 'start123',
             'terms_accepted' => true,
         ])->assertCreated()->assertJsonMissingPath('access_token');
+        $proof = $registration->json('verification_proof');
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $proof);
+        $user = User::where('email', $email)->firstOrFail();
+
+        $this->postJson('/api/auth/login', ['email' => $email, 'password' => 'wrong-password'])
+            ->assertUnprocessable()->assertJsonMissingPath('verification_proof');
         $this->postJson('/api/auth/login', ['email' => $email, 'password' => 'start123'])
-            ->assertForbidden()->assertJsonPath('code', 'EMAIL_VERIFICATION_REQUIRED');
+            ->assertForbidden()
+            ->assertJsonPath('code', 'EMAIL_VERIFICATION_REQUIRED')
+            ->assertJsonPath('verification_proof', $proof)
+            ->assertJsonMissingPath('access_token');
         $first = $this->lastMail(AccountEmailService::VERIFY);
         $this->postJson('/api/auth/email/verification/resend', ['email' => $email])->assertAccepted();
         Queue::assertPushed(SendAccountMail::class, 1);
@@ -47,19 +56,58 @@ class AccountSecurityTest extends TestCase
         $latest->handle(app(AccountEmailService::class));
         Mail::assertSent(AccountMessage::class, fn (AccountMessage $mail) => $mail->hasTo($email));
 
-        $this->verify($email, $first->secret)->assertUnprocessable()->assertJsonValidationErrors('code');
-        $this->verify($email, $latest->secret)->assertUnprocessable()->assertJsonValidationErrors('password');
         $this->postJson('/api/auth/email/verification/confirm', [
             'email' => $email,
+            'code' => $first->secret,
+            'verification_proof' => $proof,
+        ])->assertUnprocessable()->assertJsonValidationErrors('code');
+        $this->verify($email, $latest->secret)->assertUnprocessable()->assertJsonValidationErrors('password');
+        $confirmation = [
+            'email' => $email,
             'code' => $latest->secret,
-            'password' => 'chosen123',
-            'password_confirmation' => 'chosen123',
-        ])->assertNoContent();
-        $this->verify($email, $latest->secret)->assertUnprocessable();
+            'verification_proof' => $proof,
+        ];
+        $this->postJson('/api/auth/email/verification/confirm', $confirmation)->assertNoContent();
+        $this->assertSame($user->password, $user->fresh()->password);
+        $this->assertSame(0, $user->tokens()->count());
+        $this->postJson('/api/auth/email/verification/confirm', $confirmation)->assertUnprocessable();
         $this->postJson('/api/auth/login', ['email' => $email, 'password' => 'start123'])
-            ->assertUnprocessable();
-        $this->postJson('/api/auth/login', ['email' => $email, 'password' => 'chosen123'])
             ->assertOk()->assertJsonStructure(['access_token', 'user' => ['email_verified_at']]);
+    }
+
+    public function test_registration_verification_proof_rejects_other_accounts_and_expired_registrations(): void
+    {
+        Queue::fake();
+        $registration = [
+            'full_name' => 'Người dùng mới',
+            'password' => 'start123',
+            'password_confirmation' => 'start123',
+            'terms_accepted' => true,
+        ];
+        $first = $this->postJson('/api/auth/register', $registration + ['email' => 'first@example.com'])
+            ->assertCreated()->json('verification_proof');
+
+        $email = 'second@example.com';
+        $second = $this->postJson('/api/auth/register', $registration + ['email' => $email])
+            ->assertCreated()->json('verification_proof');
+        $confirmation = ['email' => $email, 'code' => $this->lastMail(AccountEmailService::VERIFY)->secret];
+
+        foreach ([$first, str_repeat('0', 64)] as $invalidProof) {
+            $this->postJson('/api/auth/email/verification/confirm', $confirmation + ['verification_proof' => $invalidProof])
+                ->assertUnprocessable()->assertJsonValidationErrors('verification_proof');
+        }
+
+        $this->postJson('/api/auth/email/verification/confirm', $confirmation + [
+            'verification_proof' => $second,
+            'full_name' => 'Tên khác',
+        ])->assertUnprocessable()->assertJsonValidationErrors('verification_proof');
+
+        $this->assertDatabaseHas('users', ['email' => $email, 'email_verified_at' => null]);
+        $this->assertDatabaseHas('account_email_codes', ['email' => $email, 'attempts' => 0]);
+
+        $this->travel(AccountEmailService::PENDING_REGISTRATION_TTL_MINUTES)->minutes();
+        $this->postJson('/api/auth/email/verification/confirm', $confirmation + ['verification_proof' => $second])
+            ->assertUnprocessable()->assertJsonValidationErrors('verification_proof');
     }
 
     public function test_legacy_user_can_log_in_and_failed_attempts_and_expiry_invalidate_codes(): void

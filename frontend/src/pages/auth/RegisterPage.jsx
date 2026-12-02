@@ -62,7 +62,10 @@ export default function RegisterPage() {
       };
       const res = await api.post('/auth/register', payload);
       message.success(res.data.message);
-      navigate('/verify-email', { replace: true, state: { email: res.data.email } });
+      navigate('/verify-email', {
+        replace: true,
+        state: { email: res.data.email, verificationProof: res.data.verification_proof },
+      });
     } catch (err) {
       const responseData = err.response?.data;
       if (responseData?.code === 'PENDING_REGISTRATION_EXISTS') {
@@ -194,7 +197,7 @@ export default function RegisterPage() {
                         className="auth-switch-link"
                         style={{ whiteSpace: 'nowrap' }}
                       >
-                        Xác minh &amp; tiếp quản ngay
+                        Khôi phục đăng ký chờ
                       </Link>
                     ) : null
                   }

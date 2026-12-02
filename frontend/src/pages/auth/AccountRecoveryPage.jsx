@@ -20,7 +20,12 @@ export default function AccountRecoveryPage({ mode }) {
   const [pending, setPending] = useState('');
   const [feedback, setFeedback] = useState(null);
   const [cooldown, setCooldown] = useState(0);
-  const [claimMode, setClaimMode] = useState(() => Boolean(location.state?.claim));
+  const [updateRegistration, setUpdateRegistration] = useState(true);
+  const email = location.state?.email;
+  const verificationProof = email ? location.state?.verificationProof : null;
+  const claimMode = !verificationProof && location.state?.claim === true;
+  const requiresVerificationPassword = !verificationProof && (claimMode || location.state?.requiresPassword === true);
+  const canVerify = Boolean(verificationProof || requiresVerificationPassword);
   const resetParams = new URLSearchParams(location.hash.slice(1));
   const resetToken = resetParams.get('token');
   const resetEmail = resetParams.get('email');
@@ -42,7 +47,7 @@ export default function AccountRecoveryPage({ mode }) {
       const { data } = await api.post('/auth/' + action, values);
       if (action === 'email/verification/confirm' || action === 'reset-password') {
         message.success(data?.message || 'Xác minh email thành công. Vui lòng đăng nhập.');
-        navigate('/login', { replace: true });
+        navigate('/login', { replace: true, state: { email: values.email } });
       } else if (action === 'forgot-password') {
         setCooldown(60);
         setFeedback({
@@ -65,14 +70,17 @@ export default function AccountRecoveryPage({ mode }) {
 
   const submit = (values) => {
     if (mode === 'verify') {
+      const verification = { email: values.email, code: values.code };
+      if (verificationProof) {
+        return run('email/verification/confirm', { ...verification, verification_proof: verificationProof });
+      }
+
       return run('email/verification/confirm', {
-        email: values.email,
-        code: String(values.code || '').replace(/\D/g, ''),
+        ...verification,
         password: values.password,
         password_confirmation: values.password_confirmation,
-        ...(claimMode && {
+        ...(claimMode && updateRegistration && {
           full_name: values.full_name,
-          role: 'student',
           student_code: values.student_code?.trim() || null,
         }),
       });
@@ -96,10 +104,14 @@ export default function AccountRecoveryPage({ mode }) {
       <div className="login-panel">
         <section className="login-form-card" aria-labelledby="account-recovery-title">
           <BrandLogo size={34} />
-          <h1 id="account-recovery-title">{TITLES[mode]}</h1>
+          <h1 id="account-recovery-title">{mode === 'verify' && claimMode ? 'Khôi phục đăng ký chờ' : TITLES[mode]}</h1>
           {mode === 'verify' && (
             <p className="account-recovery-intro">
-              Nhập mã 6 số và đặt mật khẩu để hoàn tất xác minh email.
+              {requiresVerificationPassword
+                ? 'Nhập mã 6 số đã gửi đến email và đặt mật khẩu mới.'
+                : canVerify
+                  ? 'Nhập mã 6 số đã gửi đến email của bạn.'
+                  : 'Đăng nhập bằng mật khẩu đã tạo để tiếp tục xác minh email.'}
             </p>
           )}
           {mode === 'forgot' && (
@@ -122,32 +134,33 @@ export default function AccountRecoveryPage({ mode }) {
             />
           )}
 
-          {mode === 'reset' && !validLink ? (
+          {mode === 'reset' && !validLink && (
             <Alert
               type="error"
               title="Liên kết đặt lại mật khẩu không hợp lệ."
               description={<Link to="/forgot-password">Yêu cầu liên kết mới</Link>}
               showIcon
             />
-          ) : (
+          )}
+          {(mode === 'forgot' || (mode === 'reset' && validLink) || (mode === 'verify' && canVerify)) && (
             <Form
               form={form}
               layout="vertical"
-              initialValues={{ email: location.state?.email }}
+              initialValues={{ email }}
               onFinish={submit}
               requiredMark={false}
               disabled={Boolean(pending)}
             >
-              {mode !== 'reset' && <EmailField />}
-              {mode === 'verify' && <CodeField />}
-              {mode === 'verify' && (
+              {mode !== 'reset' && <EmailField readOnly={Boolean(verificationProof)} />}
+              {mode === 'verify' && <CodeField autoFocus={Boolean(verificationProof)} />}
+              {mode === 'verify' && claimMode && (
                 <div className="account-claim-option">
-                  <Checkbox checked={claimMode} onChange={(e) => setClaimMode(e.target.checked)}>
+                  <Checkbox checked={updateRegistration} onChange={(e) => setUpdateRegistration(e.target.checked)}>
                     Cập nhật thông tin đăng ký
                   </Checkbox>
                 </div>
               )}
-              {mode === 'verify' && claimMode && (
+              {mode === 'verify' && claimMode && updateRegistration && (
                 <>
                   <Form.Item
                     name="full_name"
@@ -164,7 +177,7 @@ export default function AccountRecoveryPage({ mode }) {
                   </Form.Item>
                 </>
               )}
-              {(mode === 'reset' || mode === 'verify') && <NewPasswordFields />}
+              {(mode === 'reset' || requiresVerificationPassword) && <NewPasswordFields />}
               <div className="account-recovery-actions">
                 <Button
                   type="primary"
@@ -191,7 +204,12 @@ export default function AccountRecoveryPage({ mode }) {
             </Form>
           )}
           <div className="account-recovery-links">
-            <Link to="/login" className="auth-switch-link"><ArrowLeftOutlined aria-hidden="true" /> Đăng nhập</Link>
+            <Link to="/login" state={mode === 'verify' ? { email } : undefined} className="auth-switch-link">
+              <ArrowLeftOutlined aria-hidden="true" /> Đăng nhập
+            </Link>
+            {mode === 'verify' && !canVerify && (
+              <Link to="/verify-email" state={{ email, claim: true }} className="auth-switch-link">Khôi phục đăng ký chờ</Link>
+            )}
             {mode === 'reset' && validLink && (
               <Link to="/forgot-password" className="auth-switch-link">Yêu cầu liên kết mới</Link>
             )}

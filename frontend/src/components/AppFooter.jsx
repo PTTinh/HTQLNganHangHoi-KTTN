@@ -64,7 +64,7 @@ export default function AppFooter() {
             SẢN PHẨM DEMO
           </span>
           <p className="site-footer-demo-text">
-            <strong>Lưu ý:</strong> Đây là <strong>sản phẩm Demo</strong> phục vụ mục đích học tập, nghiên cứu và trình diễn tính năng (Đồ án 2 — Trường Đại học Nam Cần Thơ). Các dữ liệu mẫu, đề thi và kết quả trên hệ thống chỉ mang tính chất minh họa, không sử dụng cho kỳ thi chính thức.
+            <strong>Lưu ý:</strong> Đây là <strong>sản phẩm Demo</strong> phục vụ mục đích học tập, nghiên cứu và trình diễn tính năng. Các dữ liệu mẫu, đề thi và kết quả trên hệ thống chỉ mang tính chất minh họa, không sử dụng cho kỳ thi chính thức.
           </p>
         </div>
 

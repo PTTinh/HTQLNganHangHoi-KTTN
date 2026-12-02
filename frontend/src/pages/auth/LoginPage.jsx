@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Form, Input, Button, message } from 'antd';
 import {
   ArrowRightOutlined,
@@ -39,6 +39,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const { login } = useAuthStore();
+  const { state } = useLocation();
   const navigate = useNavigate();
   const [form] = Form.useForm();
 
@@ -59,11 +60,18 @@ export default function LoginPage() {
         navigate('/student/dashboard');
       }
     } catch (err) {
-      if (err.response?.data?.code === 'EMAIL_VERIFICATION_REQUIRED') {
-        navigate('/verify-email', { state: { email: values.email.trim().toLowerCase() } });
+      const data = err.response?.data;
+      if (data?.code === 'EMAIL_VERIFICATION_REQUIRED') {
+        navigate('/verify-email', {
+          state: {
+            email: values.email.trim().toLowerCase(),
+            verificationProof: data.verification_proof,
+            requiresPassword: !data.verification_proof,
+          },
+        });
         return;
       }
-      setErrorMsg(err.response?.data?.message || 'Email hoặc mật khẩu chưa chính xác.');
+      setErrorMsg(data?.message || 'Email hoặc mật khẩu chưa chính xác.');
     } finally {
       setLoading(false);
     }
@@ -167,6 +175,7 @@ export default function LoginPage() {
             <Form
               form={form}
               layout="vertical"
+              initialValues={{ email: state?.email }}
               onFinish={handleLogin}
               requiredMark={false}
             >

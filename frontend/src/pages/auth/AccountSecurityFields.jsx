@@ -1,6 +1,6 @@
 import { Form, Input } from 'antd';
 
-export function EmailField({ name = 'email', label = 'Địa chỉ email', placeholder, extraRules = [] }) {
+export function EmailField({ name = 'email', label = 'Địa chỉ email', placeholder, extraRules = [], readOnly = false }) {
   return (
     <Form.Item
       name={name}
@@ -18,6 +18,7 @@ export function EmailField({ name = 'email', label = 'Địa chỉ email', place
         inputMode="email"
         maxLength={150}
         placeholder={placeholder}
+        readOnly={readOnly}
       />
     </Form.Item>
   );
