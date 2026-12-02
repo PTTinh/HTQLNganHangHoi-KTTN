@@ -11,6 +11,7 @@ use App\Models\Exam;
 use App\Models\ExamClassroom;
 use App\Models\ExamMatrix;
 use App\Models\ExamQuestion;
+use App\Models\ExamQuestionSnapshot;
 use App\Models\Question;
 use App\Models\SystemSetting;
 use App\Services\GradingService;
@@ -202,7 +203,12 @@ class ExamController extends Controller
                 'review_mode' => ['required', Rule::enum(ReviewMode::class)],
                 'grading_method' => 'nullable|in:highest,latest,average',
             ]);
-            $exam->update($validated);
+            $exam = DB::transaction(function () use ($id, $validated) {
+                $exam = Exam::whereKey($id)->lockForUpdate()->firstOrFail();
+                $this->saveExamSettings($exam, $validated);
+
+                return $exam;
+            });
 
             return response()->json([
                 'message' => 'Đã cập nhật thông tin kỳ thi (cấu hình câu hỏi không thể thay đổi do đã có thí sinh làm bài).',
@@ -242,12 +248,15 @@ class ExamController extends Controller
             $this->validateAssignedClassrooms($request, $validated['classroom_ids'], (int) $exam->subject_id);
         }
 
-        DB::transaction(function () use ($exam, $validated) {
+        $exam = DB::transaction(function () use ($id, $validated) {
+            $exam = Exam::whereKey($id)->lockForUpdate()->firstOrFail();
             if (isset($validated['classroom_ids'])) {
                 $exam->classrooms()->sync($validated['classroom_ids']);
                 unset($validated['classroom_ids']);
             }
-            $exam->update($validated);
+            $this->saveExamSettings($exam, $validated);
+
+            return $exam;
         });
 
         $exam->load(['subject:id,code,name', 'classrooms:id,name,class_code']);
@@ -256,6 +265,16 @@ class ExamController extends Controller
             'message' => 'Cập nhật kỳ thi thành công.',
             'exam' => $exam,
         ]);
+    }
+
+    private function saveExamSettings(Exam $exam, array $validated): void
+    {
+        $hasEnded = $exam->isPublished() && $exam->isClosed();
+        $exam->fill($validated);
+        if ($hasEnded && ! $exam->isClosed()) {
+            throw ValidationException::withMessages(['end_time' => 'Không thể mở lại kỳ thi đã hết giờ.']);
+        }
+        $exam->save();
     }
 
     public function destroy(Request $request, int $id): JsonResponse
@@ -352,8 +371,13 @@ class ExamController extends Controller
             abort(403, 'Bạn không có quyền sử dụng một số câu hỏi trong đề.');
         }
 
-        DB::transaction(function () use ($exam, $validated) {
+        DB::transaction(function () use ($id, $validated, $questionIds) {
+            $exam = Exam::whereKey($id)->lockForUpdate()->firstOrFail();
+            if ($exam->attempts()->exists()) {
+                throw ValidationException::withMessages(['questions' => 'Không thể sửa danh sách câu hỏi khi đã có thí sinh làm bài.']);
+            }
             $exam->examQuestions()->delete();
+            $exam->questionSnapshots()->whereNotIn('question_id', $questionIds)->delete();
 
             foreach ($validated['questions'] as $idx => $item) {
                 ExamQuestion::create([
@@ -362,6 +386,9 @@ class ExamController extends Controller
                     'score' => $item['score'],
                     'order_index' => $item['order_index'] ?? ($idx + 1),
                 ]);
+            }
+            if ($exam->isPublished()) {
+                ExamQuestionSnapshot::freezeForExam($exam->id, $questionIds->all());
             }
         });
 
@@ -438,29 +465,41 @@ class ExamController extends Controller
 
     public function publish(Request $request, int $id): JsonResponse
     {
-        $exam = Exam::with(['examQuestions', 'matrices'])->findOrFail($id);
-        $this->authorizeExamAccess($request, $exam);
-
-        if ($exam->exam_type === ExamType::Fixed && $exam->examQuestions->isEmpty()) {
-            return response()->json(['message' => 'Đề thi cố định chưa có câu hỏi nào.'], 422);
-        }
-
-        if ($exam->exam_type === ExamType::Matrix) {
-            if ($exam->matrices->isEmpty()) {
-                return response()->json(['message' => 'Đề thi ma trận chưa được thiết lập các quy tắc rút đề.'], 422);
+        return DB::transaction(function () use ($request, $id) {
+            $exam = Exam::whereKey($id)->lockForUpdate()->firstOrFail();
+            $this->authorizeExamAccess($request, $exam);
+            if ($exam->isClosed()) {
+                return response()->json(['message' => 'Không thể phát hành kỳ thi đã kết thúc.'], 422);
             }
-            $check = $this->matrixService->checkAvailability($exam->matrices->toArray(), $exam->teacher_id);
-            if (! $check['is_valid']) {
-                return response()->json(['message' => 'Ngân hàng câu hỏi hiện không đủ số lượng để sinh đề theo ma trận.'], 422);
+            $exam->load(['examQuestions', 'matrices']);
+
+            if ($exam->exam_type === ExamType::Fixed && $exam->examQuestions->isEmpty()) {
+                return response()->json(['message' => 'Đề thi cố định chưa có câu hỏi nào.'], 422);
             }
-        }
 
-        $exam->update(['status' => 'published']);
+            if ($exam->exam_type === ExamType::Matrix) {
+                if ($exam->matrices->isEmpty()) {
+                    return response()->json(['message' => 'Đề thi ma trận chưa được thiết lập các quy tắc rút đề.'], 422);
+                }
+                $check = $this->matrixService->checkAvailability($exam->matrices->toArray(), $exam->teacher_id);
+                if (! $check['is_valid']) {
+                    return response()->json(['message' => 'Ngân hàng câu hỏi hiện không đủ số lượng để sinh đề theo ma trận.'], 422);
+                }
+            }
 
-        return response()->json([
-            'message' => 'Đã phát hành kỳ thi thành công.',
-            'exam' => $exam,
-        ]);
+            if ($exam->exam_type === ExamType::Fixed) {
+                ExamQuestionSnapshot::freezeForExam(
+                    $exam->id,
+                    $exam->examQuestions->pluck('question_id')->all()
+                );
+            }
+            $exam->update(['status' => 'published']);
+
+            return response()->json([
+                'message' => 'Đã phát hành kỳ thi thành công.',
+                'exam' => $exam,
+            ]);
+        });
     }
 
     /**

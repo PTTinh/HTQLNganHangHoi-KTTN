@@ -117,7 +117,7 @@ jobs:
       # Có thể tùy chỉnh trong Settings -> Secrets and variables -> Actions -> Variables (nếu khác mặc định)
       CPANEL_PHP_BIN: ${{ vars.CPANEL_PHP_BIN || 'php' }}
       CPANEL_APP_DIR: ${{ vars.CPANEL_APP_DIR || '~/exam_app/backend' }}
-      CPANEL_PUBLIC_DIR: ${{ vars.CPANEL_PUBLIC_DIR || '~/public_html' }}
+      CPANEL_PUBLIC_DIR: ${{ vars.CPANEL_PUBLIC_DIR || '~/tracnghiem.pttinh.io.vn' }}
 
     steps:
       - name: Checkout repository
@@ -144,14 +144,14 @@ jobs:
       - name: Assemble Clean cPanel Deployment Bundle
         run: |
           mkdir -p deploy_bundle/exam_app/backend
-          mkdir -p deploy_bundle/public_html
+          mkdir -p deploy_bundle/web-root
 
           # 1. Copy Laravel backend (loại bỏ tests, .env, git, cache cục bộ)
           rsync -a \
             --exclude='.git' \
+            --include='/.env.example' \
             --exclude='.env' \
             --exclude='.env.*' \
-            --exclude='!.env.example' \
             --exclude='/tests' \
             --exclude='/node_modules' \
             --exclude='/public/storage' \
@@ -161,21 +161,21 @@ jobs:
             --exclude='/storage/framework/views/*' \
             backend/ deploy_bundle/exam_app/backend/
 
-          # 2. Copy bản build React SPA (frontend/dist) vào public_html
-          cp -R frontend/dist/. deploy_bundle/public_html/
+          # 2. Copy bản build React SPA (frontend/dist) vào bundle web
+          cp -R frontend/dist/. deploy_bundle/web-root/
 
-          # 3. Copy các file điều hướng Laravel Front Controller vào public_html
-          cp backend/public/index.php deploy_bundle/public_html/index.php
-          cp backend/public/.htaccess deploy_bundle/public_html/.htaccess
-          cp backend/public/.user.ini deploy_bundle/public_html/.user.ini
+          # 3. Copy các file điều hướng Laravel Front Controller vào bundle web
+          cp backend/public/index.php deploy_bundle/web-root/index.php
+          cp backend/public/.htaccess deploy_bundle/web-root/.htaccess
+          cp backend/public/.user.ini deploy_bundle/web-root/.user.ini
           if [ -f backend/public/robots.txt ]; then
-            cp backend/public/robots.txt deploy_bundle/public_html/robots.txt
+            cp backend/public/robots.txt deploy_bundle/web-root/robots.txt
           fi
 
       - name: Check Configured Deployment Mode
         id: mode
         env:
-          SSH_HOST: ${{ secrets.CPANEL_SSH_HOST }}
+          SSH_HOST: ${{ secrets.SSH_HOST || secrets.CPANEL_SSH_HOST }}
           FTP_SERVER: ${{ secrets.CPANEL_FTP_SERVER }}
         run: |
           if [ -n "$SSH_HOST" ]; then
@@ -186,7 +186,7 @@ jobs:
             echo "Deploying via FTP/FTPS..."
           else
             echo "deploy_mode=none" >> "$GITHUB_OUTPUT"
-            echo "::warning::Chưa cấu hình GitHub Secrets (CPANEL_SSH_HOST hoặc CPANEL_FTP_SERVER). Đã hoàn tất đóng gói bundle nhưng bỏ qua bước đẩy lên server."
+            echo "::warning::Chưa cấu hình GitHub Secrets (SSH_HOST/CPANEL_SSH_HOST hoặc CPANEL_FTP_SERVER). Đã hoàn tất đóng gói bundle nhưng bỏ qua bước đẩy lên server."
           fi
 
       # ------------------------------------------------------------------------
@@ -195,24 +195,47 @@ jobs:
       - name: Setup SSH Key for cPanel
         if: steps.mode.outputs.deploy_mode == 'ssh'
         env:
-          SSH_KEY: ${{ secrets.CPANEL_SSH_KEY }}
-          SSH_HOST: ${{ secrets.CPANEL_SSH_HOST }}
-          SSH_PORT: ${{ secrets.CPANEL_SSH_PORT || '22' }}
+          SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY || secrets.CPANEL_SSH_KEY }}
+          SSH_PASSPHRASE: ${{ secrets.SSH_PASSPHRASE || secrets.CPANEL_SSH_PASSPHRASE }}
+          SSH_HOST: ${{ secrets.SSH_HOST || secrets.CPANEL_SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT || secrets.CPANEL_SSH_PORT || '22' }}
         run: |
+          if [ -z "$SSH_KEY" ]; then
+            echo "::error::Thiếu secret SSH_PRIVATE_KEY (hoặc CPANEL_SSH_KEY)."
+            exit 1
+          fi
+
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
-          echo "$SSH_KEY" > ~/.ssh/id_cpanel
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_cpanel
           chmod 600 ~/.ssh/id_cpanel
+
+          eval "$(ssh-agent -s)"
+          echo "SSH_AUTH_SOCK=$SSH_AUTH_SOCK" >> "$GITHUB_ENV"
+          echo "SSH_AGENT_PID=$SSH_AGENT_PID" >> "$GITHUB_ENV"
+
+          if [ -n "$SSH_PASSPHRASE" ]; then
+            cat << 'ASKPASS' > ~/.ssh/askpass.sh
+          #!/bin/sh
+          printf '%s\n' "$SSH_PASSPHRASE"
+          ASKPASS
+            chmod 700 ~/.ssh/askpass.sh
+            SSH_ASKPASS=~/.ssh/askpass.sh SSH_ASKPASS_REQUIRE=force DISPLAY=:0 ssh-add ~/.ssh/id_cpanel
+            rm -f ~/.ssh/askpass.sh
+          else
+            ssh-add ~/.ssh/id_cpanel
+          fi
+
           ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
 
       - name: Sync Backend & Public Web Root via Rsync over SSH
         if: steps.mode.outputs.deploy_mode == 'ssh'
         env:
-          SSH_USER: ${{ secrets.CPANEL_SSH_USER }}
-          SSH_HOST: ${{ secrets.CPANEL_SSH_HOST }}
-          SSH_PORT: ${{ secrets.CPANEL_SSH_PORT || '22' }}
+          SSH_USER: ${{ secrets.SSH_USER || secrets.CPANEL_SSH_USER }}
+          SSH_HOST: ${{ secrets.SSH_HOST || secrets.CPANEL_SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT || secrets.CPANEL_SSH_PORT || '22' }}
         run: |
-          SSH_CMD="ssh -i ~/.ssh/id_cpanel -p ${SSH_PORT} -o StrictHostKeyChecking=accept-new"
+          SSH_CMD="ssh -i ~/.ssh/id_cpanel -p ${SSH_PORT} -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
 
           # Đảm bảo thư mục đích tồn tại trên cPanel
           $SSH_CMD "${SSH_USER}@${SSH_HOST}" "mkdir -p ${CPANEL_APP_DIR} ${CPANEL_PUBLIC_DIR}"
@@ -230,7 +253,7 @@ jobs:
             deploy_bundle/exam_app/backend/storage/app/public/samples/ \
             "${SSH_USER}@${SSH_HOST}:${CPANEL_APP_DIR}/storage/app/public/samples/" || true
 
-          # Đồng bộ Frontend SPA + index.php + .htaccess vào public_html
+          # Đồng bộ Frontend SPA + index.php + .htaccess vào Document Root của subdomain
           # Bảo toàn .well-known (AutoSSL), cgi-bin, và symlink/thư mục storage
           rsync -az --delete \
             -e "$SSH_CMD" \
@@ -238,17 +261,17 @@ jobs:
             --exclude='cgi-bin/' \
             --exclude='storage' \
             --exclude='storage/' \
-            deploy_bundle/public_html/ "${SSH_USER}@${SSH_HOST}:${CPANEL_PUBLIC_DIR}/"
+            deploy_bundle/web-root/ "${SSH_USER}@${SSH_HOST}:${CPANEL_PUBLIC_DIR}/"
 
       - name: Run Post-Deploy Artisan Commands on cPanel (Migrate & Optimize)
         if: steps.mode.outputs.deploy_mode == 'ssh'
         env:
-          SSH_USER: ${{ secrets.CPANEL_SSH_USER }}
-          SSH_HOST: ${{ secrets.CPANEL_SSH_HOST }}
-          SSH_PORT: ${{ secrets.CPANEL_SSH_PORT || '22' }}
+          SSH_USER: ${{ secrets.SSH_USER || secrets.CPANEL_SSH_USER }}
+          SSH_HOST: ${{ secrets.SSH_HOST || secrets.CPANEL_SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT || secrets.CPANEL_SSH_PORT || '22' }}
           RUN_SEED: ${{ github.event.inputs.run_seed || 'false' }}
         run: |
-          ssh -i ~/.ssh/id_cpanel -p "${SSH_PORT}" -o StrictHostKeyChecking=accept-new "${SSH_USER}@${SSH_HOST}" << EOF
+          ssh -i ~/.ssh/id_cpanel -p "${SSH_PORT}" -o BatchMode=yes -o StrictHostKeyChecking=accept-new "${SSH_USER}@${SSH_HOST}" << EOF
             set -e
             APP_DIR=\$(eval echo ${CPANEL_APP_DIR})
             PUBLIC_DIR=\$(eval echo ${CPANEL_PUBLIC_DIR})
@@ -277,7 +300,7 @@ jobs:
               echo "::warning::Đã khởi tạo file .env Production mẫu. Vui lòng cập nhật DB_DATABASE, DB_USERNAME, DB_PASSWORD và APP_URL trên cPanel!"
             fi
 
-            # 3. Tạo symlink storage sang public_html/storage
+            # 3. Tạo symlink storage trong Document Root của subdomain
             ln -sfn "\$APP_DIR/storage/app/public" "\$PUBLIC_DIR/storage" || true
 
             # 4. Chạy database migrations tự động (chỉ chạy khi đã cấu hình DB Production)
@@ -321,7 +344,7 @@ jobs:
             .env
             storage/**
 
-      - name: Deploy Public Web Root (public_html) via FTP/FTPS
+      - name: Deploy Public Web Root via FTP/FTPS
         if: steps.mode.outputs.deploy_mode == 'ftp'
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
@@ -330,8 +353,8 @@ jobs:
           password: ${{ secrets.CPANEL_FTP_PASSWORD }}
           port: ${{ secrets.CPANEL_FTP_PORT || 21 }}
           protocol: ${{ vars.CPANEL_FTP_PROTOCOL || 'ftps' }}
-          local-dir: ./deploy_bundle/public_html/
-          server-dir: ${{ vars.CPANEL_FTP_PUBLIC_DIR || '/public_html/' }}
+          local-dir: ./deploy_bundle/web-root/
+          server-dir: ${{ vars.CPANEL_FTP_PUBLIC_DIR || '/tracnghiem.pttinh.io.vn/' }}
           exclude: |
             **/.git*
             **/.git*/**

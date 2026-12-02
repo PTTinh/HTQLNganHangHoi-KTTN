@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
+  Alert,
   Button,
   Card,
   Col,
@@ -59,10 +60,14 @@ export default function ExamRoomPage() {
   const [remainingSeconds, setRemainingSeconds] = useState(0);
 
   const [syncStatus, setSyncStatus] = useState('synced');
-  const dirtyAnswersRef = useRef(new Set());
+  const [draftConflicts, setDraftConflicts] = useState({});
+  const serverVersionsRef = useRef({});
+  const pendingChangesRef = useRef({});
+  const draftConflictsRef = useRef({});
+  const syncInFlightRef = useRef(null);
   const debounceTimerRef = useRef(null);
   const blurTimerRef = useRef(null);
-  const timeoutSubmittingRef = useRef(false);
+  const submissionInProgressRef = useRef(false);
 
   const [violationCount, setViolationCount] = useState(0);
   const [maxWarnings, setMaxWarnings] = useState(3);
@@ -151,6 +156,31 @@ export default function ExamRoomPage() {
           navigate(`/student/exam-result/${paper.attempt_id}`, { replace: true });
         } else {
           setRemainingSeconds(data.remaining_seconds);
+          const nextAnswers = { ...answersRef.current };
+          const nextFlags = { ...flagsRef.current };
+          const updatedQuestions = (data.questions || []).filter((q) => {
+            const qId = q.question_id;
+            const serverVer = Number(q.sync_version ?? 0);
+            const knownVer = Number(serverVersionsRef.current[qId] ?? 0);
+            return !pendingChangesRef.current[qId] && serverVer > knownVer;
+          });
+
+          if (updatedQuestions.length > 0) {
+            updatedQuestions.forEach((q) => {
+              const qId = q.question_id;
+              serverVersionsRef.current[qId] = Number(q.sync_version ?? 0);
+              if (q.selected_option_id) {
+                nextAnswers[qId] = q.selected_option_id;
+              } else {
+                delete nextAnswers[qId];
+              }
+              nextFlags[qId] = Boolean(q.is_flagged);
+            });
+            answersRef.current = nextAnswers;
+            flagsRef.current = nextFlags;
+            setAnswers(nextAnswers);
+            setFlags(nextFlags);
+          }
         }
       } catch {
         // Keep the local draft during a temporary connection issue.
@@ -314,55 +344,80 @@ export default function ExamRoomPage() {
 
       const initialAnswers = {};
       const initialFlags = {};
+      const initialVersions = {};
       (data.questions || []).forEach((q) => {
-        if (q.selected_option_id) initialAnswers[q.question_id] = q.selected_option_id;
-        if (q.is_flagged) initialFlags[q.question_id] = true;
+        const qId = q.question_id;
+        const optId = q.selected_option_id ?? null;
+        const isFlagged = Boolean(q.is_flagged);
+        const version = Number(q.sync_version ?? 0);
+
+        if (optId) initialAnswers[qId] = optId;
+        if (isFlagged) initialFlags[qId] = true;
+        initialVersions[qId] = version;
       });
 
+      const restoredPending = {};
+      const restoredConflicts = {};
       try {
-        const rawDraft = localStorage.getItem(localDraftKey);
-        if (rawDraft) {
-          const parsedDraft = JSON.parse(rawDraft);
-          if (parsedDraft.attempt_id === data.attempt_id) {
-            Object.assign(initialAnswers, parsedDraft.answers || {});
-            Object.assign(initialFlags, parsedDraft.flags || {});
+        const draft = JSON.parse(localStorage.getItem(localDraftKey));
+        if (draft?.attempt_id === data.attempt_id) {
+          for (const q of data.questions || []) {
+            const id = q.question_id;
+            const savedOption = q.selected_option_id ?? null;
+            const savedFlag = Boolean(q.is_flagged);
+            const version = initialVersions[id];
+            const legacy = !draft.pending;
+            const change = legacy ? (draft.review?.[id] ?? {
+              selected_option_id: draft.answers?.[id] ?? savedOption,
+              is_flagged: draft.flags?.[id] ?? savedFlag,
+            }) : (draft.pending[id] ?? draft.review?.[id]);
+            if (!change) continue;
+
+            const option = change.selected_option_id ?? null;
+            const flagged = Boolean(change.is_flagged);
+            if (option === savedOption && flagged === savedFlag) continue;
+            if (option !== null && !q.options.some((item) => item.id === option)) continue;
+            const matchesServer = legacy
+              ? !q.has_saved_answer && savedOption === null && !savedFlag && version === 0
+              : change.base_version === version;
+            if (draft.review?.[id] || !matchesServer) {
+              restoredConflicts[id] = { selected_option_id: option, is_flagged: flagged };
+              continue;
+            }
+
+            if (option === null) delete initialAnswers[id];
+            else initialAnswers[id] = option;
+            initialFlags[id] = flagged;
+            restoredPending[id] = { selected_option_id: option, is_flagged: flagged, base_version: version };
           }
         }
       } catch {
         // Ignore malformed localStorage drafts.
       }
 
+      serverVersionsRef.current = initialVersions;
+      pendingChangesRef.current = restoredPending;
+      draftConflictsRef.current = restoredConflicts;
+      setDraftConflicts(restoredConflicts);
       answersRef.current = initialAnswers;
       flagsRef.current = initialFlags;
       setAnswers(initialAnswers);
       setFlags(initialFlags);
 
-      dirtyAnswersRef.current.clear();
-      for (const q of data.questions || []) {
-        if (
-          (initialAnswers[q.question_id] ?? null) !== (q.selected_option_id ?? null)
-          || Boolean(initialFlags[q.question_id]) !== Boolean(q.is_flagged)
-        ) {
-          dirtyAnswersRef.current.add(q.question_id);
+      try {
+        if (Object.keys(restoredPending).length || Object.keys(restoredConflicts).length) {
+          localStorage.setItem(
+            localDraftKey,
+            JSON.stringify({ attempt_id: data.attempt_id, pending: restoredPending, review: restoredConflicts }),
+          );
+        } else {
+          localStorage.removeItem(localDraftKey);
         }
+      } catch {
+        // Ignore storage errors.
       }
-      if (dirtyAnswersRef.current.size > 0) {
-        const restored = [...dirtyAnswersRef.current];
-        setSyncStatus('saving');
-        try {
-          await api.put(`/student/attempts/${data.attempt_id}/sync-answers`, {
-            answers: restored.map((id) => ({
-              question_id: id,
-              selected_option_id: initialAnswers[id] ?? null,
-              is_flagged: Boolean(initialFlags[id]),
-            })),
-          });
-          restored.forEach((id) => dirtyAnswersRef.current.delete(id));
-          setSyncStatus('synced');
-        } catch {
-          setSyncStatus('error');
-        }
-      }
+
+      setSyncStatus(Object.keys(restoredPending).length ? 'saving' : 'synced');
     } catch (err) {
       const errors = err.response?.data?.errors;
       if (err.response?.status === 422 && errors?.access_password) {
@@ -380,76 +435,139 @@ export default function ExamRoomPage() {
     }
   }, [examId, localDraftKey, navigate]);
 
-  const persistLocalDraft = useCallback((nextAnswers, nextFlags) => {
-    if (!paper) return;
+  const persistLocalDraft = useCallback(() => {
+    const attemptId = paper?.attempt_id;
+    if (!attemptId) return;
     try {
-      localStorage.setItem(
-        localDraftKey,
-        JSON.stringify({
-          attempt_id: paper.attempt_id,
-          answers: nextAnswers,
-          flags: nextFlags,
-          updated_at: Date.now(),
-        }),
-      );
+      const pending = pendingChangesRef.current;
+      const review = draftConflictsRef.current;
+      if (Object.keys(pending).length || Object.keys(review).length) {
+        localStorage.setItem(
+          localDraftKey,
+          JSON.stringify({
+            attempt_id: attemptId,
+            pending,
+            review,
+            updated_at: Date.now(),
+          }),
+        );
+      } else {
+        localStorage.removeItem(localDraftKey);
+      }
     } catch {
       // Ignore quota errors.
     }
   }, [paper, localDraftKey]);
 
+  const getPendingAnswers = useCallback(() => (
+    Object.entries(pendingChangesRef.current).map(([id, change]) => ({ question_id: Number(id), ...change }))
+  ), []);
+
+  const applyAnswerConflicts = useCallback((conflicts) => {
+    if (!conflicts.length) return;
+    const nextAnswers = { ...answersRef.current };
+    const nextFlags = { ...flagsRef.current };
+    const nextConflicts = { ...draftConflictsRef.current };
+    for (const conflict of conflicts) {
+      const id = Number(conflict.question_id);
+      const pending = pendingChangesRef.current[id];
+      if (pending) nextConflicts[id] = pending;
+      serverVersionsRef.current[id] = Number(conflict.sync_version);
+      if (conflict.selected_option_id === null) delete nextAnswers[id];
+      else nextAnswers[id] = conflict.selected_option_id;
+      nextFlags[id] = Boolean(conflict.is_flagged);
+      delete pendingChangesRef.current[id];
+    }
+    answersRef.current = nextAnswers;
+    flagsRef.current = nextFlags;
+    setAnswers(nextAnswers);
+    setFlags(nextFlags);
+    draftConflictsRef.current = nextConflicts;
+    setDraftConflicts(nextConflicts);
+    persistLocalDraft();
+  }, [persistLocalDraft]);
+
   const triggerAutoSave = useCallback(() => {
+    if (!paper || loading || submissionInProgressRef.current || completedRef.current) return;
     setSyncStatus('saving');
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
 
-    debounceTimerRef.current = setTimeout(async () => {
-      if (!paper || dirtyAnswersRef.current.size === 0) return;
+    debounceTimerRef.current = setTimeout(() => {
+      if (syncInFlightRef.current || submissionInProgressRef.current || completedRef.current) return;
+      const payload = getPendingAnswers();
+      if (!payload.length) return;
 
-      const currentAnswers = answersRef.current;
-      const currentFlags = flagsRef.current;
-      const payload = Array.from(dirtyAnswersRef.current).map((qId) => ({
-        question_id: Number(qId),
-        selected_option_id: currentAnswers[qId] || null,
-        is_flagged: Boolean(currentFlags[qId]),
-      }));
+      syncInFlightRef.current = api.put(`/student/attempts/${paper.attempt_id}/sync-answers`, { answers: payload })
+        .then(({ data }) => {
+          if (completedRef.current) return true;
+          for (const item of payload) {
+            const id = item.question_id;
+            const version = data.versions?.[id];
+            if (typeof version !== 'number') continue;
 
-      try {
-        const res = await api.put(`/student/attempts/${paper.attempt_id}/sync-answers`, { answers: payload });
-        payload.forEach((item) => {
-          const id = item.question_id;
-          if (
-            (answersRef.current[id] ?? null) === item.selected_option_id
-            && Boolean(flagsRef.current[id]) === item.is_flagged
-          ) {
-            dirtyAnswersRef.current.delete(id);
+            serverVersionsRef.current[id] = version;
+            const pending = pendingChangesRef.current[id];
+            if (!pending) continue;
+            if (pending.selected_option_id === item.selected_option_id && pending.is_flagged === item.is_flagged) {
+              delete pendingChangesRef.current[id];
+            } else {
+              pending.base_version = version;
+            }
           }
-        });
-        setSyncStatus(dirtyAnswersRef.current.size ? 'saving' : 'synced');
-        if (typeof res.data?.remaining_seconds === 'number') {
-          setRemainingSeconds(res.data.remaining_seconds);
-        }
-      } catch {
-        setSyncStatus('error');
-      }
+
+          if (data.conflicts?.length) {
+            applyAnswerConflicts(data.conflicts);
+            message.warning('Một số đáp án đã thay đổi trên máy chủ. Vui lòng kiểm tra lại trước khi nộp.');
+          }
+          persistLocalDraft();
+          setSyncStatus(Object.keys(pendingChangesRef.current).length ? 'saving' : 'synced');
+          if (typeof data.remaining_seconds === 'number') setRemainingSeconds(data.remaining_seconds);
+          return !data.conflicts?.length;
+        })
+        .catch(() => {
+          setSyncStatus('error');
+          return true;
+        })
+        .finally(() => { syncInFlightRef.current = null; });
     }, 2000);
-  }, [paper]);
+  }, [paper, loading, getPendingAnswers, applyAnswerConflicts, persistLocalDraft]);
+
+  const dismissDraftConflict = useCallback((questionId) => {
+    if (!draftConflictsRef.current[questionId]) return;
+    const review = { ...draftConflictsRef.current };
+    delete review[questionId];
+    draftConflictsRef.current = review;
+    setDraftConflicts(review);
+    persistLocalDraft();
+  }, [persistLocalDraft]);
+
+  const updateAnswer = useCallback((questionId, optionId, flagged) => {
+    if (submissionInProgressRef.current || completedRef.current) return;
+    const nextAnswers = { ...answersRef.current };
+    if (optionId === null) delete nextAnswers[questionId];
+    else nextAnswers[questionId] = optionId;
+    const nextFlags = { ...flagsRef.current, [questionId]: flagged };
+    answersRef.current = nextAnswers;
+    flagsRef.current = nextFlags;
+    setAnswers(nextAnswers);
+    setFlags(nextFlags);
+    pendingChangesRef.current[questionId] = {
+      selected_option_id: optionId ?? null,
+      is_flagged: flagged,
+      base_version: pendingChangesRef.current[questionId]?.base_version ?? serverVersionsRef.current[questionId] ?? 0,
+    };
+    dismissDraftConflict(questionId);
+    persistLocalDraft();
+    triggerAutoSave();
+  }, [dismissDraftConflict, persistLocalDraft, triggerAutoSave]);
 
   const handleSelectOption = useCallback((questionId, optionId) => {
-    const nextAnswers = { ...answersRef.current, [questionId]: optionId };
-    answersRef.current = nextAnswers;
-    setAnswers(nextAnswers);
-    persistLocalDraft(nextAnswers, flagsRef.current);
-    dirtyAnswersRef.current.add(questionId);
-    triggerAutoSave();
-  }, [persistLocalDraft, triggerAutoSave]);
+    updateAnswer(questionId, optionId, Boolean(flagsRef.current[questionId]));
+  }, [updateAnswer]);
 
   const handleToggleFlag = useCallback((questionId) => {
-    const nextFlags = { ...flagsRef.current, [questionId]: !flagsRef.current[questionId] };
-    flagsRef.current = nextFlags;
-    setFlags(nextFlags);
-    persistLocalDraft(answersRef.current, nextFlags);
-    dirtyAnswersRef.current.add(questionId);
-    triggerAutoSave();
-  }, [persistLocalDraft, triggerAutoSave]);
+    updateAnswer(questionId, answersRef.current[questionId] ?? null, !flagsRef.current[questionId]);
+  }, [updateAnswer]);
 
   useEffect(() => {
     if (!paper || loading || submitting || warningModalOpen || submitModalOpen || paletteOpen) return;
@@ -487,16 +605,24 @@ export default function ExamRoomPage() {
   }, [paper, loading, submitting, warningModalOpen, submitModalOpen, paletteOpen, currentQIndex, handleSelectOption, handleToggleFlag]);
 
   useEffect(() => {
-    if (!paper) return;
+    if (!paper || loading) return;
+    const savePending = () => {
+      if (Object.keys(pendingChangesRef.current).length) triggerAutoSave();
+    };
+    const initialSave = setTimeout(savePending, 0);
     const timer = setInterval(() => {
-      if (dirtyAnswersRef.current.size > 0) triggerAutoSave();
+      savePending();
     }, 5000);
-    return () => clearInterval(timer);
-  }, [paper, triggerAutoSave]);
+    return () => {
+      clearTimeout(initialSave);
+      clearInterval(timer);
+    };
+  }, [paper, loading, triggerAutoSave]);
 
   const handleAutoSubmitTimeOut = useCallback(async () => {
-    if (!paper || timeoutSubmittingRef.current) return;
-    timeoutSubmittingRef.current = true;
+    if (!paper || submissionInProgressRef.current || completedRef.current) return;
+    submissionInProgressRef.current = true;
+    clearTimeout(debounceTimerRef.current);
     try {
       const { data } = await api.get(`/student/attempts/${paper.attempt_id}`);
       if (data.status !== 'in_progress') {
@@ -511,26 +637,22 @@ export default function ExamRoomPage() {
         return;
       }
       message.warning('Hết thời gian làm bài! Hệ thống đang tự động nộp bài...');
-      const currentAnswers = answersRef.current;
-      const currentFlags = flagsRef.current;
+      await syncInFlightRef.current;
       await api.post(`/student/attempts/${paper.attempt_id}/submit`, {
-        answers: Object.entries(currentAnswers).map(([qId, optId]) => ({
-          question_id: Number(qId),
-          selected_option_id: optId,
-          is_flagged: Boolean(currentFlags[qId]),
-        })),
+        answers: getPendingAnswers(),
       });
       completedRef.current = true;
       localStorage.removeItem(localDraftKey);
       void exitAppFullscreen();
       navigate(`/student/exam-result/${paper.attempt_id}`);
-    } catch {
+    } catch (error) {
+      applyAnswerConflicts(error.response?.data?.conflicts ?? []);
       setSyncStatus('error');
       setRemainingSeconds(1);
     } finally {
-      timeoutSubmittingRef.current = false;
+      submissionInProgressRef.current = false;
     }
-  }, [paper, localDraftKey, navigate]);
+  }, [paper, localDraftKey, navigate, getPendingAnswers, applyAnswerConflicts]);
 
   useEffect(() => {
     const initialLoad = setTimeout(() => {
@@ -569,25 +691,31 @@ export default function ExamRoomPage() {
   }, [remainingSeconds, paper, loading, handleAutoSubmitTimeOut]);
 
   const handleFinalSubmit = async () => {
+    if (!paper || submissionInProgressRef.current || completedRef.current) return;
+    submissionInProgressRef.current = true;
+    clearTimeout(debounceTimerRef.current);
     setSubmitting(true);
     try {
-      const currentAnswers = answersRef.current;
-      const currentFlags = flagsRef.current;
-      const payload = Object.entries(currentAnswers).map(([qId, optId]) => ({
-        question_id: Number(qId),
-        selected_option_id: optId,
-        is_flagged: Boolean(currentFlags[qId]),
-      }));
-
-      await api.post(`/student/attempts/${paper.attempt_id}/submit`, { answers: payload });
+      if ((await syncInFlightRef.current) === false) {
+        setSubmitModalOpen(false);
+        return;
+      }
+      await api.post(`/student/attempts/${paper.attempt_id}/submit`, { answers: getPendingAnswers() });
       completedRef.current = true;
       localStorage.removeItem(localDraftKey);
       message.success('Nộp bài thi thành công!');
       await exitAppFullscreen();
       navigate(`/student/exam-result/${paper.attempt_id}`);
     } catch (err) {
+      if (err.response?.status === 409) {
+        applyAnswerConflicts(err.response.data?.conflicts ?? []);
+        setSyncStatus(Object.keys(pendingChangesRef.current).length ? 'saving' : 'synced');
+        setSubmitModalOpen(false);
+      }
       message.error(err.response?.data?.message || 'Có lỗi xảy ra khi nộp bài.');
     } finally {
+      submissionInProgressRef.current = false;
+      if (!completedRef.current) setRemainingSeconds((seconds) => Math.max(1, seconds));
       setSubmitting(false);
     }
   };
@@ -668,6 +796,8 @@ export default function ExamRoomPage() {
   }
 
   const currentQ = paper?.questions?.[currentQIndex];
+  const currentDraftConflict = draftConflicts[currentQ?.question_id];
+  const firstDraftConflictIndex = paper?.questions?.findIndex((q) => draftConflicts[q.question_id]) ?? -1;
   const totalQ = paper?.questions?.length || 0;
   const answeredCount = Object.keys(answers).filter((k) => Boolean(answers[k])).length;
   const flaggedCount = Object.keys(flags).filter((k) => Boolean(flags[k])).length;
@@ -812,6 +942,16 @@ export default function ExamRoomPage() {
         </div>
       ) : null}
 
+      {firstDraftConflictIndex >= 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          title="Một số lựa chọn trong bản nháp khác với đáp án đã lưu."
+          action={<Button onClick={() => setCurrentQIndex(firstDraftConflictIndex)}>Xem câu cần kiểm tra</Button>}
+          style={{ marginBottom: 16 }}
+        />
+      )}
+
       <Row gutter={[20, 20]}>
         <Col xs={24} lg={16}>
           {currentQ ? (
@@ -856,6 +996,22 @@ export default function ExamRoomPage() {
               <div style={{ fontSize: 16, color: 'var(--text-primary)', lineHeight: 1.75, marginBottom: 24 }}>
                 <MathContent content={currentQ.content} />
               </div>
+
+              {currentDraftConflict && (
+                <Alert
+                  type="warning"
+                  title={`Bản nháp: ${currentQ.options.find((option) => option.id === currentDraftConflict.selected_option_id)?.display_label ?? 'Chưa chọn đáp án'}${currentDraftConflict.is_flagged ? ', có đánh dấu xem lại' : ''}`}
+                  action={(
+                    <Space wrap>
+                      <Button onClick={() => updateAnswer(currentQ.question_id, currentDraftConflict.selected_option_id, currentDraftConflict.is_flagged)}>
+                        Dùng bản nháp
+                      </Button>
+                      <Button onClick={() => dismissDraftConflict(currentQ.question_id)}>Giữ đáp án đã lưu</Button>
+                    </Space>
+                  )}
+                  style={{ marginBottom: 16 }}
+                />
+              )}
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {currentQ.options.map((opt) => {
@@ -1021,6 +1177,13 @@ export default function ExamRoomPage() {
         <div style={{ fontSize: 15, color: 'var(--text-primary)', marginBottom: 14 }}>
           Bạn đã hoàn thành <strong>{answeredCount} / {totalQ} câu hỏi</strong>.
         </div>
+        {firstDraftConflictIndex >= 0 && (
+          <Alert
+            type="warning"
+            title="Các lựa chọn trong bản nháp chưa được xác nhận sẽ giữ theo đáp án đã lưu."
+            style={{ marginBottom: 14 }}
+          />
+        )}
         {unansweredCount > 0 ? (
           <div className="soft-banner soft-banner--amber">
             <div style={{ fontWeight: 700, marginBottom: 4 }}>

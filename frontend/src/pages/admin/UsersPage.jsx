@@ -13,6 +13,7 @@ import {
   Popconfirm,
   Dropdown,
   Empty,
+  Switch,
 } from 'antd';
 import {
   PlusOutlined,
@@ -58,6 +59,7 @@ export default function UsersPage() {
   const [bulkLoading, setBulkLoading] = useState(false);
 
   const [form] = Form.useForm();
+  const watchedStudentCode = Form.useWatch('student_code', form);
 
   const fetchUsers = useCallback(
     async (page = 1) => {
@@ -117,6 +119,7 @@ export default function UsersPage() {
   const handleOpenCreate = () => {
     setEditingUser(null);
     form.resetFields();
+    form.setFieldsValue({ role: 'student', student_code_verified: true });
     setIsModalOpen(true);
   };
 
@@ -127,6 +130,7 @@ export default function UsersPage() {
       email: user.email,
       role: user.role,
       student_code: user.student_code,
+      student_code_verified: Boolean(user.student_code_verified),
       status: user.status,
     });
     setIsModalOpen(true);
@@ -215,6 +219,9 @@ export default function UsersPage() {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
       message.success(res.data.message);
+      if (res.data.errors?.length > 0) {
+        message.warning(`Có ${res.data.errors.length} dòng bị bỏ qua: ${res.data.errors[0]}`, 6);
+      }
       setIsImportOpen(false);
       setImportFile(null);
       fetchUsers(1);
@@ -258,7 +265,14 @@ export default function UsersPage() {
       dataIndex: 'student_code',
       key: 'student_code',
       width: 125,
-      render: (code) => <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{code || '—'}</span>,
+      render: (code, r) => (
+        <div>
+          <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{code || '—'}</span>
+          {code && !r.student_code_verified && (
+            <div style={{ fontSize: 11, color: '#d97706', fontWeight: 500 }}>Chưa xác thực</div>
+          )}
+        </div>
+      ),
     },
     {
       title: 'Vai trò',
@@ -300,7 +314,7 @@ export default function UsersPage() {
             key: 'reset-password',
             label: 'Đổi mật khẩu',
             icon: <KeyOutlined />,
-            onClick: () => setResetModal({ visible: true, user: r, newPassword: '123456' }),
+            onClick: () => setResetModal({ visible: true, user: r, newPassword: '' }),
           },
           { type: 'divider' },
           {
@@ -515,6 +529,17 @@ export default function UsersPage() {
             <Input placeholder="SV2026001" />
           </Form.Item>
 
+          {Boolean(watchedStudentCode?.trim()) && (
+            <Form.Item
+              name="student_code_verified"
+              label="Xác thực MSSV chính thức"
+              valuePropName="checked"
+              initialValue={true}
+            >
+              <Switch checkedChildren="Đã xác thực" unCheckedChildren="Chưa xác thực" />
+            </Form.Item>
+          )}
+
           <Form.Item
             name="password"
             label={editingUser ? 'Mật khẩu mới (bỏ trống nếu giữ nguyên)' : 'Mật khẩu'}
@@ -566,11 +591,15 @@ export default function UsersPage() {
           Tài khoản: <strong style={{ color: 'var(--text-primary)' }}>{resetModal.user?.email}</strong>
         </div>
         <Form layout="vertical">
-          <Form.Item label="Mật khẩu mới" style={{ marginBottom: 0 }}>
-            <Input
+          <Form.Item
+            label="Mật khẩu mới (tùy chọn)"
+            extra="Bỏ trống để vô hiệu hóa mật khẩu cũ và gửi liên kết đặt lại dùng một lần qua email."
+            style={{ marginBottom: 0 }}
+          >
+            <Input.Password
               value={resetModal.newPassword}
               onChange={(e) => setResetModal({ ...resetModal, newPassword: e.target.value })}
-              placeholder="Mặc định: 123456"
+              placeholder="Bỏ trống để gửi liên kết qua email"
             />
           </Form.Item>
         </Form>
@@ -604,7 +633,7 @@ export default function UsersPage() {
           <p style={{ color: 'var(--text-muted)', fontSize: 12.5, margin: 0 }}>
             Các cột tiêu đề: <code>ho_va_ten</code> (hoặc <code>full_name</code>), <code>email</code>,{' '}
             <code>role</code> (student/teacher/admin), <code>mssv</code> (hoặc <code>student_code</code>),{' '}
-            <code>password</code>.
+            <code>password</code> (bỏ trống để gửi liên kết kích hoạt dùng một lần qua email).
           </p>
         </div>
         <Upload.Dragger

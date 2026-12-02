@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Classroom;
 use App\Models\ClassroomMember;
 use App\Models\User;
+use App\Services\AccountEmailService;
 use App\Services\GradebookService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -93,7 +94,7 @@ class ClassroomController extends Controller
             return response()->json(['message' => 'Bạn không phụ trách lớp học này.'], 403);
         }
 
-        $members = ClassroomMember::with('student:id,full_name,email,student_code,status')
+        $members = ClassroomMember::with('student:id,full_name,email,student_code,student_code_verified,status')
             ->where('classroom_id', $id)
             ->orderBy('status')
             ->orderBy('joined_at', 'desc')
@@ -190,24 +191,55 @@ class ClassroomController extends Controller
 
         $addedCount = 0;
         $notFound = [];
+        $unverifiedStudentCodes = [];
 
         foreach ($request->input('identifiers') as $item) {
-            $identifier = trim($item);
-            if (empty($identifier)) {
+            $identifier = trim((string) $item);
+            if ($identifier === '') {
                 continue;
             }
 
-            $student = User::where('role', Role::Student)
-                ->where(function ($q) use ($identifier) {
-                    $q->where('email', $identifier)
-                        ->orWhere('student_code', $identifier);
-                })
-                ->first();
+            if (str_contains($identifier, '@')) {
+                $normalizedEmail = AccountEmailService::normalize($identifier);
+                $student = User::where('role', Role::Student)
+                    ->where('status', 'active')
+                    ->where('email', $normalizedEmail)
+                    ->where(function ($vq) {
+                        $vq->where('email_verification_required', false)
+                            ->orWhereNotNull('email_verified_at');
+                    })
+                    ->first();
 
-            if (! $student) {
-                $notFound[] = $identifier;
+                if (! $student) {
+                    $notFound[] = $identifier;
 
-                continue;
+                    continue;
+                }
+            } else {
+                $student = User::where('role', Role::Student)
+                    ->where('status', 'active')
+                    ->where('student_code', $identifier)
+                    ->where('student_code_verified', true)
+                    ->where(function ($vq) {
+                        $vq->where('email_verification_required', false)
+                            ->orWhereNotNull('email_verified_at');
+                    })
+                    ->first();
+
+                if (! $student) {
+                    $unverifiedExists = User::where('role', Role::Student)
+                        ->where('student_code', $identifier)
+                        ->where('student_code_verified', false)
+                        ->exists();
+
+                    if ($unverifiedExists) {
+                        $unverifiedStudentCodes[] = $identifier;
+                    } else {
+                        $notFound[] = $identifier;
+                    }
+
+                    continue;
+                }
             }
 
             ClassroomMember::firstOrCreate(
@@ -218,10 +250,16 @@ class ClassroomController extends Controller
             $addedCount++;
         }
 
+        $message = "Đã thêm thành công {$addedCount} học sinh vào lớp.";
+        if (! empty($unverifiedStudentCodes)) {
+            $message .= ' Bỏ qua '.count($unverifiedStudentCodes).' MSSV tự khai chưa được nhà trường xác thực.';
+        }
+
         return response()->json([
-            'message' => "Đã thêm thành công {$addedCount} học sinh vào lớp.",
+            'message' => $message,
             'added_count' => $addedCount,
             'not_found' => $notFound,
+            'unverified_student_codes' => $unverifiedStudentCodes,
         ]);
     }
 

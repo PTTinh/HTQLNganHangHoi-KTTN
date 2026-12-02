@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   Tabs,
@@ -7,6 +7,7 @@ import {
   Col,
   Table,
   Button,
+  Input,
   Space,
   Progress,
   Modal,
@@ -28,6 +29,7 @@ import {
   EyeOutlined,
   LineChartOutlined,
   ReloadOutlined,
+  SearchOutlined,
   TeamOutlined,
   TrophyOutlined,
 } from '@ant-design/icons';
@@ -45,6 +47,7 @@ import api from '../../api/client';
 import MathContent from '../../components/MathContent';
 import PageHeader from '../../components/PageHeader';
 import StatCard from '../../components/StatCard';
+import useDebouncedValue from '../../hooks/useDebouncedValue';
 import { getAvatarColor, getInitials } from '../../utils/ui';
 
 const ATTEMPT_STATUS_META = {
@@ -67,26 +70,66 @@ export default function ExamReportPage() {
   const [distribution, setDistribution] = useState([]);
   const [itemAnalysis, setItemAnalysis] = useState([]);
   const [attempts, setAttempts] = useState([]);
+  const [attemptsLoading, setAttemptsLoading] = useState(false);
+  const [attemptsPagination, setAttemptsPagination] = useState({ current: 1, pageSize: 20, total: 0 });
+  const [attemptSearch, setAttemptSearch] = useState('');
+  const debouncedAttemptSearch = useDebouncedValue(attemptSearch, 350);
+  const [attemptStatusFilter, setAttemptStatusFilter] = useState('');
+  const attemptsRequestRef = useRef(0);
   const [liveMonitor, setLiveMonitor] = useState([]);
 
   const [selectedAttempt, setSelectedAttempt] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
 
+  const fetchAttempts = useCallback(
+    async (
+      page = 1,
+      pageSize = attemptsPagination.pageSize,
+      searchVal = debouncedAttemptSearch,
+      statusVal = attemptStatusFilter,
+    ) => {
+      const requestId = ++attemptsRequestRef.current;
+      setAttemptsLoading(true);
+      try {
+        const res = await api.get(`/teacher/exams/${id}/attempts`, {
+          params: {
+            page,
+            per_page: pageSize,
+            search: searchVal || undefined,
+            status: statusVal || undefined,
+          },
+        });
+        if (requestId !== attemptsRequestRef.current) return;
+        setAttempts(res.data.data || []);
+        setAttemptsPagination({
+          current: res.data.current_page || page,
+          pageSize: res.data.per_page || pageSize,
+          total: res.data.total ?? 0,
+        });
+      } catch (err) {
+        if (requestId === attemptsRequestRef.current) {
+          message.error(err.response?.data?.message || 'Không thể tải danh sách lượt thi.');
+        }
+      } finally {
+        if (requestId === attemptsRequestRef.current) setAttemptsLoading(false);
+      }
+    },
+    [id, attemptsPagination.pageSize, debouncedAttemptSearch, attemptStatusFilter],
+  );
+
   const fetchData = useCallback(async () => {
     setLoading(true);
     setErrorMsg('');
     try {
-      const [overRes, distRes, itemRes, attRes, liveRes] = await Promise.all([
+      const [overRes, distRes, itemRes, liveRes] = await Promise.all([
         api.get(`/teacher/exams/${id}/report/overview`),
         api.get(`/teacher/exams/${id}/report/distribution`),
         api.get(`/teacher/exams/${id}/report/items`),
-        api.get(`/teacher/exams/${id}/attempts`),
         api.get(`/teacher/exams/${id}/monitor`),
       ]);
       setOverview(overRes.data);
       setDistribution(distRes.data || []);
       setItemAnalysis(itemRes.data || []);
-      setAttempts(attRes.data.data || []);
       setLiveMonitor(liveRes.data || []);
     } catch (err) {
       const msg = err.response?.data?.message || 'Không thể tải dữ liệu thống kê kỳ thi.';
@@ -103,6 +146,18 @@ export default function ExamReportPage() {
     }, 0);
     return () => clearTimeout(load);
   }, [fetchData]);
+
+  useEffect(() => {
+    const loadAttempts = setTimeout(() => {
+      fetchAttempts(1, attemptsPagination.pageSize, debouncedAttemptSearch, attemptStatusFilter);
+    }, 0);
+    return () => clearTimeout(loadAttempts);
+  }, [fetchAttempts, attemptsPagination.pageSize, debouncedAttemptSearch, attemptStatusFilter]);
+
+  const refreshAllReportData = useCallback(() => {
+    fetchData();
+    fetchAttempts(attemptsPagination.current, attemptsPagination.pageSize);
+  }, [fetchData, fetchAttempts, attemptsPagination]);
 
   const exam = overview?.exam;
   const stats = overview?.overview;
@@ -149,7 +204,7 @@ export default function ExamReportPage() {
         minutes,
       });
       message.success(res.data.message);
-      fetchData();
+      refreshAllReportData();
     } catch (err) {
       message.error(err.response?.data?.message || 'Không thể cộng thêm giờ.');
     } finally {
@@ -164,7 +219,7 @@ export default function ExamReportPage() {
         as_violated: asViolated,
       });
       message.success(res.data.message);
-      fetchData();
+      refreshAllReportData();
     } catch (err) {
       message.error(err.response?.data?.message || 'Không thể thu bài.');
     } finally {
@@ -177,7 +232,7 @@ export default function ExamReportPage() {
     try {
       const res = await api.delete(`/teacher/exams/${id}/attempts/${attemptId}/reset`);
       message.success(res.data.message);
-      fetchData();
+      refreshAllReportData();
     } catch (err) {
       message.error(err.response?.data?.message || 'Không thể hủy lượt thi.');
     } finally {
@@ -431,7 +486,7 @@ export default function ExamReportPage() {
         onBack={() => navigate('/teacher/exams')}
         extra={
           <Space wrap>
-            <Button icon={<ReloadOutlined />} loading={loading} onClick={fetchData}>
+            <Button icon={<ReloadOutlined />} loading={loading || attemptsLoading} onClick={refreshAllReportData}>
               Làm mới
             </Button>
             <Button type="primary" icon={<DownloadOutlined />} onClick={handleExportExcel}>
@@ -641,12 +696,40 @@ export default function ExamReportPage() {
           },
           {
             key: '3',
-            label: 'Bảng điểm chi tiết & Nhật ký vi phạm',
+            label: `Bảng điểm chi tiết & Nhật ký vi phạm (${attemptsPagination.total})`,
             children: (
               <Card
                 className="app-card"
                 variant="borderless"
                 title="Bảng điểm chi tiết & Nhật ký vi phạm"
+                extra={
+                  <Space wrap size={8}>
+                    <Input
+                      allowClear
+                      aria-label="Tìm kiếm thí sinh theo tên, MSSV hoặc email"
+                      placeholder="Tìm tên, MSSV, email..."
+                      prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+                      value={attemptSearch}
+                      onChange={(e) => setAttemptSearch(e.target.value)}
+                      style={{ width: 220 }}
+                    />
+                    <Select
+                      aria-label="Lọc theo trạng thái lượt thi"
+                      placeholder="Tất cả trạng thái"
+                      allowClear
+                      value={attemptStatusFilter || undefined}
+                      onChange={(val) => setAttemptStatusFilter(val || '')}
+                      style={{ width: 170 }}
+                      options={[
+                        { label: 'Tất cả trạng thái', value: '' },
+                        { label: 'Đã nộp bài', value: 'submitted' },
+                        { label: 'Hết giờ tự nộp', value: 'auto_submitted' },
+                        { label: 'Đình chỉ vi phạm', value: 'violated' },
+                        { label: 'Đang làm bài', value: 'in_progress' },
+                      ]}
+                    />
+                  </Space>
+                }
                 styles={{ body: { padding: 0 } }}
               >
                 <Table
@@ -654,8 +737,17 @@ export default function ExamReportPage() {
                   dataSource={attempts}
                   columns={attemptColumns}
                   rowKey="id"
+                  loading={attemptsLoading}
                   scroll={{ x: 'max-content' }}
-                  pagination={{ pageSize: 15 }}
+                  pagination={{
+                    current: attemptsPagination.current,
+                    pageSize: attemptsPagination.pageSize,
+                    total: attemptsPagination.total,
+                    showSizeChanger: true,
+                    pageSizeOptions: ['15', '20', '50', '100'],
+                    showTotal: (total, range) => `${range[0]}–${range[1]} / ${total} lượt thi`,
+                    onChange: (page, pageSize) => fetchAttempts(page, pageSize),
+                  }}
                   locale={{
                     emptyText: (
                       <Empty

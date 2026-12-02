@@ -59,6 +59,10 @@ export default function LoginPage() {
         navigate('/student/dashboard');
       }
     } catch (err) {
+      if (err.response?.data?.code === 'EMAIL_VERIFICATION_REQUIRED') {
+        navigate('/verify-email', { state: { email: values.email.trim().toLowerCase() } });
+        return;
+      }
       setErrorMsg(err.response?.data?.message || 'Email hoặc mật khẩu chưa chính xác.');
     } finally {
       setLoading(false);
@@ -211,6 +215,7 @@ export default function LoginPage() {
             </Form>
 
             <div className="auth-switch-row">
+              <p><Link to="/forgot-password" className="auth-switch-link">Quên mật khẩu?</Link></p>
               <span>Chưa có tài khoản?</span>{' '}
               <Link to="/register" className="auth-switch-link">
                 Đăng ký tài khoản mới

@@ -6,22 +6,30 @@ use App\Enums\Role;
 use App\Exports\UserTemplateExport;
 use App\Http\Controllers\Controller;
 use App\Imports\UsersImport;
+use App\Jobs\SendAccountMail;
 use App\Models\User;
+use App\Services\AccountEmailService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Laravel\Sanctum\PersonalAccessToken;
 use Maatwebsite\Excel\Facades\Excel;
 
 class UserController extends Controller
 {
+    public function __construct(private AccountEmailService $emails) {}
+
     private function isLastActiveAdmin(User $user): bool
     {
         return $user->isAdmin()
             && $user->status === 'active'
             && User::where('role', Role::Admin)->where('status', 'active')->count() <= 1;
     }
+
     public function index(Request $request): JsonResponse
     {
         $query = User::query();
@@ -49,19 +57,35 @@ class UserController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        $email = AccountEmailService::normalize((string) $request->input('email', ''));
+        $studentCode = trim((string) ($request->input('student_code') ?? '')) ?: null;
+        $this->emails->pruneExpiredPendingRegistrations($email, $studentCode);
+
+        $request->merge([
+            'email' => $email,
+            'student_code' => $studentCode,
+        ]);
+
         $validated = $request->validate([
             'full_name' => 'required|string|max:100',
             'email' => 'required|email|max:150|unique:users,email',
             'password' => 'required|string|min:6',
             'role' => ['required', Rule::enum(Role::class)],
             'student_code' => 'nullable|string|max:50|unique:users,student_code',
+            'student_code_verified' => 'nullable|boolean',
             'status' => 'nullable|in:active,locked',
         ]);
 
         $validated['password'] = Hash::make($validated['password']);
         $validated['status'] = $validated['status'] ?? 'active';
+        $isCodeVerified = $studentCode !== null
+            ? ($request->has('student_code_verified') ? $request->boolean('student_code_verified') : true)
+            : false;
 
-        $user = User::create($validated);
+        unset($validated['student_code_verified']);
+        $user = new User($validated);
+        $user->student_code_verified = $isCodeVerified;
+        $user->save();
 
         return response()->json([
             'message' => 'Tạo tài khoản thành công.',
@@ -80,11 +104,21 @@ class UserController extends Controller
     {
         $user = User::findOrFail($id);
 
+        $email = AccountEmailService::normalize((string) $request->input('email', ''));
+        $studentCode = trim((string) ($request->input('student_code') ?? '')) ?: null;
+        $this->emails->pruneExpiredPendingRegistrations($email, $studentCode, $id);
+
+        $request->merge([
+            'email' => $email,
+            'student_code' => $studentCode,
+        ]);
+
         $validated = $request->validate([
             'full_name' => 'required|string|max:100',
             'email' => ['required', 'email', 'max:150', Rule::unique('users', 'email')->ignore($user->id)],
             'role' => ['required', Rule::enum(Role::class)],
             'student_code' => ['nullable', 'string', 'max:50', Rule::unique('users', 'student_code')->ignore($user->id)],
+            'student_code_verified' => 'nullable|boolean',
             'status' => 'required|in:active,locked',
             'password' => 'nullable|string|min:6',
         ]);
@@ -101,12 +135,29 @@ class UserController extends Controller
         } else {
             unset($validated['password']);
         }
+        unset($validated['student_code_verified']);
 
-        $user->update($validated);
+        $user = DB::transaction(function () use ($id, $validated, $studentCode, $request) {
+            $user = User::query()->lockForUpdate()->findOrFail($id);
+            $emailChanged = AccountEmailService::normalize($user->email) !== AccountEmailService::normalize($validated['email']);
+            if ($emailChanged || isset($validated['password']) || $validated['status'] === 'locked') {
+                $this->emails->invalidateCredentials($user);
+            }
+            if ($emailChanged) {
+                $user->email_verified_at = null;
+            }
+            $user->pending_registration_expires_at = null;
+            if ($studentCode === null) {
+                $user->student_code_verified = false;
+            } elseif ($request->has('student_code_verified')) {
+                $user->student_code_verified = $request->boolean('student_code_verified');
+            } elseif ($studentCode !== $user->student_code) {
+                $user->student_code_verified = true;
+            }
+            $user->fill($validated)->save();
 
-        if ($validated['status'] === 'locked') {
-            $user->tokens()->delete();
-        }
+            return $user;
+        });
 
         return response()->json([
             'message' => 'Cập nhật tài khoản thành công.',
@@ -175,19 +226,52 @@ class UserController extends Controller
         $user = User::findOrFail($id);
 
         $validated = $request->validate([
-            'password' => 'nullable|string|min:6',
+            'password' => 'nullable|string|min:6|max:100',
         ]);
 
-        $customPassword = $validated['password'] ?? null;
-        $newPassword = $customPassword ?? '123456';
-        $user->update([
-            'password' => Hash::make($newPassword),
-        ]);
-        $user->tokens()->delete();
+        $customPassword = isset($validated['password']) ? trim((string) $validated['password']) : '';
+
+        if ($customPassword !== '') {
+            DB::transaction(function () use ($user, $customPassword) {
+                $lockedUser = User::query()->lockForUpdate()->findOrFail($user->id);
+                $lockedUser->password = Hash::make($customPassword);
+                $lockedUser->save();
+                $this->emails->invalidateCredentials($lockedUser);
+            });
+
+            return response()->json([
+                'message' => "Đã đặt lại mật khẩu cho tài khoản {$user->email}.",
+                'reset_link_sent' => false,
+                'default_password' => null,
+            ]);
+        }
+
+        if (! $user->isActive()) {
+            return response()->json([
+                'message' => 'Không thể gửi liên kết đặt lại mật khẩu cho tài khoản đang bị khóa.',
+            ], 422);
+        }
+
+        DB::transaction(function () use ($user) {
+            $lockedUser = User::query()->lockForUpdate()->findOrFail($user->id);
+            $lockedUser->password = Hash::make(Str::random(48));
+            $lockedUser->save();
+            $this->emails->invalidateCredentials($lockedUser);
+
+            $token = Password::createToken($lockedUser);
+            $purpose = $lockedUser->email_verified_at ? SendAccountMail::RESET : SendAccountMail::ACTIVATE;
+            SendAccountMail::enqueue(
+                $lockedUser,
+                AccountEmailService::normalize($lockedUser->email),
+                $purpose,
+                $token
+            );
+        });
 
         return response()->json([
-            'message' => "Đã đặt lại mật khẩu cho tài khoản {$user->email}.",
-            'default_password' => $customPassword ? null : '123456',
+            'message' => "Đã vô hiệu hóa mật khẩu cũ và gửi liên kết đặt lại mật khẩu dùng một lần tới {$user->email}.",
+            'reset_link_sent' => true,
+            'default_password' => null,
         ]);
     }
 
@@ -200,9 +284,15 @@ class UserController extends Controller
         $import = new UsersImport;
         Excel::import($import, $request->file('file'));
 
+        $message = "Import hoàn tất. Thêm thành công {$import->successCount} tài khoản.";
+        if ($import->activationLinksSent > 0) {
+            $message .= " Đã gửi {$import->activationLinksSent} liên kết kích hoạt qua email.";
+        }
+
         return response()->json([
-            'message' => "Import hoàn tất. Thêm thành công {$import->successCount} tài khoản.",
+            'message' => $message,
             'success_count' => $import->successCount,
+            'activation_links_sent' => $import->activationLinksSent,
             'errors' => $import->errors,
         ]);
     }

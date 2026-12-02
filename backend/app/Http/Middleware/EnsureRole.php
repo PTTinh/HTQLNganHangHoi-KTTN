@@ -26,6 +26,13 @@ class EnsureRole
             return response()->json(['message' => 'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.'], Response::HTTP_FORBIDDEN);
         }
 
+        if ($user->email_verification_required && ! $user->email_verified_at) {
+            return response()->json([
+                'message' => 'Vui lòng xác minh email trước khi tiếp tục.',
+                'code' => 'EMAIL_VERIFICATION_REQUIRED',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
         $userRole = is_object($user->role) ? $user->role->value : (string) $user->role;
 
         if (!empty($roles) && !in_array($userRole, $roles, true)) {

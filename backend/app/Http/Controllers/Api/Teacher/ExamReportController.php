@@ -81,9 +81,12 @@ class ExamReportController extends Controller
             });
         }
 
+        $perPage = min(100, max(1, (int) $request->input('per_page', 20)));
+
         $attempts = $query->orderBy('total_score', 'desc')
             ->orderBy('submitted_at')
-            ->paginate($request->input('per_page', 20));
+            ->orderBy('id', 'desc')
+            ->paginate($perPage);
 
         return response()->json($attempts);
     }
@@ -123,6 +126,12 @@ class ExamReportController extends Controller
 
             if (! $attempt->isInProgress()) {
                 return response()->json(['message' => 'Lượt thi không còn trong trạng thái đang làm bài.'], 422);
+            }
+
+            $attempt->setRelation('exam', $lockedExam);
+            if ($attempt->isPastGracePeriod()
+                || ($lockedExam->isClosed() && ! $attempt->is_time_extended && $attempt->expires_at->lte(now()))) {
+                return response()->json(['message' => 'Lượt thi đã hết hạn và không thể cộng thêm giờ.'], 422);
             }
 
             $baseTime = $attempt->expires_at->gt(now()) ? $attempt->expires_at : now();

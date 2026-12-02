@@ -159,6 +159,48 @@
   margin-bottom: 0;
 }
 
+.account-recovery .login-form-card {
+  max-width: 440px;
+  padding: clamp(20px, 5vw, 32px);
+}
+
+.account-recovery h1 {
+  margin: 16px 0 4px;
+  font-size: clamp(22px, 5vw, 26px);
+}
+
+.account-recovery-intro,
+.account-dialog .ant-modal-body > p {
+  color: var(--text-secondary);
+  margin: 0 0 16px;
+  overflow-wrap: anywhere;
+}
+
+.account-feedback { margin-bottom: 16px; }
+.account-claim-option { margin-bottom: 16px; }
+.account-claim-option .ant-checkbox-wrapper { min-height: 44px; align-items: center; }
+.account-dialog .ant-modal-header { margin-bottom: 16px; }
+.account-recovery .ant-form-item,
+.account-dialog .ant-form-item { margin-bottom: 16px; }
+
+.account-form-actions,
+.account-recovery-actions,
+.account-recovery-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.account-form-actions { justify-content: flex-end; }
+.account-form-actions .ant-btn { white-space: normal; height: auto; min-height: 44px; }
+.account-recovery-actions > .ant-btn-primary { flex: 1; }
+.account-recovery-links {
+  justify-content: space-between;
+  margin-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+.account-recovery-links > a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+
 .auth-role-picker .ant-radio-button-wrapper::before {
   display: none !important;
 }
@@ -179,7 +221,6 @@
 .login-hero-features { display: flex; flex-direction: column; gap: 18px; max-width: 460px; }
 .login-hero-feature > div { max-width: 340px; }
 .login-hero-feature-icon { width: 46px; height: 46px; }
-.profile-card { height: 100%; }
 @media (min-width: 1024px) and (max-width: 1200px) {
   .login-hero { padding: 32px; }
   .login-workspace { opacity: .35; }
@@ -191,6 +232,7 @@
   .login-panel { padding: 24px 16px; }
   .login-form-card { box-shadow: var(--shadow-card); }
   .login-form-card .ant-input, .login-form-card input { font-size: 16px; }
+  .account-dialog .ant-input { font-size: 16px; }
 }
 @media (max-width: 420px) {
   .auth-role-picker.ant-radio-group { grid-template-columns: 1fr; }

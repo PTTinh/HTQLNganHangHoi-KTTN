@@ -8,9 +8,9 @@ use App\Models\AttemptAnswer;
 use App\Models\ClassroomMember;
 use App\Models\Exam;
 use App\Models\ExamAttempt;
+use App\Models\ExamQuestionSnapshot;
 use App\Models\Question;
 use App\Models\QuestionOption;
-use App\Models\SystemSetting;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -48,10 +48,8 @@ class AttemptService
             }
         }
 
-        $graceSeconds = (int) SystemSetting::getValue('grace_period_seconds', config('exam.default_grace_period_seconds', 10));
-
         // 3. Resume active attempt or finalize an expired one in its own committed transaction
-        $resumable = DB::transaction(function () use ($exam, $student, $graceSeconds) {
+        $resumable = DB::transaction(function () use ($exam, $student) {
             $lockedExam = Exam::whereKey($exam->id)->lockForUpdate()->firstOrFail();
             User::whereKey($student->id)->lockForUpdate()->firstOrFail();
 
@@ -70,7 +68,7 @@ class AttemptService
                 return null;
             }
 
-            if ($existing->isExamClosedForAttempt() || now()->gt($existing->expires_at->copy()->addSeconds($graceSeconds))) {
+            if ($existing->shouldAutoSubmitNow()) {
                 app(GradingService::class)->grade($existing, AttemptStatus::AutoSubmitted->value);
 
                 return null;
@@ -104,7 +102,7 @@ class AttemptService
         }
 
         // 6. Initialize new attempt inside locked transaction to prevent concurrent start race conditions
-        return DB::transaction(function () use ($exam, $student, $ip, $graceSeconds) {
+        return DB::transaction(function () use ($exam, $student, $ip) {
             $lockedExam = Exam::whereKey($exam->id)->lockForUpdate()->firstOrFail();
             User::whereKey($student->id)->lockForUpdate()->firstOrFail();
 
@@ -120,7 +118,7 @@ class AttemptService
                 ->lockForUpdate()
                 ->first();
 
-            if ($concurrentExisting && ! $concurrentExisting->isExamClosedForAttempt() && now()->lte($concurrentExisting->expires_at->copy()->addSeconds($graceSeconds))) {
+            if ($concurrentExisting && ! $concurrentExisting->shouldAutoSubmitNow()) {
                 return $concurrentExisting;
             }
 
@@ -171,13 +169,25 @@ class AttemptService
                 'status' => AttemptStatus::InProgress,
             ]);
 
-            // Create attempt_answers with shuffled options
+            $snapshots = ExamQuestionSnapshot::freezeForExam($lockedExam->id, array_column($items, 'question_id'));
+
+            // Create attempt_answers with shuffled options and frozen question snapshot
             foreach ($items as $index => $item) {
-                $qId = $item['question_id'];
-                $optIds = QuestionOption::where('question_id', $qId)
-                    ->orderBy('sort_order')
-                    ->pluck('id')
-                    ->all();
+                $qId = (int) $item['question_id'];
+                $snap = $snapshots[$qId] ?? null;
+
+                if ($snap && ! empty($snap['options'])) {
+                    $optIds = collect($snap['options'])
+                        ->sortBy(fn ($o) => [(int) ($o['sort_order'] ?? 0), (int) ($o['id'] ?? 0)])
+                        ->pluck('id')
+                        ->map(fn ($id) => (int) $id)
+                        ->all();
+                } else {
+                    $optIds = QuestionOption::where('question_id', $qId)
+                        ->orderBy('sort_order')
+                        ->pluck('id')
+                        ->all();
+                }
 
                 if ($lockedExam->shuffle_options) {
                     shuffle($optIds);
@@ -188,10 +198,12 @@ class AttemptService
                     'question_id' => $qId,
                     'question_order' => $index + 1,
                     'options_order' => $optIds,
+                    'question_snapshot' => $snap,
                     'selected_option_id' => null,
                     'is_flagged' => false,
                     'max_score' => $item['score'],
                     'score_earned' => 0.0,
+                    'sync_version' => 0,
                 ]);
             }
 
@@ -211,29 +223,41 @@ class AttemptService
 
         $questions = [];
         foreach ($attempt->answers as $ans) {
+            $snap = is_array($ans->question_snapshot) && ! empty($ans->question_snapshot)
+                ? $ans->question_snapshot
+                : null;
             $question = $ans->question;
-            $optionsOrder = $ans->options_order; // array of option IDs
-            $optionsMap = $question->options->keyBy('id');
+            $optionsOrder = $ans->options_order ?? [];
+
+            if ($snap) {
+                $optionsMap = collect($snap['options'] ?? [])->keyBy('id');
+                $content = $snap['content'] ?? ($question?->content ?? '');
+            } else {
+                $optionsMap = $question ? $question->options->keyBy('id') : collect();
+                $content = $question?->content ?? '';
+            }
 
             $formattedOptions = [];
             foreach ($optionsOrder as $idx => $optId) {
                 if (isset($optionsMap[$optId])) {
                     $opt = $optionsMap[$optId];
                     $formattedOptions[] = [
-                        'id' => $opt->id,
+                        'id' => is_array($opt) ? (int) $opt['id'] : $opt->id,
                         'display_label' => $alphabet[$idx] ?? chr(65 + $idx),
-                        'content' => $opt->content,
+                        'content' => is_array($opt) ? $opt['content'] : $opt->content,
                     ];
                 }
             }
 
             $questions[] = [
-                'question_id' => $question->id,
+                'question_id' => $ans->question_id,
                 'question_order' => $ans->question_order,
-                'content' => $question->content,
+                'content' => $content,
                 'max_score' => $ans->max_score,
                 'is_flagged' => (bool) $ans->is_flagged,
                 'selected_option_id' => $ans->selected_option_id,
+                'sync_version' => (int) ($ans->sync_version ?? 0),
+                'has_saved_answer' => $ans->updated_at !== null || $ans->selected_option_id !== null || $ans->is_flagged,
                 'options' => $formattedOptions,
             ];
         }

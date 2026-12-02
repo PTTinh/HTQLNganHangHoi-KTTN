@@ -15,7 +15,6 @@ import {
   UserOutlined,
 } from '@ant-design/icons';
 import api from '../../api/client';
-import { useAuthStore } from '../../stores/authStore';
 import BrandLogo, { ExamCapSvg } from '../../components/BrandLogo';
 import AppFooter from '../../components/AppFooter';
 import SystemPolicyModal from '../../components/SystemPolicyModal';
@@ -43,8 +42,8 @@ const FEATURES = [
 export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [pendingEmailClaim, setPendingEmailClaim] = useState('');
   const [activePolicy, setActivePolicy] = useState(null);
-  const { login } = useAuthStore();
   const navigate = useNavigate();
   const [form] = Form.useForm();
   const selectedRole = Form.useWatch('role', form) || 'student';
@@ -53,6 +52,7 @@ export default function RegisterPage() {
   const handleRegister = async (values) => {
     setLoading(true);
     setErrorMsg('');
+    setPendingEmailClaim('');
     try {
       const payload = {
         full_name: values.full_name,
@@ -64,21 +64,18 @@ export default function RegisterPage() {
         terms_accepted: values.terms_accepted,
       };
       const res = await api.post('/auth/register', payload);
-      const { user, access_token } = res.data;
-      login(user, access_token);
-      message.success(`Đăng ký thành công! Xin chào ${user.full_name}.`);
-
-      if (user.role === 'teacher') {
-        navigate('/teacher/dashboard');
-      } else {
-        navigate('/student/dashboard');
-      }
+      message.success(res.data.message);
+      navigate('/verify-email', { replace: true, state: { email: res.data.email } });
     } catch (err) {
-      const serverErrors = err.response?.data?.errors;
+      const responseData = err.response?.data;
+      if (responseData?.code === 'PENDING_REGISTRATION_EXISTS') {
+        setPendingEmailClaim(responseData.email || values.email);
+      }
+      const serverErrors = responseData?.errors;
       if (serverErrors && typeof serverErrors === 'object') {
         const firstKey = Object.keys(serverErrors)[0];
         const firstMsg = serverErrors[firstKey]?.[0];
-        setErrorMsg(firstMsg || err.response?.data?.message || 'Thông tin đăng ký chưa hợp lệ.');
+        setErrorMsg(firstMsg || responseData?.message || 'Thông tin đăng ký chưa hợp lệ.');
 
         const fieldErrors = Object.entries(serverErrors)
           .filter(([name]) =>
@@ -188,7 +185,23 @@ export default function RegisterPage() {
 
             {errorMsg && (
               <div style={{ marginBottom: 16 }}>
-                <NoticeBanner tone="red" icon={<ExclamationCircleOutlined />} title={errorMsg} />
+                <NoticeBanner
+                  tone="red"
+                  icon={<ExclamationCircleOutlined />}
+                  title={errorMsg}
+                  action={
+                    pendingEmailClaim ? (
+                      <Link
+                        to="/verify-email"
+                        state={{ email: pendingEmailClaim, claim: true }}
+                        className="auth-switch-link"
+                        style={{ whiteSpace: 'nowrap' }}
+                      >
+                        Xác minh &amp; tiếp quản ngay
+                      </Link>
+                    ) : null
+                  }
+                />
               </div>
             )}
 

@@ -6,6 +6,7 @@ import HomeRedirect from './components/HomeRedirect';
 import PageLoader from './components/PageLoader';
 import LoginPage from './pages/auth/LoginPage';
 import RegisterPage from './pages/auth/RegisterPage';
+import AccountRecoveryPage from './pages/auth/AccountRecoveryPage';
 
 // Lazy-loaded pages so students entering the exam room do not preload teacher/admin bundles
 const lazyPage = (loader) => (
@@ -22,6 +23,18 @@ export const router = createBrowserRouter([
   {
     path: '/register',
     element: <RegisterPage />,
+  },
+  {
+    path: '/verify-email',
+    element: <AccountRecoveryPage key="verify" mode="verify" />,
+  },
+  {
+    path: '/forgot-password',
+    element: <AccountRecoveryPage key="forgot" mode="forgot" />,
+  },
+  {
+    path: '/reset-password',
+    element: <AccountRecoveryPage key="reset" mode="reset" />,
   },
   {
     path: '/',

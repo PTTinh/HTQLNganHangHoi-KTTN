@@ -11,11 +11,11 @@ import {
   Space,
   Drawer,
   Form,
+  Grid,
   Radio,
   Modal,
   Popconfirm,
   message,
-  Divider,
   Tabs,
   Dropdown,
   Empty,
@@ -91,10 +91,11 @@ export default function QuestionBankPage() {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [editingQuestion, setEditingQuestion] = useState(null);
   const [qForm] = Form.useForm();
-  const watchedOptions = Form.useWatch('options', qForm);
+  const watchedOptions = Form.useWatch('options', { form: qForm, preserve: true });
+  const previewContent = Form.useWatch('content', qForm);
+  const previewExplain = Form.useWatch('explanation', qForm);
   const [savingQuestion, setSavingQuestion] = useState(false);
-  const [previewContent, setPreviewContent] = useState('');
-  const [previewExplain, setPreviewExplain] = useState('');
+  const { xl: dockQuestionEditor } = Grid.useBreakpoint();
 
   // Feedbacks
   const [feedbacks, setFeedbacks] = useState([]);
@@ -381,8 +382,6 @@ export default function QuestionBankPage() {
 
   const handleOpenCreateQuestion = () => {
     setEditingQuestion(null);
-    setPreviewContent('');
-    setPreviewExplain('');
     qForm.resetFields();
     qForm.setFieldsValue({
       category_id: selectedCatId,
@@ -401,8 +400,7 @@ export default function QuestionBankPage() {
 
   const handleOpenEditQuestion = (q) => {
     setEditingQuestion(q);
-    setPreviewContent(q.content);
-    setPreviewExplain(q.explanation || '');
+    qForm.resetFields();
 
     const opts = (q.options || []).map((o) => ({
       id: o.id,
@@ -424,7 +422,8 @@ export default function QuestionBankPage() {
   };
 
   const handleSaveQuestion = async (values) => {
-    const correctCount = values.options.filter((o) => o.is_correct).length;
+    const options = qForm.getFieldValue('options') || [];
+    const correctCount = options.filter((option) => option.is_correct).length;
     if (correctCount !== 1) {
       message.warning('Vui lòng chọn duy nhất 1 đáp án đúng!');
       return;
@@ -432,11 +431,12 @@ export default function QuestionBankPage() {
 
     setSavingQuestion(true);
     try {
+      const payload = { ...values, options };
       if (editingQuestion) {
-        await api.put(`/teacher/questions/${editingQuestion.id}`, values);
+        await api.put(`/teacher/questions/${editingQuestion.id}`, payload);
         message.success('Cập nhật câu hỏi thành công!');
       } else {
-        await api.post('/teacher/questions', values);
+        await api.post('/teacher/questions', payload);
         message.success('Tạo câu hỏi mới thành công!');
       }
       setIsDrawerOpen(false);
@@ -1090,180 +1090,132 @@ export default function QuestionBankPage() {
       <Drawer
         rootClassName="teacher-docked-panel question-editor-panel"
         getContainer={false}
-        mask={false}
+        mask={dockQuestionEditor ? false : { closable: !savingQuestion }}
         forceRender
-        title={editingQuestion ? 'Chỉnh sửa câu hỏi' : 'Tạo câu hỏi trắc nghiệm mới'}
+        title={editingQuestion ? 'Chỉnh sửa câu hỏi' : 'Tạo câu hỏi trắc nghiệm'}
         size="min(420px, 100vw)"
         open={isDrawerOpen}
         onClose={() => setIsDrawerOpen(false)}
+        closable={!savingQuestion}
+        keyboard={!savingQuestion}
         footer={
-          <div style={{ textAlign: 'right' }}>
-            <Space>
-              <Button onClick={() => setIsDrawerOpen(false)}>Hủy</Button>
-              <Button type="primary" loading={savingQuestion} onClick={() => qForm.submit()}>
-                Lưu vào ngân hàng
-              </Button>
-            </Space>
+          <div className="question-editor-actions">
+            <Button disabled={savingQuestion} onClick={() => setIsDrawerOpen(false)}>Hủy</Button>
+            <Button type="primary" htmlType="submit" form="question-editor-form" loading={savingQuestion}>
+              {editingQuestion ? 'Lưu thay đổi' : 'Lưu câu hỏi'}
+            </Button>
           </div>
         }
       >
-        <Form form={qForm} layout="vertical" requiredMark={false} onFinish={handleSaveQuestion}>
-          <Row gutter={16}>
-            <Col xs={24} sm={14}>
-              <Form.Item
-                name="category_id"
-                label="Thuộc chương / chủ đề"
-                rules={[{ required: true, message: 'Vui lòng chọn danh mục!' }]}
-              >
-                <Select placeholder="Chọn danh mục" options={flattenCategories(categories)} />
-              </Form.Item>
-            </Col>
-            <Col xs={24} sm={10}>
-              <Form.Item
-                name="difficulty"
-                label="Mức độ nhận thức (Bloom)"
-                rules={[{ required: true }]}
-              >
-                <Select
-                  options={[
-                    { label: 'Nhận biết (Remember)', value: 'remember' },
-                    { label: 'Thông hiểu (Understand)', value: 'understand' },
-                    { label: 'Vận dụng (Apply)', value: 'apply' },
-                    { label: 'Vận dụng cao (High Apply)', value: 'high_apply' },
-                  ]}
-                />
-              </Form.Item>
-            </Col>
-          </Row>
+        <Form
+          id="question-editor-form"
+          form={qForm}
+          layout="vertical"
+          requiredMark={false}
+          onFinish={handleSaveQuestion}
+          scrollToFirstError={{ focus: true }}
+          disabled={savingQuestion}
+          className="question-editor-form"
+        >
+          <div className="question-editor-settings">
+            <Form.Item
+              name="category_id"
+              label="Chủ đề"
+              rules={[{ required: true, message: 'Vui lòng chọn chủ đề.' }]}
+            >
+              <Select placeholder="Chọn chủ đề" options={flattenCategories(categories)} />
+            </Form.Item>
+            <Form.Item
+              name="difficulty"
+              label="Mức Bloom"
+              rules={[{ required: true, message: 'Vui lòng chọn mức Bloom.' }]}
+            >
+              <Select options={Object.entries(DIFFICULTY_META).map(([value, { label }]) => ({ value, label }))} />
+            </Form.Item>
+            <Form.Item name="tags" label="Thẻ">
+              <Select mode="tags" placeholder="Nhập thẻ, nhấn Enter" />
+            </Form.Item>
+            <Form.Item name="visibility" label="Phạm vi" initialValue="private">
+              <Select options={[
+                { label: 'Kho cá nhân', value: 'private' },
+                { label: 'Đề xuất vào kho chung', value: 'pending_public' },
+              ]} />
+            </Form.Item>
+          </div>
 
-          <Row gutter={16}>
-            <Col xs={24} sm={14}>
-              <Form.Item name="tags" label="Gắn thẻ (Tags - phân loại nhanh)">
-                <Select mode="tags" placeholder="Gõ tag và ấn Enter (VD: giữa kì, đồ thị)" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} sm={10}>
-              <Form.Item name="visibility" label="Phạm vi lưu trữ" initialValue="private">
-                <Select
-                  options={[
-                    { label: 'Kho cá nhân (Private)', value: 'private' },
-                    { label: 'Đề xuất lên Kho chung của trường', value: 'pending_public' },
-                  ]}
-                />
-              </Form.Item>
-            </Col>
-          </Row>
-
-          <Form.Item
-            name="content"
-            label="Nội dung câu hỏi (hỗ trợ KaTeX: $x^2 + y^2 = r^2$)"
-            rules={[{ required: true, message: 'Vui lòng nhập nội dung câu hỏi!' }]}
-          >
-            <Input.TextArea
-              rows={4}
-              placeholder="Nhập nội dung câu hỏi..."
-              onChange={(e) => setPreviewContent(e.target.value)}
-            />
-          </Form.Item>
-
-          {previewContent && (
-            <div className="question-preview">
-              <div
-                style={{
-                  fontSize: 12,
-                  fontWeight: 600,
-                  color: 'var(--text-muted)',
-                  marginBottom: 6,
-                }}
-              >
-                Xem trước hiển thị công thức (Live Preview)
-              </div>
-              <MathContent content={previewContent} />
-            </div>
-          )}
-
-          <Divider plain>
-            <span style={{ fontWeight: 600, fontSize: 13, color: 'var(--text-primary)' }}>
-              Các phương án lựa chọn (chọn nút Radio ở đáp án đúng)
-            </span>
-          </Divider>
-
-          <Form.List name="options">
-            {(fields) => (
-              <div>
-                {fields.map((field, index) => {
-                  const label = ['A', 'B', 'C', 'D'][index];
-                  const isCorrect = Boolean(watchedOptions?.[index]?.is_correct);
-                  const { key: fieldKey, ...fieldProps } = field;
-                  return (
-                    <Row
-                      key={fieldKey}
-                      gutter={12}
-                      align="middle"
-                      style={{
-                        marginBottom: 10,
-                        padding: '6px 10px',
-                        borderRadius: 10,
-                        background: isCorrect ? '#ecfdf5' : '#ffffff',
-                        border: isCorrect ? '1px solid #86efac' : '1px solid var(--border-color)',
-                      }}
-                    >
-                      <Col span={4} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <Form.Item
-                          {...fieldProps}
-                          name={[field.name, 'is_correct']}
-                          valuePropName="checked"
-                          noStyle
-                        >
-                          <Radio
-                            checked={isCorrect}
-                            onChange={() => {
-                              const opts = qForm.getFieldValue('options') || [];
-                              const updated = opts.map((o, i) => ({
-                                ...o,
-                                is_correct: i === index,
-                              }));
-                              qForm.setFieldsValue({ options: updated });
-                            }}
-                          />
-                        </Form.Item>
-                        <strong>{label}.</strong>
-                      </Col>
-                      <Col span={20}>
-                        <Form.Item
-                          {...fieldProps}
-                          name={[field.name, 'content']}
-                          rules={[{ required: true, message: 'Vui lòng nhập nội dung đáp án!' }]}
-                          noStyle
-                        >
-                          <Input placeholder={`Nội dung phương án ${label}`} />
-                        </Form.Item>
-                      </Col>
-                    </Row>
-                  );
-                })}
-              </div>
+          <div className="question-editor-section">
+            <Form.Item
+              name="content"
+              label="Nội dung câu hỏi"
+              extra={<>Hỗ trợ công thức KaTeX, ví dụ <code>$x^2$</code>.</>}
+              rules={[{ required: true, message: 'Vui lòng nhập nội dung câu hỏi.' }]}
+            >
+              <Input.TextArea rows={3} placeholder="Nhập nội dung câu hỏi" />
+            </Form.Item>
+            {previewContent && (
+              <details className="question-preview question-editor-preview">
+                <summary>Xem trước câu hỏi</summary>
+                <MathContent content={previewContent} />
+              </details>
             )}
-          </Form.List>
+          </div>
 
-          <Form.Item
-            name="explanation"
-            label="Lời giải chi tiết (hiển thị khi học sinh xem lại bài làm)"
-            style={{ marginTop: 14 }}
-          >
-            <Input.TextArea
-              rows={3}
-              placeholder="Giải thích tại sao đáp án trên là đúng..."
-              onChange={(e) => setPreviewExplain(e.target.value)}
-            />
-          </Form.Item>
+          <section className="question-editor-section" aria-labelledby="question-answers-title">
+            <h3 id="question-answers-title">Phương án trả lời</h3>
+            <p>Chọn một phương án làm đáp án đúng.</p>
+            <Form.List name="options">
+              {(fields) => (
+                <Radio.Group
+                  className="question-editor-options"
+                  name="question-correct-answer"
+                  aria-labelledby="question-answers-title"
+                  value={String(watchedOptions?.findIndex((option) => option.is_correct) ?? -1)}
+                  onChange={({ target: { value } }) => {
+                    const options = qForm.getFieldValue('options');
+                    const correctIndex = Number(value);
+                    qForm.setFieldValue('options', options.map((option, index) => ({
+                      ...option,
+                      is_correct: index === correctIndex,
+                    })));
+                  }}
+                >
+                  {fields.map((field, index) => {
+                    const label = watchedOptions?.[index]?.label || String.fromCharCode(65 + index);
+                    const isCorrect = Boolean(watchedOptions?.[index]?.is_correct);
 
-          {previewExplain && (
-            <div className="explanation-box">
-              <div style={{ fontWeight: 700, marginBottom: 4 }}>Xem trước lời giải</div>
-              <MathContent content={previewExplain} />
-            </div>
-          )}
+                    return (
+                      <div className="question-editor-option" data-correct={isCorrect} key={field.key}>
+                        <Radio
+                          value={String(index)}
+                          aria-label={`Chọn phương án ${label} làm đáp án đúng`}
+                        >
+                          <strong>{label}</strong>
+                        </Radio>
+                        <Form.Item
+                          name={[field.name, 'content']}
+                          rules={[{ required: true, message: 'Vui lòng nhập nội dung đáp án.' }]}
+                        >
+                          <Input aria-label={`Nội dung phương án ${label}`} placeholder={`Phương án ${label}`} />
+                        </Form.Item>
+                      </div>
+                    );
+                  })}
+                </Radio.Group>
+              )}
+            </Form.List>
+          </section>
+
+          <div className="question-editor-section">
+            <Form.Item name="explanation" label="Lời giải" extra="Dùng khi học sinh được phép xem lại bài làm.">
+              <Input.TextArea rows={3} placeholder="Giải thích đáp án đúng" />
+            </Form.Item>
+            {previewExplain && (
+              <details className="question-preview question-editor-preview">
+                <summary>Xem trước lời giải</summary>
+                <MathContent content={previewExplain} />
+              </details>
+            )}
+          </div>
         </Form>
       </Drawer>
 

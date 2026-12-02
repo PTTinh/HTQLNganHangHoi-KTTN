@@ -163,15 +163,18 @@ php artisan db:seed        # Tùy chọn: nạp tài khoản và dữ liệu m�
 php artisan storage:link   # Tạo liên kết public/storage -> storage/app/public
 ```
 
-Khởi chạy Laravel API server trên cổng `8000`:
+Khởi chạy Laravel API trên cổng `8000` cùng tiến trình gửi email xác minh, đổi email và đặt lại mật khẩu.
+
+```powershell
+composer run dev:api
+```
+
+Cấu hình mẫu dùng Mailpit trên cổng SMTP `1025`, hộp thư thử nghiệm mở tại `http://127.0.0.1:8025` khi Mailpit đang chạy. Nếu đã có SMTP trong `backend/.env`, giữ cấu hình đó. Đặt `FRONTEND_URL` thành địa chỉ React đang chạy để liên kết đặt lại mật khẩu mở đúng trang.
+
+Khi cần kiểm tra cả cơ chế tự động thu bài hết giờ, có thể chạy hai lệnh dưới đây ở hai terminal riêng thay cho `composer run dev:api`. Scheduler cũng đọc hàng đợi email mỗi phút.
 
 ```powershell
 php artisan serve --host=127.0.0.1 --port=8000
-```
-
-*(Tùy chọn)* Nếu muốn kiểm tra cơ chế tự động thu bài hết giờ ở local, mở thêm một terminal riêng trong `backend/` để chạy scheduler:
-
-```powershell
 php artisan schedule:work
 ```
 
@@ -231,7 +234,7 @@ npm run build    # Đóng gói bản production vào frontend/dist/
 Dự án hỗ trợ đóng gói theo mô hình **Unified Same-Origin** thông qua GitHub Actions (`.github/workflows/deploy-cpanel.yml`):
 - Khi push lên nhánh `main`/`master` hoặc chạy thủ công qua `workflow_dispatch`, CI sẽ chạy toàn bộ PHPUnit tests, `oxlint`, `vite build`, cài `composer install --no-dev` và triển khai bản đóng gói lên cPanel qua SSH/Rsync (hoặc FTP/FTPS dự phòng):
   - Backend Laravel đặt ngoài web root tại `~/exam_app/backend` (bảo vệ `.env` và `storage/`).
-  - Bản build React (`frontend/dist`) cùng `index.php`, `.htaccess`, `.user.ini` đặt tại `~/public_html`.
+  - Bản build React (`frontend/dist`) cùng `index.php`, `.htaccess`, `.user.ini` đặt tại `~/tracnghiem.pttinh.io.vn` theo mặc định. Nếu cPanel hiển thị Document Root khác, đặt biến GitHub Actions `CPANEL_PUBLIC_DIR` cho SSH hoặc `CPANEL_FTP_PUBLIC_DIR` cho FTP.
 - Thiết lập Cron Job chạy mỗi phút trên cPanel để thu bài hết giờ tự động:
   ```bash
   /usr/local/bin/php /home/<cpanel_user>/exam_app/backend/artisan schedule:run >> /dev/null 2>&1

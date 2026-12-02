@@ -6,7 +6,7 @@
 deployment:
   tasks:
     - export APP_DIR=$HOME/exam_app/backend
-    - export PUBLIC_DIR=$HOME/public_html
+    - export PUBLIC_DIR=$HOME/tracnghiem.pttinh.io.vn
     - /bin/mkdir -p $APP_DIR
     - /bin/mkdir -p $PUBLIC_DIR
     - /bin/cp -R backend/* $APP_DIR/

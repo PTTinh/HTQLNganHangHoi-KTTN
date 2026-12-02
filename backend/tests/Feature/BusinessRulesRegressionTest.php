@@ -352,6 +352,7 @@ class BusinessRulesRegressionTest extends TestCase
 
     public function test_add_time_allows_sync_resume_and_submit_after_exam_end_time(): void
     {
+        $this->freezeTime();
         $attempt = $this->startAttempt();
         $attempt->update(['expires_at' => now()->addSeconds(5)]);
         $this->exam->update(['end_time' => now()->subSeconds(5)]);

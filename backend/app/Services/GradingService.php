@@ -24,6 +24,19 @@ class GradingService
         $exam->refresh();
     }
 
+    public function autoSubmitIfDue(ExamAttempt $attempt): ExamAttempt
+    {
+        return DB::transaction(function () use ($attempt) {
+            $exam = Exam::whereKey($attempt->exam_id)->lockForUpdate()->firstOrFail();
+            $attempt = ExamAttempt::whereKey($attempt->id)->lockForUpdate()->firstOrFail();
+            $attempt->setRelation('exam', $exam);
+
+            return $attempt->isInProgress() && $attempt->shouldAutoSubmitNow()
+                ? $this->grade($attempt, AttemptStatus::AutoSubmitted->value)
+                : $attempt;
+        });
+    }
+
     /**
      * Grade an exam attempt.
      *
@@ -42,46 +55,64 @@ class GradingService
             if (! $attempt->isInProgress()) {
                 return $attempt;
             }
-            // 1. Sync final answers if provided
+            // The submit endpoint checks answer versions while holding the attempt lock.
             if (! empty($finalAnswers)) {
                 $existingAnswers = $attempt->answers()->get()->keyBy('question_id');
                 foreach ($finalAnswers as $ans) {
                     $qId = (int) ($ans['question_id'] ?? 0);
                     $answer = $existingAnswers->get($qId);
                     $optId = isset($ans['selected_option_id']) ? (int) $ans['selected_option_id'] : null;
-                    if (! $answer || ($optId !== null && ! in_array($optId, $answer->options_order ?? [], true))) {
+                    if (! $answer || ! $answer->acceptsOption($optId)) {
                         continue;
                     }
+                    $newFlag = (bool) ($ans['is_flagged'] ?? $answer->is_flagged);
+                    $changed = ($answer->selected_option_id !== $optId) || ((bool) $answer->is_flagged !== $newFlag);
+
                     $answer->update([
                         'selected_option_id' => $optId,
-                        'is_flagged' => $ans['is_flagged'] ?? $answer->is_flagged,
+                        'is_flagged' => $newFlag,
+                        'sync_version' => (int) $answer->sync_version + ($changed ? 1 : 0),
                     ]);
                 }
             }
 
-            // 2. Perform SQL grading using JOIN with question_options (MySQL) or portable fallback
-            if (DB::getDriverName() === 'mysql') {
-                DB::statement('
-                    UPDATE attempt_answers aa
-                    LEFT JOIN question_options qo ON aa.selected_option_id = qo.id AND qo.question_id = aa.question_id
-                    SET aa.is_correct = IF(qo.is_correct = 1, 1, 0),
-                        aa.score_earned = IF(qo.is_correct = 1, aa.max_score, 0)
-                    WHERE aa.attempt_id = ?
-                ', [$attempt->id]);
-            } else {
-                $answers = AttemptAnswer::where('attempt_id', $attempt->id)->get();
-                $selectedIds = $answers->pluck('selected_option_id')->filter()->all();
-                $correctOptionIds = ! empty($selectedIds)
-                    ? QuestionOption::whereIn('id', $selectedIds)->where('is_correct', true)->pluck('question_id', 'id')
-                    : collect();
+            // 2. Grade from frozen attempt question snapshots (falling back to live options for legacy rows)
+            $answers = AttemptAnswer::where('attempt_id', $attempt->id)->get();
+            $legacySelectedIds = $answers
+                ->filter(fn ($a) => ! is_array($a->question_snapshot) || empty($a->question_snapshot))
+                ->pluck('selected_option_id')
+                ->filter()
+                ->all();
 
-                foreach ($answers as $ans) {
-                    $isCorrect = $ans->selected_option_id && $correctOptionIds->get($ans->selected_option_id) === $ans->question_id;
-                    $ans->update([
-                        'is_correct' => $isCorrect,
-                        'score_earned' => $isCorrect ? $ans->max_score : 0,
-                    ]);
+            $legacyCorrectOptionIds = ! empty($legacySelectedIds)
+                ? QuestionOption::whereIn('id', $legacySelectedIds)->where('is_correct', true)->pluck('question_id', 'id')
+                : collect();
+
+            foreach ($answers as $ans) {
+                $isCorrect = false;
+                $selectedOptId = $ans->selected_option_id !== null ? (int) $ans->selected_option_id : null;
+
+                if ($selectedOptId !== null && in_array($selectedOptId, $ans->options_order ?? [], true)) {
+                    $snap = is_array($ans->question_snapshot) && ! empty($ans->question_snapshot)
+                        ? $ans->question_snapshot
+                        : null;
+
+                    if ($snap) {
+                        foreach ($snap['options'] ?? [] as $opt) {
+                            if ((int) ($opt['id'] ?? 0) === $selectedOptId) {
+                                $isCorrect = ! empty($opt['is_correct']);
+                                break;
+                            }
+                        }
+                    } else {
+                        $isCorrect = $legacyCorrectOptionIds->get($selectedOptId) === $ans->question_id;
+                    }
                 }
+
+                $ans->update([
+                    'is_correct' => $isCorrect,
+                    'score_earned' => $isCorrect ? $ans->max_score : 0,
+                ]);
             }
 
             // 3. Aggregate totals
@@ -139,7 +170,7 @@ class GradingService
             $canViewScore = true;
             $canViewDetails = true;
         } elseif ($reviewMode === ReviewMode::AfterClosed) {
-            $isClosed = $exam->isClosed();
+            $isClosed = $exam->canRevealAfterClosedReview();
             $canViewScore = true;
             $canViewDetails = $isClosed;
         }
@@ -170,28 +201,50 @@ class GradingService
             $reviewQuestions = [];
 
             foreach ($attempt->answers as $ans) {
+                $snap = is_array($ans->question_snapshot) && ! empty($ans->question_snapshot)
+                    ? $ans->question_snapshot
+                    : null;
                 $q = $ans->question;
-                $optionsMap = $q->options->keyBy('id');
+
+                if ($snap) {
+                    $optionsMap = collect($snap['options'] ?? [])->keyBy('id');
+                    $content = $snap['content'] ?? ($q?->content ?? '');
+                    $explanation = $snap['explanation'] ?? null;
+                } else {
+                    $optionsMap = $q ? $q->options->keyBy('id') : collect();
+                    $content = $q?->content ?? '';
+                    $explanation = $q?->explanation;
+                }
+
                 $formattedOptions = [];
 
                 foreach ($ans->options_order as $idx => $optId) {
                     if (isset($optionsMap[$optId])) {
                         $opt = $optionsMap[$optId];
-                        $opt->makeVisible('is_correct');
-                        $formattedOptions[] = [
-                            'id' => $opt->id,
-                            'display_label' => $alphabet[$idx] ?? chr(65 + $idx),
-                            'content' => $opt->content,
-                            'is_correct' => (bool) $opt->is_correct,
-                        ];
+                        if (is_array($opt)) {
+                            $formattedOptions[] = [
+                                'id' => (int) $opt['id'],
+                                'display_label' => $alphabet[$idx] ?? chr(65 + $idx),
+                                'content' => $opt['content'],
+                                'is_correct' => (bool) ($opt['is_correct'] ?? false),
+                            ];
+                        } else {
+                            $opt->makeVisible('is_correct');
+                            $formattedOptions[] = [
+                                'id' => $opt->id,
+                                'display_label' => $alphabet[$idx] ?? chr(65 + $idx),
+                                'content' => $opt->content,
+                                'is_correct' => (bool) $opt->is_correct,
+                            ];
+                        }
                     }
                 }
 
                 $reviewQuestions[] = [
-                    'question_id' => $q->id,
+                    'question_id' => $ans->question_id,
                     'question_order' => $ans->question_order,
-                    'content' => $q->content,
-                    'explanation' => $q->explanation,
+                    'content' => $content,
+                    'explanation' => $explanation,
                     'max_score' => $ans->max_score,
                     'score_earned' => $ans->score_earned,
                     'is_correct' => $ans->is_correct,

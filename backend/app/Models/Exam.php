@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\AttemptStatus;
 use App\Enums\ExamType;
 use App\Enums\ReviewMode;
 use App\Models\Concerns\NormalizesAppTimezone;
@@ -47,7 +48,7 @@ class Exam extends Model
 
     public function getHasPasswordAttribute(): bool
     {
-        return !empty($this->access_password);
+        return ! empty($this->access_password);
     }
 
     protected function casts(): array
@@ -109,6 +110,11 @@ class Exam extends Model
         return $this->hasMany(ExamAttempt::class);
     }
 
+    public function questionSnapshots(): HasMany
+    {
+        return $this->hasMany(ExamQuestionSnapshot::class);
+    }
+
     public function isPublished(): bool
     {
         return $this->status === 'published';
@@ -119,12 +125,42 @@ class Exam extends Model
         return $this->status === 'closed' || ($this->end_time && now()->isAfter($this->end_time));
     }
 
+    public function hasAttemptsEligibleForMoreTime(): bool
+    {
+        if ($this->status === 'closed') {
+            return false;
+        }
+
+        $graceSeconds = (int) SystemSetting::getValue(
+            'grace_period_seconds',
+            config('exam.default_grace_period_seconds', 10)
+        );
+        $now = now();
+        $threshold = $now->copy()->subSeconds($graceSeconds);
+
+        return $this->attempts()
+            ->where('status', AttemptStatus::InProgress)
+            ->where(function ($query) use ($now, $threshold) {
+                $query->where('expires_at', '>', $now)
+                    ->orWhere(function ($query) use ($threshold) {
+                        $query->where('is_time_extended', true)->where('expires_at', '>=', $threshold);
+                    });
+            })
+            ->exists();
+    }
+
+    public function canRevealAfterClosedReview(): bool
+    {
+        return $this->isClosed() && ! $this->hasAttemptsEligibleForMoreTime();
+    }
+
     public function isOpen(): bool
     {
         if ($this->status !== 'published') {
             return false;
         }
         $now = now();
+
         return $now->gte($this->start_time) && $now->lte($this->end_time);
     }
 
@@ -135,7 +171,7 @@ class Exam extends Model
     public function resolveFinalScore(iterable $attempts): ?float
     {
         $finished = collect($attempts)
-            ->filter(fn ($a) => $a->status !== \App\Enums\AttemptStatus::InProgress && $a->total_score !== null)
+            ->filter(fn ($a) => $a->status !== AttemptStatus::InProgress && $a->total_score !== null)
             ->sortBy('attempt_number')
             ->values();
 
@@ -152,4 +188,3 @@ class Exam extends Model
         return round($score, 2);
     }
 }
-

@@ -23,10 +23,12 @@ class AutoSubmitExpiredAttempts extends Command
             ->where('expires_at', '<', $threshold)
             ->get();
 
-        $count = $expiredAttempts->count();
+        $count = 0;
 
         foreach ($expiredAttempts as $attempt) {
-            $gradingService->grade($attempt, AttemptStatus::AutoSubmitted->value);
+            if ($gradingService->autoSubmitIfDue($attempt)->status === AttemptStatus::AutoSubmitted) {
+                $count++;
+            }
         }
 
         $this->info("Successfully auto-submitted {$count} expired exam attempt(s).");

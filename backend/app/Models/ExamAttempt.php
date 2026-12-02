@@ -85,6 +85,24 @@ class ExamAttempt extends Model
         return $this->exam->isClosed();
     }
 
+    public function graceSeconds(): int
+    {
+        return (int) SystemSetting::getValue(
+            'grace_period_seconds',
+            config('exam.default_grace_period_seconds', 10)
+        );
+    }
+
+    public function isPastGracePeriod(): bool
+    {
+        return now()->gt($this->expires_at->copy()->addSeconds($this->graceSeconds()));
+    }
+
+    public function shouldAutoSubmitNow(): bool
+    {
+        return $this->isExamClosedForAttempt() || $this->isPastGracePeriod();
+    }
+
     public function isExpired(): bool
     {
         return now()->isAfter($this->expires_at);
@@ -92,11 +110,11 @@ class ExamAttempt extends Model
 
     public function remainingSeconds(): int
     {
-        if (!$this->isInProgress()) {
+        if (! $this->isInProgress()) {
             return 0;
         }
         $diff = now()->diffInSeconds($this->expires_at, false);
+
         return max(0, (int) $diff);
     }
 }
-
