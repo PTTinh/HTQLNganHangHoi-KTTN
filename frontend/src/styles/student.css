@@ -361,6 +361,51 @@
   border-color: var(--brand-primary);
 }
 
+.practice-editor-layout {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.practice-review-panel,
+.practice-text-editor {
+  min-width: 0;
+}
+
+.practice-text-editor {
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.practice-text-editor > h3 {
+  margin: 0;
+  padding: 12px 14px;
+  font-size: 15px;
+}
+
+.practice-text-editor .exam-editor-codemirror {
+  flex: none;
+  height: clamp(280px, 56dvh, 580px);
+}
+
+@media (min-width: 1200px) {
+  .practice-editor-layout {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .practice-text-editor {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .practice-review-panel {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
+
 .practice-review-list {
   max-height: 640px;
   overflow-y: auto;

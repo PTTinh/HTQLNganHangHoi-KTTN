@@ -136,7 +136,7 @@ export default function AdminSystemPage() {
 
   const fetchTeachers = useCallback(async () => {
     try {
-      const res = await client.get('/admin/users', { params: { role: 'teacher', per_page: 100 } });
+      const res = await client.get('/admin/users', { params: { role: 'teacher', teacher_approval_pending: 0, per_page: 100 } });
       setTeachersList(res.data.data || []);
     } catch {
       // ignore

@@ -39,8 +39,8 @@ class AuthController extends Controller
             $validated = $request->validate([
                 'full_name' => 'required|string|min:2|max:100',
                 'email' => 'required|email|max:150|unique:users,email',
-                'role' => ['required', Rule::in([Role::Student->value])],
-                'student_code' => 'nullable|string|max:50|unique:users,student_code',
+                'role' => ['required', Rule::in([Role::Student->value, Role::Teacher->value])],
+                'student_code' => 'prohibited_if:role,teacher|nullable|string|max:50|unique:users,student_code',
                 'password' => 'required|string|min:6|max:100|confirmed',
                 'terms_accepted' => 'accepted',
             ], [
@@ -50,7 +50,8 @@ class AuthController extends Controller
                 'email.required' => 'Vui lòng nhập địa chỉ email.',
                 'email.email' => 'Địa chỉ email không đúng định dạng.',
                 'email.unique' => 'Địa chỉ email này đã được đăng ký.',
-                'role.in' => 'Đăng ký công khai chỉ dành cho Học sinh / Sinh viên. Tài khoản Giáo viên do Quản trị viên cấp.',
+                'role.in' => 'Vui lòng chọn vai trò Học viên hoặc Giáo viên.',
+                'student_code.prohibited_if' => 'Tài khoản Giáo viên không sử dụng mã học viên.',
                 'student_code.max' => 'Mã học sinh / sinh viên tối đa 50 ký tự.',
                 'student_code.unique' => 'Mã học sinh / sinh viên này đã tồn tại trên hệ thống.',
                 'password.required' => 'Vui lòng nhập mật khẩu.',
@@ -83,11 +84,12 @@ class AuthController extends Controller
                 'full_name' => $validated['full_name'],
                 'email' => $validated['email'],
                 'password' => Hash::make($validated['password']),
-                'role' => Role::Student->value,
+                'role' => $validated['role'],
                 'student_code' => $studentCode,
                 'status' => 'active',
             ]);
             $user->email_verification_required = true;
+            $user->teacher_approval_pending = $validated['role'] === Role::Teacher->value;
             $user->student_code_verified = false;
             $user->pending_registration_expires_at = now()->addMinutes(AccountEmailService::PENDING_REGISTRATION_TTL_MINUTES);
             $user->save();
@@ -99,6 +101,7 @@ class AuthController extends Controller
         return response()->json([
             'message' => 'Đăng ký thành công. Hãy kiểm tra email để xác minh tài khoản.',
             'email' => $validated['email'],
+            'role' => $validated['role'],
             'email_verification_required' => true,
             'verification_proof' => $verificationProof,
         ], 201)->header('Cache-Control', 'no-store');
@@ -139,8 +142,16 @@ class AuthController extends Controller
                 return response()->json([
                     'message' => 'Vui lòng xác minh email trước khi đăng nhập.',
                     'code' => 'EMAIL_VERIFICATION_REQUIRED',
+                    'role' => $user->role->value,
                     'verification_proof' => $this->emails->registrationVerificationProof($user),
                 ], 403)->header('Cache-Control', 'no-store');
+            }
+
+            if ($user->teacher_approval_pending) {
+                return response()->json([
+                    'message' => 'Email đã được xác minh. Vui lòng chờ quản trị viên duyệt tài khoản Giáo viên.',
+                    'code' => 'TEACHER_APPROVAL_PENDING',
+                ], 403);
             }
 
             return response()->json([

@@ -33,6 +33,7 @@ import MathContent from '../../components/MathContent';
 import PageHeader from '../../components/PageHeader';
 import PracticeDeckEditor from '../../components/practice/PracticeDeckEditor';
 import { normalizeDraftQuestions } from '../../utils/practiceDeckUtils';
+import { serializePracticeExam } from '../../utils/practiceExamText';
 
 export default function StudentPracticePage() {
   const [activeTab, setActiveTab] = useState('decks');
@@ -121,6 +122,7 @@ export default function StudentPracticePage() {
         title: res.data.original_filename?.replace(/\.(docx|pdf)$/i, '') || 'Bộ đề tự ôn',
         description: '',
         questions: normalized,
+        draftText: serializePracticeExam(normalized),
       });
       message.success(`Đã bóc tách thành công ${res.data.total_parsed} câu hỏi từ file!`);
     } catch (err) {
@@ -135,6 +137,7 @@ export default function StudentPracticePage() {
     setDeckTitleError('');
     try {
       const res = await api.get(`/student/practice/decks/${deck.id}`);
+      const questions = normalizeDraftQuestions(res.data.questions || []);
       setEditorState({
         sessionKey: `edit-${deck.id}-${Date.now()}`,
         mode: 'edit',
@@ -142,7 +145,8 @@ export default function StudentPracticePage() {
         originalFilename: res.data.deck?.original_filename || '',
         title: res.data.deck?.title || deck.title,
         description: res.data.deck?.description || '',
-        questions: normalizeDraftQuestions(res.data.questions || []),
+        questions,
+        draftText: serializePracticeExam(questions),
       });
       requestAnimationFrame(() => {
         editorCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -156,6 +160,10 @@ export default function StudentPracticePage() {
 
   const handleSaveDeck = async () => {
     if (!editorState) return;
+    if (editorState.draftText.error) {
+      message.warning(editorState.draftText.error);
+      return;
+    }
     if (!editorState.title.trim()) {
       setDeckTitleError('Vui lòng nhập tiêu đề cho bộ đề ôn tập.');
       message.warning('Vui lòng nhập tiêu đề cho bộ đề ôn tập!');
@@ -601,6 +609,7 @@ export default function StudentPracticePage() {
                         description={editorState.description}
                         originalFilename={editorState.originalFilename}
                         questions={editorState.questions}
+                        draftText={editorState.draftText}
                         titleError={deckTitleError}
                         saving={savingDeck}
                         onTitleChange={(value) => {
@@ -612,11 +621,18 @@ export default function StudentPracticePage() {
                         }}
                         onQuestionsChange={(updater) => {
                           setEditorState((prev) => {
-                            if (!prev) return prev;
+                            if (!prev || prev.draftText.error) return prev;
                             const nextQuestions =
                               typeof updater === 'function' ? updater(prev.questions) : updater;
-                            return { ...prev, questions: nextQuestions };
+                            return { ...prev, questions: nextQuestions, draftText: serializePracticeExam(nextQuestions) };
                           });
+                        }}
+                        onTextChange={({ questions, ...draftText }) => {
+                          setEditorState((prev) => prev ? {
+                            ...prev,
+                            questions: questions ?? prev.questions,
+                            draftText,
+                          } : prev);
                         }}
                         onCancel={() => {
                           setEditorState(null);

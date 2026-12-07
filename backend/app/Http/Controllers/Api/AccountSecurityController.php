@@ -87,7 +87,7 @@ class AccountSecurityController extends Controller
             'verification_proof.prohibits' => 'Yêu cầu xác minh đăng ký chỉ cần địa chỉ email và mã xác minh.',
             'full_name.min' => 'Họ và tên phải có ít nhất 2 ký tự.',
             'full_name.max' => 'Họ và tên tối đa 100 ký tự.',
-            'role.in' => 'Đăng ký công khai chỉ dành cho Học sinh / Sinh viên. Tài khoản Giáo viên do Quản trị viên cấp.',
+            'role.in' => 'Vai trò tài khoản được xác định khi đăng ký.',
             'student_code.max' => 'Mã học sinh / sinh viên tối đa 50 ký tự.',
             'password.min' => 'Mật khẩu phải có ít nhất 6 ký tự.',
             'password.confirmed' => 'Xác nhận mật khẩu không khớp.',
@@ -127,10 +127,8 @@ class AccountSecurityController extends Controller
             }
 
             if ($verificationProof === null && $user->isPendingRegistration() && $hasProfileChanges) {
-                $targetRole = Role::Student->value;
-
                 $targetStudentCode = $user->student_code;
-                if ($request->exists('student_code')) {
+                if ($user->isStudent() && $request->exists('student_code')) {
                     $trimmedCode = trim((string) ($takeover['student_code'] ?? ''));
                     $targetStudentCode = $trimmedCode !== '' ? $trimmedCode : null;
                 }
@@ -147,7 +145,6 @@ class AccountSecurityController extends Controller
                 if (! empty($takeover['full_name'])) {
                     $user->full_name = trim((string) $takeover['full_name']);
                 }
-                $user->role = $targetRole;
                 if ($user->student_code !== $targetStudentCode) {
                     $user->student_code_verified = false;
                 }

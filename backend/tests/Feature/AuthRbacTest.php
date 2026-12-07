@@ -154,33 +154,24 @@ class AuthRbacTest extends TestCase
         ]);
     }
 
-    public function test_public_registration_and_verification_reject_teacher_role(): void
+    public function test_teacher_registration_rejects_student_code(): void
     {
         $response = $this->postJson('/api/auth/register', [
             'full_name' => 'ThS. Trần Văn Giảng Viên',
             'email' => 'teacher.new@demo.vn',
             'role' => 'teacher',
-            'student_code' => 'SHOULD_BE_IGNORED',
+            'student_code' => 'INVALID-FOR-TEACHER',
             'password' => 'secret123',
             'terms_accepted' => true,
             'password_confirmation' => 'secret123',
         ]);
 
         $response->assertStatus(422)
-            ->assertJsonValidationErrors(['role']);
+            ->assertJsonValidationErrors(['student_code']);
 
         $this->assertDatabaseMissing('users', [
             'email' => 'teacher.new@demo.vn',
         ]);
-
-        $this->postJson('/api/auth/email/verification/confirm', [
-            'email' => 'teacher.new@demo.vn',
-            'code' => '123456',
-            'role' => 'teacher',
-            'password' => 'secret123',
-            'password_confirmation' => 'secret123',
-        ])->assertStatus(422)
-            ->assertJsonValidationErrors(['role']);
     }
 
     public function test_public_registration_requires_terms_acceptance(): void

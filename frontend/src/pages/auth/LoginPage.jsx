@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Form, Input, Button, message } from 'antd';
+import { Form, Input, Button, message, notification } from 'antd';
 import {
   ArrowRightOutlined,
-  ExclamationCircleOutlined,
   FileTextOutlined,
   LockOutlined,
   MailOutlined,
@@ -15,7 +14,6 @@ import { useAuthStore } from '../../stores/authStore';
 import BrandLogo, { ExamCapSvg } from '../../components/BrandLogo';
 import AppFooter from '../../components/AppFooter';
 import workspaceIllustration from '../../assets/illustrations/workspace.svg';
-import NoticeBanner from '../../components/ui/NoticeBanner';
 
 const FEATURES = [
   {
@@ -37,7 +35,7 @@ const FEATURES = [
 
 export default function LoginPage() {
   const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
+  const [notify, notificationHolder] = notification.useNotification();
   const { login } = useAuthStore();
   const { state } = useLocation();
   const navigate = useNavigate();
@@ -45,7 +43,7 @@ export default function LoginPage() {
 
   const handleLogin = async (values) => {
     setLoading(true);
-    setErrorMsg('');
+    notify.destroy('login-feedback');
     try {
       const res = await api.post('/auth/login', values);
       const { user, access_token } = res.data;
@@ -66,12 +64,24 @@ export default function LoginPage() {
           state: {
             email: values.email.trim().toLowerCase(),
             verificationProof: data.verification_proof,
+            role: data.role,
             requiresPassword: !data.verification_proof,
           },
         });
         return;
       }
-      setErrorMsg(data?.message || 'Email hoặc mật khẩu chưa chính xác.');
+      const awaitingApproval = data?.code === 'TEACHER_APPROVAL_PENDING';
+      notify[awaitingApproval ? 'info' : 'error']({
+        key: 'login-feedback',
+        role: awaitingApproval ? 'status' : 'alert',
+        title: awaitingApproval ? 'Tài khoản đang chờ duyệt' : 'Không thể đăng nhập',
+        description: err.response?.status < 500 && data?.message
+          ? data.message
+          : 'Không thể kết nối với hệ thống. Vui lòng thử lại.',
+        placement: 'top',
+        className: 'auth-login-notification',
+        duration: 6,
+      });
     } finally {
       setLoading(false);
     }
@@ -79,6 +89,7 @@ export default function LoginPage() {
 
   return (
     <div className="auth-page-layout">
+      {notificationHolder}
       <div className="login-shell">
         <div className="login-hero">
           <img className="login-workspace" src={workspaceIllustration} alt="" aria-hidden="true" width="640" height="400" />
@@ -165,12 +176,6 @@ export default function LoginPage() {
                 </p>
               </div>
             </div>
-
-            {errorMsg && (
-              <div style={{ marginBottom: 18 }}>
-                <NoticeBanner tone="red" icon={<ExclamationCircleOutlined />} title={errorMsg} />
-              </div>
-            )}
 
             <Form
               form={form}

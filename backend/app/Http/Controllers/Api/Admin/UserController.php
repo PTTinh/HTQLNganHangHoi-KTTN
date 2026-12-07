@@ -50,6 +50,10 @@ class UserController extends Controller
             $query->where('status', $status);
         }
 
+        if ($request->has('teacher_approval_pending')) {
+            $query->where('teacher_approval_pending', $request->boolean('teacher_approval_pending'));
+        }
+
         $users = $query->orderBy('id', 'desc')->paginate($request->input('per_page', 15));
 
         return response()->json($users);
@@ -139,6 +143,10 @@ class UserController extends Controller
 
         $user = DB::transaction(function () use ($id, $validated, $studentCode, $request) {
             $user = User::query()->lockForUpdate()->findOrFail($id);
+            if ($user->teacher_approval_pending && $validated['role'] !== Role::Teacher->value) {
+                abort(422, 'Vui lòng duyệt đăng ký trước khi thay đổi vai trò Giáo viên.');
+            }
+
             $emailChanged = AccountEmailService::normalize($user->email) !== AccountEmailService::normalize($validated['email']);
             if ($emailChanged || isset($validated['password']) || $validated['status'] === 'locked') {
                 $this->emails->invalidateCredentials($user);
@@ -146,7 +154,9 @@ class UserController extends Controller
             if ($emailChanged) {
                 $user->email_verified_at = null;
             }
-            $user->pending_registration_expires_at = null;
+            if (! $user->teacher_approval_pending) {
+                $user->pending_registration_expires_at = null;
+            }
             if ($studentCode === null) {
                 $user->student_code_verified = false;
             } elseif ($request->has('student_code_verified')) {
@@ -161,6 +171,28 @@ class UserController extends Controller
 
         return response()->json([
             'message' => 'Cập nhật tài khoản thành công.',
+            'user' => $user,
+        ]);
+    }
+
+    public function approveTeacherRegistration(int $id): JsonResponse
+    {
+        $user = DB::transaction(function () use ($id) {
+            $user = User::query()->lockForUpdate()->findOrFail($id);
+            abort_unless($user->isTeacher(), 422, 'Chỉ có thể duyệt đăng ký tài khoản Giáo viên.');
+
+            if ($user->teacher_approval_pending) {
+                abort_unless($user->isActive() && $user->email_verified_at !== null, 422,
+                    'Tài khoản cần đang hoạt động và đã xác minh email trước khi được duyệt.');
+                $user->teacher_approval_pending = false;
+                $user->save();
+            }
+
+            return $user;
+        });
+
+        return response()->json([
+            'message' => 'Đã duyệt đăng ký Giáo viên.',
             'user' => $user,
         ]);
     }

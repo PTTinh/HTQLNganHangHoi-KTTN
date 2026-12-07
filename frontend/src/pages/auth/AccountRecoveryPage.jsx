@@ -22,6 +22,7 @@ export default function AccountRecoveryPage({ mode }) {
   const [cooldown, setCooldown] = useState(0);
   const [updateRegistration, setUpdateRegistration] = useState(true);
   const email = location.state?.email;
+  const teacherRegistration = location.state?.role === 'teacher';
   const verificationProof = email ? location.state?.verificationProof : null;
   const claimMode = !verificationProof && location.state?.claim === true;
   const requiresVerificationPassword = !verificationProof && (claimMode || location.state?.requiresPassword === true);
@@ -46,7 +47,9 @@ export default function AccountRecoveryPage({ mode }) {
     try {
       const { data } = await api.post('/auth/' + action, values);
       if (action === 'email/verification/confirm' || action === 'reset-password') {
-        message.success(data?.message || 'Xác minh email thành công. Vui lòng đăng nhập.');
+        message.success(data?.message || (teacherRegistration
+          ? 'Đã xác minh email. Tài khoản Giáo viên đang chờ quản trị viên duyệt.'
+          : 'Xác minh email thành công.'));
         navigate('/login', { replace: true, state: { email: values.email } });
       } else if (action === 'forgot-password') {
         setCooldown(60);
@@ -112,6 +115,7 @@ export default function AccountRecoveryPage({ mode }) {
                 : canVerify
                   ? 'Nhập mã 6 số đã gửi đến email của bạn.'
                   : 'Đăng nhập bằng mật khẩu đã tạo để tiếp tục xác minh email.'}
+              {(teacherRegistration || claimMode) && ' Tài khoản Giáo viên cần được quản trị viên duyệt trước khi đăng nhập.'}
             </p>
           )}
           {mode === 'forgot' && (
@@ -172,7 +176,7 @@ export default function AccountRecoveryPage({ mode }) {
                   >
                     <Input placeholder="Nguyễn Văn A" autoComplete="name" />
                   </Form.Item>
-                  <Form.Item name="student_code" label="Mã học sinh / sinh viên (không bắt buộc)">
+                  <Form.Item name="student_code" label="Mã học viên (không bắt buộc, chỉ dành cho Học viên)">
                     <Input placeholder="Ví dụ: SV2026001" />
                   </Form.Item>
                 </>

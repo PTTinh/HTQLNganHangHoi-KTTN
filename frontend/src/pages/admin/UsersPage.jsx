@@ -72,7 +72,11 @@ export default function UsersPage() {
             per_page: pagination.pageSize,
             search: debouncedSearch || undefined,
             role: roleFilter || undefined,
-            status: statusFilter || undefined,
+            status: statusFilter === 'teacher_pending' ? undefined : statusFilter || undefined,
+            teacher_approval_pending: {
+              active: 0,
+              teacher_pending: 1,
+            }[statusFilter],
           },
         });
         if (requestId !== latestRequestRef.current) return;
@@ -162,6 +166,16 @@ export default function UsersPage() {
       fetchUsers(pagination.current);
     } catch (err) {
       message.error(err.response?.data?.message || 'Thao tác thất bại.');
+    }
+  };
+
+  const handleApproveTeacher = async (user) => {
+    try {
+      const { data } = await api.patch(`/admin/users/${user.id}/approve-teacher-registration`);
+      message.success(data.message);
+      fetchUsers(statusFilter === 'teacher_pending' ? 1 : pagination.current);
+    } catch (err) {
+      message.error(err.response?.data?.message || 'Không thể duyệt đăng ký Giáo viên.');
     }
   };
 
@@ -289,7 +303,13 @@ export default function UsersPage() {
       dataIndex: 'status',
       key: 'status',
       width: 135,
-      render: (status) => (
+      render: (status, user) => user.teacher_approval_pending ? (
+        <div>
+          <span className="app-pill app-pill--amber">Chờ duyệt Giáo viên</span>
+          <div>{user.email_verified_at ? 'Email đã xác minh' : 'Email chưa xác minh'}</div>
+          {status === 'locked' && <div>Đã khóa</div>}
+        </div>
+      ) : (
         <span className={`app-pill ${status === 'active' ? 'app-pill--green' : 'app-pill--red'}`}>
           <span className="app-pill-dot" />
           {status === 'active' ? 'Hoạt động' : 'Đã khóa'}
@@ -304,6 +324,18 @@ export default function UsersPage() {
       render: (_, r) => {
         const isActive = r.status === 'active';
         const items = [
+          ...(r.teacher_approval_pending ? [{
+            key: 'approve-teacher',
+            label: 'Duyệt đăng ký',
+            disabled: !isActive || !r.email_verified_at,
+            onClick: () => Modal.confirm({
+              title: 'Duyệt đăng ký Giáo viên?',
+              content: `${r.full_name} (${r.email})`,
+              okText: 'Duyệt đăng ký',
+              cancelText: 'Hủy',
+              onOk: () => handleApproveTeacher(r),
+            }),
+          }] : []),
           {
             key: 'edit',
             label: 'Sửa thông tin',
@@ -417,6 +449,7 @@ export default function UsersPage() {
                 { label: 'Tất cả trạng thái', value: '' },
                 { label: 'Hoạt động', value: 'active' },
                 { label: 'Đã khóa', value: 'locked' },
+                { label: 'Chờ duyệt Giáo viên', value: 'teacher_pending' },
               ]}
             />
             <Button onClick={() => { setSearch(''); setRoleFilter(''); setStatusFilter(''); }}>
@@ -514,9 +547,11 @@ export default function UsersPage() {
             name="role"
             label="Vai trò"
             initialValue="student"
+            extra={editingUser?.teacher_approval_pending ? 'Có thể đổi vai trò sau khi duyệt đăng ký.' : undefined}
             rules={[{ required: true, message: 'Vui lòng chọn vai trò!' }]}
           >
             <Select
+              disabled={Boolean(editingUser?.teacher_approval_pending)}
               options={[
                 { label: 'Học sinh / Sinh viên', value: 'student' },
                 { label: 'Giáo viên', value: 'teacher' },

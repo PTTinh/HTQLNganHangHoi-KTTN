@@ -245,7 +245,7 @@ const MATH_MARK = Decoration.mark({ class: 'cm-exam-math' });
 const HTML_TAG_MARK = Decoration.mark({ class: 'cm-exam-html-tag' });
 const ACTIVE_QUESTION_LINE = Decoration.line({ class: 'cm-exam-active-question-line' });
 
-function buildExamSyntaxDecorations(view) {
+function buildExamSyntaxDecorations(view, practice) {
   const decos = [];
   const seenLines = new Set();
 
@@ -279,7 +279,7 @@ function buildExamSyntaxDecorations(view) {
           /^([ \t]*)(-{2,}\s*HẾT\s*-{2,}|(?:Bảng\s*)?Đáp\s*án(?:\s*(?:chi\s*tiết|trắc\s*nghiệm))?\s*:?|Answer\s*key\s*:?)[ \t]*$/i.exec(
             text,
           );
-        if (sectionMatch) {
+        if (!practice && sectionMatch) {
           const start = line.from + sectionMatch[1].length;
           const end = start + sectionMatch[2].length;
           decos.push(KEY_MARKER_MARK.range(start, end));
@@ -288,7 +288,7 @@ function buildExamSyntaxDecorations(view) {
         const inlineKeyRegex =
           /\[?[ \t]*(?:Đáp\s*án|ĐA|Answer)[ \t]*[:-][ \t]*[A-Z?]+(?:[ \t]*[,/][ \t]*[A-Z?]+)*[ \t]*\]?/giu;
         let inlineMatch;
-        while ((inlineMatch = inlineKeyRegex.exec(text)) !== null) {
+        while (!practice && (inlineMatch = inlineKeyRegex.exec(text)) !== null) {
           decos.push(
             KEY_MARKER_MARK.range(
               line.from + inlineMatch.index,
@@ -310,7 +310,9 @@ function buildExamSyntaxDecorations(view) {
           );
         }
 
-        const optionRegex = /(?<!\S)(\*?)([A-D])[.)]/g;
+        const optionRegex = practice
+          ? /(?<=^[ \t]*)(\*?)(?:[A-Z]|\["(?:[^"\\]|\\.)*"\])[.)](?=[ \t]|$)/gu
+          : /(?<!\S)(\*?)([A-D])[.)]/g;
         const lineOptions = [];
         let optMatch;
         while ((optMatch = optionRegex.exec(text)) !== null) {
@@ -350,15 +352,15 @@ function buildExamSyntaxDecorations(view) {
   return Decoration.set(decos, true);
 }
 
-const examSyntaxPlugin = ViewPlugin.fromClass(
+const examSyntaxPlugin = (practice) => ViewPlugin.fromClass(
   class {
     constructor(view) {
-      this.decorations = buildExamSyntaxDecorations(view);
+      this.decorations = buildExamSyntaxDecorations(view, practice);
     }
 
     update(update) {
       if (update.docChanged || update.viewportChanged) {
-        this.decorations = buildExamSyntaxDecorations(update.view);
+        this.decorations = buildExamSyntaxDecorations(update.view, practice);
       }
     }
   },
@@ -441,6 +443,7 @@ const ExamTextEditor = forwardRef(function ExamTextEditor(
     questionRanges = [],
     activeQuestionIndex = -1,
     totalQuestions = 0,
+    practice = false,
   },
   ref,
 ) {
@@ -464,10 +467,10 @@ const ExamTextEditor = forwardRef(function ExamTextEditor(
       EditorView.lineWrapping,
       search({ top: true }),
       examEditorTheme,
-      examSyntaxPlugin,
+      examSyntaxPlugin(practice),
       activeCompartment.of(buildActiveQuestionExtension(null)),
     ],
-    [activeCompartment],
+    [activeCompartment, practice],
   );
 
   useEffect(() => {
@@ -716,6 +719,7 @@ const ExamTextEditor = forwardRef(function ExamTextEditor(
           Cú pháp nhanh: <code>Câu 1:</code> đầu câu hỏi · dấu <code>*</code> trước đáp án đúng (VD:{' '}
           <code>*A.</code>) · công thức bọc trong <code>$...$</code> · <code>Lời giải:</code> ở cuối câu ·{' '}
           <code>Ctrl+F</code> để tìm &amp; thay thế.
+          {practice && <> Nhãn tùy chỉnh viết dạng <code>["ĐÚNG"].</code>. Thêm <code>\</code> trước dòng nội dung trùng cú pháp.</>}
         </span>
       </div>
     </div>

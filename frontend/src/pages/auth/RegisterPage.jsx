@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Form, Input, Button, Checkbox, message } from 'antd';
+import { Alert, Form, Input, Button, Checkbox, Radio, message } from 'antd';
 import {
   ArrowRightOutlined,
-  ExclamationCircleOutlined,
   FileTextOutlined,
   IdcardOutlined,
   LockOutlined,
@@ -17,7 +16,7 @@ import BrandLogo, { ExamCapSvg } from '../../components/BrandLogo';
 import AppFooter from '../../components/AppFooter';
 import SystemPolicyModal from '../../components/SystemPolicyModal';
 import workspaceIllustration from '../../assets/illustrations/workspace.svg';
-import NoticeBanner from '../../components/ui/NoticeBanner';
+import { showAccountFormError } from './accountFormErrors';
 
 const FEATURES = [
   {
@@ -45,6 +44,7 @@ export default function RegisterPage() {
   const navigate = useNavigate();
   const [form] = Form.useForm();
   const termsAccepted = Form.useWatch('terms_accepted', form) === true;
+  const isTeacher = Form.useWatch('role', form) === 'teacher';
 
   const handleRegister = async (values) => {
     setLoading(true);
@@ -54,8 +54,8 @@ export default function RegisterPage() {
       const payload = {
         full_name: values.full_name,
         email: values.email,
-        role: 'student',
-        student_code: values.student_code?.trim() || null,
+        role: values.role,
+        student_code: values.role === 'student' ? values.student_code?.trim() || null : null,
         password: values.password,
         password_confirmation: values.password_confirmation,
         terms_accepted: values.terms_accepted,
@@ -64,33 +64,14 @@ export default function RegisterPage() {
       message.success(res.data.message);
       navigate('/verify-email', {
         replace: true,
-        state: { email: res.data.email, verificationProof: res.data.verification_proof },
+        state: { email: res.data.email, role: res.data.role, verificationProof: res.data.verification_proof },
       });
     } catch (err) {
       const responseData = err.response?.data;
       if (responseData?.code === 'PENDING_REGISTRATION_EXISTS') {
         setPendingEmailClaim(responseData.email || values.email);
       }
-      const serverErrors = responseData?.errors;
-      if (serverErrors && typeof serverErrors === 'object') {
-        const firstKey = Object.keys(serverErrors)[0];
-        const firstMsg = serverErrors[firstKey]?.[0];
-        setErrorMsg(firstMsg || responseData?.message || 'Thông tin đăng ký chưa hợp lệ.');
-
-        const fieldErrors = Object.entries(serverErrors)
-          .filter(([name]) =>
-            ['full_name', 'email', 'role', 'student_code', 'password', 'password_confirmation', 'terms_accepted'].includes(name),
-          )
-          .map(([name, messages]) => ({
-            name,
-            errors: Array.isArray(messages) ? messages : [String(messages)],
-          }));
-        if (fieldErrors.length > 0) {
-          form.setFields(fieldErrors);
-        }
-      } else {
-        setErrorMsg(err.response?.data?.message || 'Không thể đăng ký tài khoản. Vui lòng thử lại.');
-      }
+      setErrorMsg(showAccountFormError(form, err, 'Không thể đăng ký tài khoản. Vui lòng thử lại.'));
     } finally {
       setLoading(false);
     }
@@ -179,39 +160,36 @@ export default function RegisterPage() {
                 Đăng ký tài khoản
               </h2>
               <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
-                Tạo tài khoản Học sinh / Sinh viên để tham gia lớp học và làm bài thi (tài khoản Giáo viên do Quản trị viên cấp)
+                Chọn loại tài khoản và xác minh email để hoàn tất đăng ký.
               </p>
             </div>
 
-            {errorMsg && (
-              <div style={{ marginBottom: 16 }}>
-                <NoticeBanner
-                  tone="red"
-                  icon={<ExclamationCircleOutlined />}
-                  title={errorMsg}
-                  action={
-                    pendingEmailClaim ? (
-                      <Link
-                        to="/verify-email"
-                        state={{ email: pendingEmailClaim, claim: true }}
-                        className="auth-switch-link"
-                        style={{ whiteSpace: 'nowrap' }}
-                      >
-                        Khôi phục đăng ký chờ
-                      </Link>
-                    ) : null
-                  }
-                />
-              </div>
+            {errorMsg && <Alert className="auth-registration-feedback" type="error" showIcon title={errorMsg} />}
+            {pendingEmailClaim && (
+              <Alert
+                className="auth-registration-feedback"
+                type="info"
+                showIcon
+                title="Email đang chờ xác minh"
+                description={<Link to="/verify-email" state={{ email: pendingEmailClaim, claim: true }}>Khôi phục đăng ký chờ</Link>}
+              />
             )}
 
             <Form
               form={form}
               layout="vertical"
-              initialValues={{ terms_accepted: false }}
+              initialValues={{ role: 'student', terms_accepted: false }}
               onFinish={handleRegister}
               requiredMark={false}
             >
+              <Form.Item name="role" label="Loại tài khoản"
+                extra={isTeacher ? 'Sau khi xác minh email, quản trị viên sẽ duyệt đăng ký Giáo viên.' : undefined}
+              >
+                <Radio.Group className="auth-role-picker" optionType="button" options={[
+                  { label: 'Học viên', value: 'student' },
+                  { label: 'Giáo viên', value: 'teacher' },
+                ]} />
+              </Form.Item>
               <Form.Item
                 name="full_name"
                 label={<span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>Họ và tên</span>}
@@ -248,8 +226,9 @@ export default function RegisterPage() {
                 />
               </Form.Item>
 
-              <Form.Item
+              {!isTeacher && <Form.Item
                 name="student_code"
+                preserve={false}
                 label={
                   <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
                     Mã học sinh / sinh viên <span style={{ fontWeight: 400, color: 'var(--text-muted)' }}>(không bắt buộc)</span>
@@ -263,7 +242,7 @@ export default function RegisterPage() {
                   placeholder="Ví dụ: SV2026001"
                   size="large"
                 />
-              </Form.Item>
+              </Form.Item>}
 
               <Form.Item
                 name="password"

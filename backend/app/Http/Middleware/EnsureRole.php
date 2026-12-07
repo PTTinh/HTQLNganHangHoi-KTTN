@@ -35,6 +35,13 @@ class EnsureRole
             ], Response::HTTP_FORBIDDEN);
         }
 
+        if ($user->teacher_approval_pending) {
+            return response()->json([
+                'message' => 'Vui lòng chờ quản trị viên duyệt tài khoản Giáo viên.',
+                'code' => 'TEACHER_APPROVAL_PENDING',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
         $userRole = is_object($user->role) ? $user->role->value : (string) $user->role;
 
         if (! empty($roles) && ! in_array($userRole, $roles, true)) {

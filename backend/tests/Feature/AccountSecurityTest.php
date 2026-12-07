@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\Role;
 use App\Jobs\SendAccountMail;
 use App\Mail\AccountMessage;
 use App\Models\User;
@@ -20,6 +21,90 @@ use Tests\TestCase;
 class AccountSecurityTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_teacher_registration_requires_verified_email_and_admin_approval(): void
+    {
+        Queue::fake();
+        $credentials = ['email' => 'new-teacher@example.com', 'password' => 'start123'];
+        $registration = $this->postJson('/api/auth/register', $credentials + [
+            'full_name' => 'Giáo viên mới',
+            'role' => 'teacher',
+            'password_confirmation' => 'start123',
+            'terms_accepted' => true,
+        ])->assertCreated()->assertJsonPath('role', 'teacher')->assertJsonMissingPath('access_token');
+        $teacher = User::where('email', $credentials['email'])->firstOrFail();
+        $approve = "/api/admin/users/{$teacher->id}/approve-teacher-registration";
+        $admin = User::factory()->create(['role' => Role::Admin]);
+        $adminHeaders = ['Authorization' => 'Bearer '.$admin->createToken('test')->plainTextToken];
+        $student = User::factory()->create(['role' => Role::Student]);
+        $studentHeaders = ['Authorization' => 'Bearer '.$student->createToken('test')->plainTextToken];
+
+        $this->patchJson($approve, [], $studentHeaders)->assertForbidden();
+        $this->app['auth']->forgetGuards();
+        $this->patchJson($approve, [], $adminHeaders)->assertUnprocessable();
+        $this->postJson('/api/auth/login', $credentials)->assertForbidden()
+            ->assertJsonPath('code', 'EMAIL_VERIFICATION_REQUIRED')
+            ->assertJsonMissingPath('access_token');
+
+        $code = $this->lastMail(AccountEmailService::VERIFY)->secret;
+        $this->postJson('/api/auth/email/verification/confirm', [
+            'email' => $teacher->email,
+            'code' => $code,
+            'role' => 'teacher',
+        ])->assertUnprocessable()->assertJsonValidationErrors('role');
+        $this->postJson('/api/auth/email/verification/confirm', [
+            'email' => $teacher->email,
+            'code' => $code,
+            'verification_proof' => $registration->json('verification_proof'),
+        ])->assertNoContent();
+        $this->postJson('/api/auth/login', $credentials)->assertForbidden()
+            ->assertJsonPath('code', 'TEACHER_APPROVAL_PENDING')
+            ->assertJsonMissingPath('access_token');
+        $this->assertSame(0, $teacher->tokens()->count());
+
+        $this->patchJson("/api/admin/users/{$teacher->id}/toggle-status", [], $adminHeaders)->assertOk();
+        $this->patchJson($approve, [], $adminHeaders)->assertUnprocessable();
+        $this->patchJson("/api/admin/users/{$teacher->id}/toggle-status", [], $adminHeaders)->assertOk();
+        $this->assertTrue($teacher->fresh()->teacher_approval_pending);
+
+        $this->patchJson($approve, [], $adminHeaders)->assertOk()
+            ->assertJsonPath('user.teacher_approval_pending', false);
+        $this->patchJson($approve, [], $adminHeaders)->assertOk();
+        $this->postJson('/api/auth/login', $credentials)->assertOk()
+            ->assertJsonPath('user.role', 'teacher')->assertJsonStructure(['access_token']);
+    }
+
+    public function test_recovering_pending_teacher_registration_preserves_role_and_approval_requirement(): void
+    {
+        Queue::fake();
+        $email = 'teacher-recovery@example.com';
+        $this->postJson('/api/auth/register', [
+            'email' => $email,
+            'full_name' => 'Giáo viên mới',
+            'role' => 'teacher',
+            'password' => 'before123',
+            'password_confirmation' => 'before123',
+            'terms_accepted' => true,
+        ])->assertCreated();
+
+        $this->postJson('/api/auth/email/verification/confirm', [
+            'email' => $email,
+            'code' => $this->lastMail(AccountEmailService::VERIFY)->secret,
+            'password' => 'after123',
+            'password_confirmation' => 'after123',
+            'full_name' => 'Giáo viên xác minh',
+            'student_code' => 'STUDENT-ONLY',
+        ])->assertNoContent();
+        $this->assertDatabaseHas('users', [
+            'email' => $email,
+            'role' => 'teacher',
+            'full_name' => 'Giáo viên xác minh',
+            'student_code' => null,
+            'teacher_approval_pending' => true,
+        ]);
+        $this->postJson('/api/auth/login', ['email' => $email, 'password' => 'after123'])
+            ->assertForbidden()->assertJsonPath('code', 'TEACHER_APPROVAL_PENDING');
+    }
 
     public function test_registration_requires_current_code_before_issuing_a_token(): void
     {

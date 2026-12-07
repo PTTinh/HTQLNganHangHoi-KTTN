@@ -60,6 +60,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/users/{id}', [AdminUserController::class, 'show']);
         Route::put('/users/{id}', [AdminUserController::class, 'update']);
         Route::patch('/users/{id}/toggle-status', [AdminUserController::class, 'toggleStatus']);
+        Route::patch('/users/{id}/approve-teacher-registration', [AdminUserController::class, 'approveTeacherRegistration']);
         Route::post('/users/bulk-status', [AdminUserController::class, 'bulkStatus']);
         Route::post('/users/{id}/reset-password', [AdminUserController::class, 'resetPassword']);
         Route::post('/users/import', [AdminUserController::class, 'import']);

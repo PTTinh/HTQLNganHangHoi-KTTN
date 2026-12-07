@@ -60,6 +60,7 @@
 
 .login-panel {
   flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -68,12 +69,23 @@
 
 .login-form-card {
   width: 100%;
+  min-width: 0;
   max-width: 456px;
   background: #ffffff;
   border: 1px solid var(--border-color);
   border-radius: 16px;
   padding: 36px 34px;
   box-shadow: 0 12px 34px rgba(16, 34, 61, 0.08);
+}
+
+.auth-login-notification {
+  width: min(384px, calc(100vw - 32px));
+  overflow-wrap: anywhere;
+}
+
+.auth-registration-feedback {
+  margin-bottom: 16px;
+  overflow-wrap: anywhere;
 }
 
 .auth-switch-row {
@@ -230,7 +242,7 @@
 }
 @media (max-width: 767px) {
   .login-panel { padding: 24px 16px; }
-  .login-form-card { box-shadow: var(--shadow-card); }
+  .login-form-card { box-shadow: var(--shadow-card); padding: 24px clamp(16px, 5vw, 28px); }
   .login-form-card .ant-input, .login-form-card input { font-size: 16px; }
   .account-dialog .ant-input { font-size: 16px; }
 }

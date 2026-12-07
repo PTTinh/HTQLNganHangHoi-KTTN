@@ -56,7 +56,10 @@ class SystemManageController extends Controller
             'teacher_id' => 'required|exists:users,id',
         ]);
 
-        $teacher = User::where('id', $validated['teacher_id'])->whereIn('role', [Role::Teacher, Role::Admin])->firstOrFail();
+        $teacher = User::where('id', $validated['teacher_id'])
+            ->whereIn('role', [Role::Teacher, Role::Admin])
+            ->where('teacher_approval_pending', false)
+            ->firstOrFail();
 
         DB::transaction(function () use ($classroom, $teacher) {
             $oldTeacherId = $classroom->teacher_id;

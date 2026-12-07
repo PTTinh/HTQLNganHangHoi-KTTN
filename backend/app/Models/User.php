@@ -38,6 +38,7 @@ class User extends Authenticatable
             'password' => 'hashed',
             'email_verified_at' => 'datetime',
             'email_verification_required' => 'boolean',
+            'teacher_approval_pending' => 'boolean',
             'student_code_verified' => 'boolean',
             'pending_registration_expires_at' => 'datetime',
         ];

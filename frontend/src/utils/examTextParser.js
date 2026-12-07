@@ -364,7 +364,11 @@ function assignPreviousMetadata(parsedBlocks, prevQuestions, defaultCategoryId) 
  * Serialize a question array into standard editable exam text with line/offset ranges.
  */
 export function serializeQuestionsWithRanges(questions = [], options = {}) {
-  const { renumber = false } = options;
+  const {
+    renumber = false,
+    formatContent = (content) => content,
+    formatLabel = (label) => label,
+  } = options;
   const chunks = [];
   const ranges = [];
   let currentOffset = 0;
@@ -378,17 +382,17 @@ export function serializeQuestionsWithRanges(questions = [], options = {}) {
     }
 
     const num = renumber ? index + 1 : q.question_number ?? index + 1;
-    const content = (q.content || '').trim();
+    const content = formatContent((q.content || '').trim());
     const lines = [`Câu ${num}: ${content}`.trimEnd()];
 
     (q.options || []).forEach((opt) => {
       const prefix = opt.is_correct ? '*' : '';
-      const optContent = (opt.content || '').trim();
-      lines.push(`${prefix}${opt.label}. ${optContent}`.trimEnd());
+      const optContent = formatContent((opt.content || '').trim());
+      lines.push(`${prefix}${formatLabel(opt.label)}. ${optContent}`.trimEnd());
     });
 
     if (q.explanation && q.explanation.trim()) {
-      lines.push(`Lời giải: ${q.explanation.trim()}`);
+      lines.push(`Lời giải: ${formatContent(q.explanation.trim())}`);
     }
 
     const blockText = lines.join('\n');
