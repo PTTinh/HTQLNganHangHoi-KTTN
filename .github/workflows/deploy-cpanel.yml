@@ -16,6 +16,11 @@ on:
         required: false
         default: false
         type: boolean
+      ftp_dry_run:
+        description: 'Kiểm tra kết nối và xem thay đổi FTP/FTPS trước khi truyền tệp'
+        required: false
+        default: false
+        type: boolean
       run_seed:
         description: 'Chạy php artisan db:seed --force sau khi migrate (chỉ dùng lần đầu khởi tạo dữ liệu mẫu)'
         required: false
@@ -108,12 +113,14 @@ jobs:
           retention-days: 3
 
   # ============================================================================
-  # JOB 2: ĐÓNG GÓI PRODUCTION CHO FILE MANAGER, SSH HOẶC FTP
+  # JOB 2: ĐÓNG GÓI PRODUCTION CHO GIT, FILE MANAGER, SSH HOẶC FTP
   # ============================================================================
   deploy-cpanel:
     name: Package & Deploy to cPanel
     needs: test-and-build
     runs-on: ubuntu-latest
+    outputs:
+      deploy_mode: ${{ steps.mode.outputs.deploy_mode }}
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'))
@@ -178,7 +185,7 @@ jobs:
             cp backend/public/robots.txt deploy_bundle/web-root/robots.txt
           fi
 
-      - name: Create Archives for cPanel File Manager
+      - name: Create cPanel Release Archives
         run: |
           mkdir -p cpanel-release
           # Runtime storage belongs to the existing installation.
@@ -197,14 +204,25 @@ jobs:
         id: mode
         env:
           MANUAL_UPLOAD: ${{ inputs.manual_upload || false }}
+          FTP_DRY_RUN: ${{ inputs.ftp_dry_run || false }}
           CPANEL_DEPLOY_MODE: ${{ vars.CPANEL_DEPLOY_MODE || 'auto' }}
           SSH_HOST: ${{ secrets.SSH_HOST || secrets.CPANEL_SSH_HOST }}
           FTP_SERVER: ${{ secrets.CPANEL_FTP_SERVER }}
         run: |
-          if [ "$MANUAL_UPLOAD" = 'true' ] || [ "$CPANEL_DEPLOY_MODE" = 'manual' ]; then
+          if [ "$MANUAL_UPLOAD" = 'true' ]; then
             echo "deploy_mode=manual" >> "$GITHUB_OUTPUT"
+          elif [ "$FTP_DRY_RUN" = 'true' ] || [ "$CPANEL_DEPLOY_MODE" = 'ftp' ]; then
+            echo "deploy_mode=ftp" >> "$GITHUB_OUTPUT"
+          elif [ "$CPANEL_DEPLOY_MODE" = 'manual' ]; then
+            echo "deploy_mode=manual" >> "$GITHUB_OUTPUT"
+          elif [ "$CPANEL_DEPLOY_MODE" = 'git' ]; then
+            if [ "$GITHUB_REF" != 'refs/heads/main' ]; then
+              echo '::error::Chọn nhánh main để xuất bản bản phát hành Git cho cPanel.'
+              exit 1
+            fi
+            echo "deploy_mode=git" >> "$GITHUB_OUTPUT"
           elif [ "$CPANEL_DEPLOY_MODE" != 'auto' ]; then
-            echo "::error::CPANEL_DEPLOY_MODE phải là auto hoặc manual."
+            echo "::error::CPANEL_DEPLOY_MODE phải là auto, ftp, git hoặc manual."
             exit 1
           elif [ -n "$SSH_HOST" ]; then
             echo "deploy_mode=ssh" >> "$GITHUB_OUTPUT"
@@ -365,17 +383,47 @@ jobs:
       # ------------------------------------------------------------------------
       # PHƯƠNG ÁN B (DỰ PHÒNG): DEPLOY QUA FTP / FTPS KHI HOSTING KHÓA SSH
       # ------------------------------------------------------------------------
+      - name: Validate FTP/FTPS Credentials
+        if: steps.mode.outputs.deploy_mode == 'ftp'
+        env:
+          FTP_SERVER: ${{ secrets.CPANEL_FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.CPANEL_FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.CPANEL_FTP_PASSWORD }}
+          FTP_BACKEND_USERNAME: ${{ secrets.CPANEL_FTP_BACKEND_USERNAME }}
+          FTP_BACKEND_PASSWORD: ${{ secrets.CPANEL_FTP_BACKEND_PASSWORD }}
+          FTP_PUBLIC_USERNAME: ${{ secrets.CPANEL_FTP_PUBLIC_USERNAME }}
+          FTP_PUBLIC_PASSWORD: ${{ secrets.CPANEL_FTP_PUBLIC_PASSWORD }}
+        run: |
+          if [ -z "$FTP_SERVER" ]; then
+            echo '::error::Thiếu secret CPANEL_FTP_SERVER.'
+            exit 1
+          fi
+          validate_pair() {
+            local target=$1 username=$2 password=$3
+            if [ -z "$username" ] && [ -z "$password" ]; then
+              username=$FTP_USERNAME
+              password=$FTP_PASSWORD
+            fi
+            if [ -z "$username" ] || [ -z "$password" ]; then
+              echo "::error::Cần đủ CPANEL_FTP_${target}_USERNAME và CPANEL_FTP_${target}_PASSWORD hoặc cặp secret FTP dùng chung."
+              return 1
+            fi
+          }
+          validate_pair BACKEND "$FTP_BACKEND_USERNAME" "$FTP_BACKEND_PASSWORD"
+          validate_pair PUBLIC "$FTP_PUBLIC_USERNAME" "$FTP_PUBLIC_PASSWORD"
+
       - name: Deploy Backend via FTP/FTPS
         if: steps.mode.outputs.deploy_mode == 'ftp'
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.CPANEL_FTP_SERVER }}
-          username: ${{ secrets.CPANEL_FTP_USERNAME }}
-          password: ${{ secrets.CPANEL_FTP_PASSWORD }}
+          username: ${{ secrets.CPANEL_FTP_BACKEND_USERNAME || secrets.CPANEL_FTP_USERNAME }}
+          password: ${{ secrets.CPANEL_FTP_BACKEND_PASSWORD || secrets.CPANEL_FTP_PASSWORD }}
           port: ${{ secrets.CPANEL_FTP_PORT || 21 }}
           protocol: ${{ vars.CPANEL_FTP_PROTOCOL || 'ftps' }}
           local-dir: ./deploy_bundle/exam_app/backend/
           server-dir: ${{ vars.CPANEL_FTP_BACKEND_DIR || '/exam_app/backend/' }}
+          dry-run: ${{ inputs.ftp_dry_run || false }}
           exclude: |
             **/.git*
             **/.git*/**
@@ -387,12 +435,13 @@ jobs:
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.CPANEL_FTP_SERVER }}
-          username: ${{ secrets.CPANEL_FTP_USERNAME }}
-          password: ${{ secrets.CPANEL_FTP_PASSWORD }}
+          username: ${{ secrets.CPANEL_FTP_PUBLIC_USERNAME || secrets.CPANEL_FTP_USERNAME }}
+          password: ${{ secrets.CPANEL_FTP_PUBLIC_PASSWORD || secrets.CPANEL_FTP_PASSWORD }}
           port: ${{ secrets.CPANEL_FTP_PORT || 21 }}
           protocol: ${{ vars.CPANEL_FTP_PROTOCOL || 'ftps' }}
           local-dir: ./deploy_bundle/web-root/
           server-dir: ${{ vars.CPANEL_FTP_PUBLIC_DIR || '/tracnghiem.pttinh.io.vn/' }}
+          dry-run: ${{ inputs.ftp_dry_run || false }}
           exclude: |
             **/.git*
             **/.git*/**
@@ -400,3 +449,50 @@ jobs:
             cgi-bin/**
             storage/**
             storage
+
+  publish-cpanel-git:
+    name: Publish cPanel Git Release
+    needs: deploy-cpanel
+    if: needs.deploy-cpanel.outputs.deploy_mode == 'git'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout source commit
+        uses: actions/checkout@v4
+
+      - name: Download cPanel Release Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: cpanel-release
+          path: cpanel-release
+
+      - name: Publish Release Branch
+        run: |
+          release_dir="$RUNNER_TEMP/cpanel-git-release"
+          release_ref=refs/heads/cpanel-release
+          if git ls-remote --exit-code origin "$release_ref" >/dev/null; then
+            git fetch --no-tags origin "$release_ref"
+            git worktree add --detach "$release_dir" FETCH_HEAD
+          else
+            status=$?
+            if [ "$status" -ne 2 ]; then exit "$status"; fi
+            git worktree add --detach "$release_dir" HEAD
+            git -C "$release_dir" switch --orphan cpanel-release-build
+          fi
+
+          cp scripts/cpanel/git-release.yml "$release_dir/.cpanel.yml"
+          cp scripts/cpanel/deploy-release.sh "$release_dir/deploy-release.sh"
+          cp cpanel-release/backend.tar.gz cpanel-release/web-root.tar.gz "$release_dir/"
+          printf '%s\n' "$GITHUB_SHA" > "$release_dir/source-commit.txt"
+
+          git -C "$release_dir" add .cpanel.yml deploy-release.sh backend.tar.gz web-root.tar.gz source-commit.txt
+          if ! git -C "$release_dir" diff --cached --quiet; then
+            git -C "$release_dir" -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m "cPanel release for $GITHUB_SHA"
+          fi
+          release_commit=$(git -C "$release_dir" rev-parse HEAD)
+          git push origin "$release_commit:$release_ref"
+          printf 'Bản phát hành `%s` đã có trên nhánh `cpanel-release`.\n' "$release_commit" >> "$GITHUB_STEP_SUMMARY"

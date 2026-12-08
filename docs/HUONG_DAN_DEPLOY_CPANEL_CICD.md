@@ -1,6 +1,6 @@
 # Hướng Dẫn Triển Khai (Deploy) Lên cPanel & Tự Động Hóa CI/CD Với GitHub Actions
 
-GitHub Actions kiểm thử và đóng gói Laravel cùng React. Có thể cập nhật cPanel tự động qua SSH hoặc FTP/FTPS, hoặc tải gói đã build lên qua File Manager khi hosting khóa cả hai kênh.
+GitHub Actions kiểm thử và đóng gói Laravel cùng React. Có thể cập nhật website từ Git™ Version Control trong trình duyệt, tự động qua SSH hoặc FTP/FTPS, hoặc đưa gói đã build lên qua File Manager.
 
 ---
 
@@ -144,7 +144,31 @@ Hệ thống có lệnh `php artisan attempts:auto-submit` được lập lịch
 Workflow kiểm tra pull request vào `main`/`master`, push lên hai nhánh này và yêu cầu chạy thủ công. [Cấu hình GitHub Actions](../.github/workflows/deploy-cpanel.yml)
 
 - **Kiểm tra và build.** Job `test-and-build` chạy PHPUnit với MySQL 8.0 và PHP 8.2, sau đó chạy `npm ci`, `npm run lint` và `npm run build` với Node 22. Ba bài test frontend cho đề tự luyện hiện được chạy riêng bằng `node --test tests/practiceExamText.test.js` trong `frontend/`.
-- **Đóng gói và cập nhật.** Job `deploy-cpanel` tạo artifact `cpanel-release` sau khi kiểm tra thành công trên push vào `main`/`master` hoặc khi chạy thủ công. Với `CPANEL_DEPLOY_MODE=auto` hoặc để trống, job chọn SSH nếu có secret host SSH, sau đó đến FTP/FTPS nếu có secret host FTP. Khi thiếu cả hai, job chỉ đóng gói. Bước tải artifact chạy trước bước kết nối hosting, nên gói vẫn tải được nếu bước SSH hoặc FTP thất bại sau đó.
+- **Đóng gói và cập nhật.** Job `deploy-cpanel` tạo artifact `cpanel-release` sau khi kiểm tra thành công trên push vào `main`/`master` hoặc khi chạy thủ công. Chế độ `git` xuất bản gói của nhánh `main` lên `cpanel-release` để cPanel lấy qua HTTPS. Chế độ `ftp` chọn FTP/FTPS trực tiếp, kể cả khi có secret SSH. Chế độ `manual` chỉ đóng gói. Với `auto` hoặc để trống, job chọn SSH nếu có secret host SSH rồi đến FTP/FTPS nếu có secret host FTP. Khi thiếu cả hai, job chỉ đóng gói. Artifact được tải lên trước bước kết nối hosting.
+
+### Phương án Git™ Version Control trên cPanel
+
+Phương án này dùng cho website đã cài Laravel tại `~/exam_app/backend` và Document Root `~/tracnghiem.pttinh.io.vn`. GitHub Actions cài Composer và build React, rồi xuất cả hai gói lên nhánh `cpanel-release`. cPanel lấy nhánh phát hành qua HTTPS. Người vận hành bấm triển khai từ trình duyệt.
+
+#### 1. Xuất bản nhánh phát hành trên GitHub
+
+1. Trong **Settings → Secrets and variables → Actions → Variables**, tạo hoặc đổi biến `CPANEL_DEPLOY_MODE` thành `git`.
+2. Push workflow đã cập nhật lên `main`. Hoặc nếu commit cần phát hành đã ở `main` và có cấu hình mới, mở **Actions → CI/CD - Test & Deploy to cPanel → Run workflow**, chọn `main` và để trống `manual_upload`.
+3. Mở lần chạy tương ứng. Đợi **Verify Tests & Build SPA**, **Package & Deploy to cPanel** và **Publish cPanel Git Release** hoàn tất. Trên GitHub, mở **Code** và chọn nhánh `cpanel-release`. Tệp `source-commit.txt` chứa mã commit nguồn đã build. Nhánh này được GitHub Actions cập nhật bằng `GITHUB_TOKEN` và quyền `contents: write` của riêng job xuất bản. [Quyền của `GITHUB_TOKEN`](https://docs.github.com/en/actions/concepts/security/github_token)
+
+#### 2. Chọn nhánh trên cPanel
+
+1. Vào **Git™ Version Control → Manage** của repo `HTQLNganHangHoi-KTTN`. Trong **Basic Information**, kiểm tra **Remote URL** là `https://github.com/PTTinh/HTQLNganHangHoi-KTTN.git`.
+2. Nếu đang ở `main`, vào **Pull or Deploy → Update from Remote** một lần để lấy thông tin nhánh mới. Quay lại **Basic Information → Checked-Out Branch**, chọn `cpanel-release` và bấm **Update**.
+3. Kiểm tra **Currently Checked-Out Branch** là `cpanel-release`. Tại thời điểm này cPanel chỉ mới cập nhật bản sao Git. Nếu chưa thấy nhánh, kiểm tra lại job **Publish cPanel Git Release** và Remote URL. Repo do cPanel quản lý cần sạch để chuyển nhánh và triển khai. [Hướng dẫn Git™ Version Control](https://docs.cpanel.net/cpanel/files/git-version-control/)
+
+#### 3. Cập nhật website
+
+1. Xác nhận **Domains → Document Root** đúng với `~/tracnghiem.pttinh.io.vn`. Sao lưu website và database, rồi chọn thời điểm ngoài ca thi. Nếu `.htaccess` trên hosting có cấu hình Apache riêng, đối chiếu trước vì bản phát hành đưa `.htaccess` của dự án vào Document Root.
+2. Vào **Pull or Deploy → Update from Remote**, kiểm tra HEAD của nhánh phát hành rồi chọn **Deploy HEAD Commit**. Script kiểm tra gói, cấu hình Laravel và PHP CLI 8.2 trở lên trước khi chép backend. Sau đó chạy `config:clear`, `migrate --force`, `optimize:clear` và cập nhật web root. `.env`, dữ liệu trong `storage/`, liên kết `storage` và `.user.ini` đang có được giữ lại. Khi hoàn tất, `exam_app/backend/storage/app/cpanel-release.txt` ghi commit nguồn đã triển khai. [Quy trình pull deployment](https://docs.cpanel.net/knowledge-base/web-services/guide-to-git-set-up-deployment/)
+3. Kiểm tra **Last Deployment Information → Last Deployed SHA**, sau đó mở trực tiếp `/login` và đăng nhập bằng tài khoản thử. **Last Deployed SHA** là mã commit nhánh phát hành, còn `cpanel-release.txt` ghi mã trên `main`. Nếu triển khai lỗi, đọc log cPanel để biết bước dừng trước khi thử lại hoặc khôi phục từ bản sao lưu. Khi lỗi liên quan PHP CLI hoặc quyền chạy lệnh, nhờ nhà cung cấp kiểm tra tác vụ Git Deployment. [Log triển khai cPanel](https://docs.cpanel.net/knowledge-base/web-services/guide-to-git-advanced-configuration-and-troubleshooting/)
+
+Ở các lần sau, push lên `main`, đợi job xuất bản thành công rồi bấm **Update from Remote → Deploy HEAD Commit** trên repo đã chọn `cpanel-release`.
 
 ---
 
@@ -173,16 +197,28 @@ Truy cập kho mã nguồn trên GitHub -> **Settings** -> **Secrets and variabl
 
 Workflow cũng nhận các secret `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY`, `SSH_PORT` và `SSH_PASSPHRASE`. Khi có cả hai tên cho một giá trị, workflow ưu tiên tên `SSH_*`.
 
-### Phương Án B (Dự Phòng): Cấu hình Deploy qua FTP / FTPS (Khi Hosting khóa SSH)
+### Phương án B · Triển khai qua FTPS
 
-Nếu gói cPanel của bạn không bật SSH Access, bạn cần bỏ trống cả `SSH_HOST` và `CPANEL_SSH_HOST` và thêm các **Secrets** sau trong GitHub (**Settings -> Secrets and variables -> Actions**):
+1. Trong **cPanel → FTP Accounts**, dùng tài khoản FTP đã có nếu đăng nhập được. Nếu tạo mới cho hai thư mục của dự án, điền hai tài khoản như sau. Dùng **Password Generator** hoặc đặt mật khẩu riêng, rồi chọn **Create FTP Account**. [Hướng dẫn FTP Accounts](https://docs.cpanel.net/cpanel/files/ftp-accounts/)
 
-| Tên Secret | Bắt buộc | Giá trị ví dụ / Giải thích |
-| :--- | :---: | :--- |
-| `CPANEL_FTP_SERVER` | Có | Địa chỉ máy chủ FTP (ví dụ: `ftp.tenmien.com` hoặc IP server) |
-| `CPANEL_FTP_USERNAME` | Có | Tài khoản FTP chính của cPanel |
-| `CPANEL_FTP_PASSWORD` | Có | Mật khẩu tài khoản cPanel / FTP |
-| `CPANEL_FTP_PORT` | Tùy chọn | Mặc định là `21` |
+   | Log In | Domain | Directory tính từ `/home/<cpanel_user>/` |
+   | --- | --- | --- |
+   | `deploy-backend` | `pttinh.io.vn` | `exam_app/backend` |
+   | `deploy-web` | `pttinh.io.vn` | `tracnghiem.pttinh.io.vn` |
+
+2. Bấm **Configure FTP Client** cho từng tài khoản và lấy username đầy đủ cùng cổng trong **Manual Settings**. Thử đăng nhập bằng FileZilla hoặc WinSCP với **FTP over TLS**, dùng hostname máy chủ do hosting cung cấp cho TLS. Với FTPS explicit, cổng thường là `21`. Tài khoản backend phải nhìn thấy `artisan` ở `/`, tài khoản web phải nhìn thấy `index.html` và `index.php` ở `/`. [Cách xác định thông số FTP](https://docs.cpanel.net/knowledge-base/ftp/how-to-upload-files-with-ftp/)
+3. Trong **GitHub → Settings → Secrets and variables → Actions → Secrets**, khai báo các giá trị tương ứng:
+
+   | Secret | Giá trị |
+   | --- | --- |
+   | `CPANEL_FTP_SERVER` | Hostname FTPS của máy chủ, ví dụ `server.example.com` |
+   | `CPANEL_FTP_PORT` | Cổng trong **Manual Settings**, mặc định `21` |
+   | `CPANEL_FTP_BACKEND_USERNAME` và `CPANEL_FTP_BACKEND_PASSWORD` | Tài khoản FTP giới hạn ở backend |
+   | `CPANEL_FTP_PUBLIC_USERNAME` và `CPANEL_FTP_PUBLIC_PASSWORD` | Tài khoản FTP giới hạn ở Document Root |
+
+4. Trong tab **Variables**, đặt `CPANEL_FTP_BACKEND_DIR=/` và `CPANEL_FTP_PUBLIC_DIR=/` khi hai tài khoản đã được giới hạn như trên. Nếu dùng lại một tài khoản mà `/` chứa được cả `exam_app` và `tracnghiem.pttinh.io.vn`, dùng cặp `CPANEL_FTP_USERNAME` và `CPANEL_FTP_PASSWORD` trong **Secrets** cùng hai đường dẫn mặc định `/exam_app/backend/` và `/tracnghiem.pttinh.io.vn/`. Đường dẫn luôn tính từ `/` sau khi đăng nhập FTP.
+5. Nếu chuẩn bị push workflow lần đầu và muốn kiểm tra trước khi cập nhật website, đặt `CPANEL_DEPLOY_MODE=manual` trong **Variables**. Sau khi workflow mới có trên `main`, mở **Actions → CI/CD - Test & Deploy to cPanel → Run workflow**, chọn `main`, tích `ftp_dry_run` và để `manual_upload` bỏ chọn. GitHub Actions sẽ dùng FTPS để kết nối và tính danh sách thay đổi cho hai thư mục. Kiểm tra cả hai bước FTP trước khi chạy thật. [Tùy chọn dry run của FTP Deploy Action](https://github.com/SamKirkland/FTP-Deploy-Action#settings)
+6. Sao lưu website và database, đổi `CPANEL_DEPLOY_MODE` thành `ftp`, rồi chạy workflow trên `main` với `ftp_dry_run` và `manual_upload` đều bỏ chọn, hoặc push commit cần phát hành. Các lần push tiếp theo sẽ tự đồng bộ qua FTPS. Nếu báo `530`, kiểm tra username đầy đủ và mật khẩu. Nếu đăng nhập được nhưng bị timeout khi liệt kê hoặc truyền tệp, nhờ hosting kiểm tra kết nối FTPS ở chế độ passive từ GitHub Actions.
 
 **Khởi tạo qua FTP/FTPS.** Action truyền tệp và loại trừ `.env`, `storage/**`. Người vận hành tạo cấu hình production trên hosting, chuẩn bị thư mục ghi của Laravel (`storage/framework/{cache/data,sessions,views}`, `storage/logs`, `bootstrap/cache`), tạo thư mục lưu trữ khi cần và cấp quyền ghi cho PHP. Với bản cài mới, chỉ sinh `APP_KEY` nếu trường khóa còn trống. Sau mỗi lần cập nhật có migration, chạy trong cPanel Terminal tại thư mục backend:
 
@@ -208,12 +244,6 @@ php artisan optimize
    ```
 
 5. Mở trang đăng nhập và trực tiếp tải lại `/login`. Đăng nhập bằng tài khoản thử và kiểm tra một chức năng cần API. Sau khi kênh SSH hoặc FTP hoạt động lại, đặt `CPANEL_DEPLOY_MODE=auto` để tiếp tục triển khai tự động.
-
-### Kiểm tra đường lấy mã qua cPanel Git™ Version Control
-
-Repository GitHub hiện công khai. Trong **cPanel → Git™ Version Control**, nếu đã có bản sao của repo, chọn **Manage → Pull or Deploy → Update from Remote**. Nếu chưa có, chọn **Create**, bật **Clone a Repository**, dùng URL `https://github.com/PTTinh/HTQLNganHangHoi-KTTN.git` và đặt **Repository Path** ngoài Document Root, ví dụ `repositories/doan2`. Sau khi cập nhật, đối chiếu **HEAD Commit → Commit** với commit của nhánh `main` trên GitHub. Thao tác này chỉ cập nhật bản sao Git trên hosting. [Repository GitHub](https://github.com/PTTinh/HTQLNganHangHoi-KTTN) · [Hướng dẫn Git Version Control](https://docs.cpanel.net/cpanel/files/git-version-control/)
-
-Nút **Deploy HEAD Commit** chạy các lệnh trong `.cpanel.yml` và có thể cập nhật website. File hiện tại chỉ sao chép React khi `frontend/dist/` đã có và chỉ cài thư viện PHP khi chạy được `composer` trên hosting. Nhánh `main` chứa mã nguồn, còn GitHub Actions tạo `frontend/dist/` và `backend/vendor/` trong job build. Để phát hành đầy đủ bằng Git Version Control, cần chuẩn bị cả hai phần trên hosting hoặc dùng một nhánh phát hành chứa gói đã build có lệnh triển khai riêng. Khi mới kiểm tra kết nối, dừng ở **Update from Remote**. Dùng gói `cpanel-release` ở phương án C nếu cần cập nhật website từ bản build đã kiểm thử. [Cấu hình triển khai cPanel](../.cpanel.yml) · [Quy trình pull deployment](https://docs.cpanel.net/knowledge-base/web-services/guide-to-git-set-up-deployment/)
 
 ### Chuyển đề gốc trên hệ thống đã nâng cấp
 
@@ -247,7 +277,7 @@ Kiểm tra các biến hiện có trong **GitHub → Settings → Secrets and va
 
 | Biến | Mặc định | Khi cần chỉnh |
 | :--- | :--- | :--- |
-| `CPANEL_DEPLOY_MODE` | `auto` | Đặt `manual` khi dùng File Manager. GitHub Actions sẽ tạo artifact mà không kết nối tới hosting. |
+| `CPANEL_DEPLOY_MODE` | `auto` | Đặt `ftp` để chọn FTP/FTPS, `git` để xuất bản nhánh `cpanel-release`, hoặc `manual` để tải gói qua File Manager. |
 | `CPANEL_PUBLIC_DIR` | `~/tracnghiem.pttinh.io.vn` | Dùng Document Root chính xác cho SSH, ví dụ `~/public_html/tracnghiem.pttinh.io.vn` nếu subdomain nằm dưới `public_html`. |
 | `CPANEL_FTP_PUBLIC_DIR` | `/tracnghiem.pttinh.io.vn/` | Dùng đường dẫn Document Root nhìn từ thư mục gốc của tài khoản FTP, có dấu `/` cuối. |
 | `CPANEL_APP_DIR` | `~/exam_app/backend` | Đường dẫn Laravel cho SSH. Bố cục ở trên dùng giá trị mặc định để `index.php` tìm được backend. |
@@ -255,7 +285,7 @@ Kiểm tra các biến hiện có trong **GitHub → Settings → Secrets and va
 | `CPANEL_FTP_PROTOCOL` | `ftps` | Giao thức máy chủ cung cấp cho FTP action. |
 | `CPANEL_PHP_BIN` | `php` | Đặt đường dẫn PHP CLI nếu hosting yêu cầu, ví dụ `/opt/alt/php82/usr/bin/php`. |
 
-Nếu chạy bằng cPanel Git Version Control, `.cpanel.yml` dùng biến `PUBLIC_DIR`. Đặt biến này theo Document Root thực tế của subdomain.
+Git Version Control dùng đường dẫn trong `scripts/cpanel/deploy-release.sh`. Các biến thư mục SSH và FTP trong bảng chỉ áp dụng cho kênh tương ứng.
 
 ---
 
