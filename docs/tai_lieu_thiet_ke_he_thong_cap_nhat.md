@@ -1,9 +1,11 @@
-# ĐỒ ÁN 2: XÂY DỰNG HỆ THỐNG QUẢN LÝ NGÂN HÀNG CÂU HỎI VÀ TỔ CHỨC THI TRẮC NGHIỆM TRỰC TUYẾN (BẢN CẬP NHẬT HOÀN CHỈNH)
+# ĐỒ ÁN 2: XÂY DỰNG HỆ THỐNG QUẢN LÝ NGÂN HÀNG CÂU HỎI VÀ TỔ CHỨC THI TRẮC NGHIỆM TRỰC TUYẾN (THIẾT KẾ HIỆN HÀNH)
+
+Đối chiếu ngày 07/12/2026 trên nền commit `de7b2ef`, gồm bản sửa tạo đề từ file và kiểm tra môn học. Kết quả chạy thử và các khác biệt nghiệp vụ còn mở nằm trong [báo cáo rà soát tháng 12](bao_cao_du_an_ra_soat_2026_12_07.md).
 
 * **Công nghệ sử dụng:**
   * **Backend:** Laravel 12 (RESTful API, PHP 8.2+, Eloquent ORM, Laravel Sanctum, Maatwebsite Excel, Smalot PdfParser, DOMDocument/XPath XML & OMML-to-LaTeX Parser).
   * **Frontend:** React 19 (Vite 8, Ant Design 6, React Router v7, Zustand, Axios, Recharts, CodeMirror 6 `@uiw/react-codemirror`, `docx-preview`, `dayjs`, KaTeX + DOMPurify, Design System `antdTheme.js` & CSS tokens).
-  * **Cơ sở dữ liệu:** MySQL (18 bảng nghiệp vụ + các bảng hạ tầng Laravel).
+  * **Cơ sở dữ liệu:** MySQL với 20 bảng nghiệp vụ và 8 bảng hạ tầng được khai báo trong migrations.
 * **Định hướng thiết kế & Mở rộng:** Tích hợp bóc tách nhanh đề thi từ Word/PDF (kèm công thức toán OMML sang LaTeX, bảng đáp án Word và ngữ cảnh dùng chung), rà soát & chỉnh sửa đồng bộ hai chiều thời gian thực trên giao diện Split-Screen (Thẻ câu hỏi tương tác + CodeMirror 6 Live Editor + Drawer xem file gốc), lưu nháp nhiều lần, giao bài tinh gọn, giám sát chống gian lận, học sinh tự tạo đề ôn tập từ file, ngân hàng câu hỏi 2 tầng có kiểm duyệt, phân cấp chương/bài đệ quy, rút đề tự động theo ma trận nhận thức Bloom chống trùng lặp cha-con, sổ điểm lớp học, phân tích chất lượng câu hỏi Item Analysis và đồng bộ ngược độ khó thực tế.
 
 ---
@@ -17,8 +19,8 @@
 | **Nhập liệu & Bóc tách đề thi** | Bóc tách tự động file `.docx`/`.pdf` bằng nhận diện cấu trúc văn bản; giao diện chia đôi màn hình (Split-Screen) đồng bộ hai chiều thời gian thực giữa thẻ câu hỏi và trình soạn thảo văn bản cấu trúc, kèm ngăn kéo (`Drawer`) đối chiếu file gốc. | Nhập câu hỏi thủ công với đầy đủ thuộc tính: Danh mục chương/bài, Mức độ nhận thức (Bloom), Thẻ (Tags), Giải thích đáp án. | Chuyển đổi công thức Word OMML (`m:oMath`) sang LaTeX (`OmmlToLatexConverter`); đọc bảng đáp án Word ngang/dọc; tự động xử lý ảnh neo đầu tiêu đề câu hỏi và đoạn dẫn/ảnh ngữ cảnh dùng chung; lưu nháp bản bóc tách (`draft_data`) để mở lại chỉnh sửa nhiều lần; giữ số trang nguồn PDF (`source_page`); chuẩn hóa & đánh lại số thứ tự câu hỏi tự động trên CodeMirror 6. |
 | **Ngân hàng câu hỏi** | Lưu nhanh các câu hỏi từ một đề thi vừa tải lên vào kho cá nhân hoặc tạo đề cố định ngay. | Tổ chức dạng cây thư mục đa cấp (Môn học $\rightarrow$ Chương $\rightarrow$ Bài); phân loại 4 mức độ Bloom (`remember`, `understand`, `apply`, `high_apply`). | Mô hình **Ngân hàng 2 tầng**: Kho cá nhân (`private`) và Kho chung toàn trường (`public`) có luồng đề xuất & kiểm duyệt bởi Admin (`pending_public`); thao tác hàng loạt (Bulk Update/Delete) và tự động ẩn câu hỏi đã từng thi để bảo toàn lịch sử. |
 | **Tạo đề & Giao đề** | Tạo đề cố định (`fixed`); chia sẻ nhanh qua Mã phòng thi (`exam_code`); cấu hình chống gian lận (chuyển tab, mất focus, thoát toàn màn hình). | Sinh đề động theo **Ma trận đề thi** (`matrix`); cấu hình thời gian mở/đóng, số lượt làm bài, mật khẩu phòng thi (băm Bcrypt), chế độ xem lại bài (`review_mode`), phương thức tính điểm (`grading_method`). | Thuật toán rút đề ma trận ưu tiên nhánh con hẹp trước nhánh cha để chống trùng câu hỏi; xem thử đề (`preview`) không lưu DB; nhân bản đề thi (`duplicate`). |
-| **Giám sát, Chấm điểm & Thống kê** | Xuất bảng điểm Excel, xem lịch sử làm bài và nhật ký vi phạm quy chế (`cheat_logs`) theo thời gian thực. | Biểu đồ phổ điểm (Histogram), thống kê Trung vị, Độ lệch chuẩn, phân tích câu hỏi (Độ khó $p$, Độ phân biệt $D$, hiệu quả phương án nhiễu). | Can thiệp ca thi trực tiếp (Cộng giờ `add-time`, Thu bài cưỡng chế `force-submit`, Hủy lượt thi lỗi `reset`); **Đồng bộ ngược độ khó thực tế $p$ vào Ngân hàng câu hỏi**; **Sổ điểm tổng hợp theo lớp học** (Gradebook). |
-| **Tự học & Phản hồi (Student)** | Học sinh tự tải file Word/PDF cá nhân để tạo bộ đề tự luyện tập (`student_practice_decks`). | Học sinh theo dõi tiến độ điểm số qua các kỳ thi trên Dashboard cá nhân. | **Sổ tay câu hỏi sai (Mistake Notebook)** tự động tổng hợp các câu làm sai từ các kỳ thi đã cho phép xem đáp án; chức năng **Báo lỗi câu hỏi** trực tiếp từ phòng thi và nhận phản hồi từ giáo viên. |
+| **Giám sát, Chấm điểm & Thống kê** | Xuất bảng điểm Excel, xem lịch sử làm bài và nhật ký vi phạm quy chế (`cheat_logs`) tại thời điểm tải báo cáo. | Biểu đồ phổ điểm (Histogram), thống kê Trung vị, Độ lệch chuẩn, phân tích câu hỏi (Độ khó $p$, Độ phân biệt $D$, hiệu quả phương án nhiễu). | Can thiệp ca thi trực tiếp (Cộng giờ `add-time`, Thu bài cưỡng chế `force-submit`, Hủy lượt thi lỗi `reset`); **Đồng bộ ngược độ khó thực tế $p$ vào Ngân hàng câu hỏi**; **Sổ điểm tổng hợp theo lớp học** (Gradebook). |
+| **Tự học & Phản hồi (Student)** | Học sinh tự tải file Word/PDF cá nhân để tạo bộ đề tự luyện tập (`student_practice_decks`). | Học sinh theo dõi tiến độ điểm số qua các kỳ thi trên Dashboard cá nhân. | **Sổ tay câu hỏi sai (Mistake Notebook)** tự động tổng hợp các câu làm sai từ các kỳ thi đã cho phép xem đáp án; học sinh gửi báo lỗi ở trang kết quả khi được xem chi tiết và theo dõi phản hồi từ giáo viên. |
 
 ---
 
@@ -26,9 +28,13 @@
 
 Hệ thống sử dụng cơ chế phân quyền **RBAC (Role-Based Access Control)** qua middleware `role` kết hợp xác thực Bearer Token bằng **Laravel Sanctum** cho 3 nhóm tác nhân chính:
 
+Học viên và giáo viên có thể tự đăng ký. Hệ thống gửi OTP qua email, trả `verification_proof` cho phiên đăng ký và yêu cầu đăng nhập sau khi xác minh. Giáo viên tự đăng ký còn chờ quản trị viên duyệt. Trạng thái `teacher_approval_pending` độc lập với `status` khóa/mở tài khoản. Mã học viên tự khai cần được xác nhận trước khi giáo viên thêm người học vào lớp theo mã đó. Đăng ký chưa xác minh hết hạn sau 30 phút.
+
+Người dùng có thể yêu cầu liên kết đặt lại mật khẩu dùng một lần, xác nhận đổi email bằng mã gửi tới địa chỉ mới và thu hồi các phiên đăng nhập khác từ trang hồ sơ.
+
 ### 1. Quản trị viên (`admin`)
 * **Dashboard toàn hệ thống:** Theo dõi số lượng người dùng (Admin, Giáo viên, Học sinh, Tài khoản bị khóa), số môn học, lớp học, câu hỏi (tổng số, kho chung, chờ duyệt), kỳ thi, xu hướng lượt thi 7 ngày gần nhất, danh sách ca thi đang diễn ra trực tiếp (`live_exams`) và các lượt nộp bài mới nhất.
-* **Quản lý người dùng:** Thêm/sửa/khóa tài khoản đơn lẻ hoặc hàng loạt (`bulk-status`), đặt lại mật khẩu (`reset-password`), tải file mẫu Excel và import danh sách người dùng hàng loạt (`users/import`).
+* **Quản lý người dùng:** Duyệt đăng ký giáo viên đã xác minh email, thêm/sửa/khóa tài khoản đơn lẻ hoặc hàng loạt (`bulk-status`), đặt lại mật khẩu (`reset-password`), tải file mẫu Excel và import danh sách người dùng hàng loạt (`users/import`).
 * **Quản lý danh mục Môn học chung:** CRUD môn học (`subjects`) làm gốc phân loại cho lớp học, ngân hàng câu hỏi và đề thi.
 * **Kiểm duyệt & Quản trị vận hành (`admin/system`):**
   * **Kiểm duyệt câu hỏi:** Duyệt (`approve`) hoặc từ chối (`reject`) các câu hỏi do giáo viên đề xuất đưa lên Ngân hàng câu hỏi chung toàn trường.
@@ -55,7 +61,7 @@ Hệ thống sử dụng cơ chế phân quyền **RBAC (Role-Based Access Contr
 * **Quản lý Đề thi, Giám sát & Phân tích thống kê:**
   * Tạo đề thi cố định (`fixed`) hoặc đề thi ma trận (`matrix`), cấu hình thời gian, số lần thi, phương thức lấy điểm (`highest`, `latest`, `average`), mật khẩu phòng thi, đảo câu/đáp án, chế độ xem lại bài (`review_mode`).
   * Xem thử đề thi (`preview`), nhân bản đề thi (`duplicate`), phát hành (`publish`) hoặc đóng đề thi (`close`).
-  * **Giám sát thời gian thực (`monitor`) & Can thiệp ca thi:** Theo dõi học sinh đang làm bài, số câu đã chọn, thời gian còn lại, số lần vi phạm; hỗ trợ **Cộng thêm giờ (`add-time`)**, **Thu bài cưỡng chế (`force-submit`)**, hoặc **Hủy lượt thi lỗi (`reset`)** để thí sinh thi lại.
+  * **Giám sát (`monitor`) và can thiệp ca thi.** Trang báo cáo tải tiến độ khi mở, khi bấm **Làm mới** và sau các thao tác can thiệp. Theo dõi học sinh đang làm bài, số câu đã chọn, thời gian còn lại, số lần vi phạm; hỗ trợ **Cộng thêm giờ (`add-time`)**, **Thu bài cưỡng chế (`force-submit`)**, hoặc **Hủy lượt thi lỗi (`reset`)** để thí sinh thi lại.
   * **Phân tích chuyên sâu (`report`):** Xem thống kê tổng quan, biểu đồ phổ điểm, phân tích chất lượng từng câu hỏi (Độ khó $p$, Độ phân biệt $D$, tỉ lệ chọn từng phương án nhiễu, gợi ý sư phạm) và **Đồng bộ tự động độ khó thực tế $p$ về Ngân hàng câu hỏi (`sync-difficulty`)**. Xuất bảng điểm kỳ thi ra Excel.
 
 ### 3. Học sinh / Sinh viên (`student`)
@@ -65,7 +71,7 @@ Hệ thống sử dụng cơ chế phân quyền **RBAC (Role-Based Access Contr
   * Chế độ toàn màn hình, đồng hồ đếm ngược đồng bộ theo giờ Server, bảng điều hướng câu hỏi (Question Palette), gắn cờ câu hỏi cần xem lại (`is_flagged`).
   * Tự động lưu đáp án tạm vào `localStorage` và đồng bộ ngầm lên Server (`sync-answers`).
   * Giám sát chống gian lận (`tab_switch`, `window_blur`, `exit_fullscreen`, `copy_paste`); tự động đình chỉ và thu bài khi chạm ngưỡng `max_cheat_warnings`.
-  * Báo lỗi đề/câu hỏi trực tiếp ngay trong lượt thi hoặc tại trang kết quả (`report-question`).
+  * API `report-question` tiếp nhận báo lỗi cho câu thuộc lượt thi. Giao diện đặt nút báo lỗi tại trang kết quả khi được xem chi tiết.
 * **Xem kết quả (`ExamResultPage`):** Xem điểm số, đáp án chi tiết và lời giải theo đúng chính sách `review_mode` (`no_review`, `score_only`, `full_review`, `after_closed`).
 * **Tự ôn tập & Sổ tay câu hỏi sai (`StudentPracticePage`):**
   * **Sổ tay câu hỏi sai (Mistake Notebook):** Tự động tổng hợp các câu trả lời sai từ các bài thi đã hoàn thành (khi đề thi đã cho phép xem đáp án), hiển thị số lần sai, phương án đã chọn, đáp án đúng và lời giải.
@@ -90,12 +96,13 @@ Hệ thống sử dụng cơ chế phân quyền **RBAC (Role-Based Access Contr
 * **Lời giải chi tiết:** Nhận diện qua từ khóa `Lời giải:`, `Giải thích:`, `Hướng dẫn giải:`.
 
 **2. Xử lý kỹ thuật (`DocxExtractor`, `OmmlToLatexConverter`, `PdfExtractor`, `QuestionTextParser`) & Trình soạn thảo 2 chiều (`ImportPage`):**
-* **Xử lý `.docx` (`DocxExtractor` & `OmmlToLatexConverter`):** Giải nén gói ZIP `.docx`, phân tích DOM trên `word/document.xml`, `word/styles.xml` và `word/_rels/document.xml.rels` với cờ bảo mật `LIBXML_NONET` (chống XXE). Duyệt đệ quy giữ đúng thứ tự văn bản qua cả đoạn văn và bảng biểu (`w:tbl`, kèm metadata ô bảng `table.id`, `row`, `cell`), chuyển đổi toàn bộ công thức toán Word OMML (`m:oMath`, `m:oMathPara`) sang LaTeX `$...$`, tính toán mảng `bold_ranges` theo byte offset, trích xuất ảnh nhúng lưu vào `storage/app/public/questions/{importId}/` và chèn thẻ `<img src="..." />`. Đặc biệt, phương thức `relocateLeadingHeadingImages()` tự động dời các ảnh nổi (floating `<w:drawing>`) neo ở đầu đoạn tiêu đề `Câu X:` ra sau nhãn tiêu đề để câu hỏi không bị gộp nhầm vào phương án D của câu liền trước.
+* **Xử lý `.docx` (`DocxExtractor` & `OmmlToLatexConverter`):** Giải nén gói ZIP `.docx`, phân tích DOM trên `word/document.xml`, `word/styles.xml` và `word/_rels/document.xml.rels` với cờ bảo mật `LIBXML_NONET` (chống XXE). Duyệt đệ quy giữ đúng thứ tự văn bản qua cả đoạn văn và bảng biểu (`w:tbl`, kèm metadata ô bảng `table.id`, `row`, `cell`), chuyển đổi toàn bộ công thức toán Word OMML (`m:oMath`, `m:oMathPara`) sang LaTeX `$...$`, tính toán mảng `bold_ranges` theo byte offset, trích xuất ảnh nhúng lưu vào `storage/app/public/questions/{image_dir}/` và chèn thẻ `<img src="..." />`. Đặc biệt, phương thức `relocateLeadingHeadingImages()` tự động dời các ảnh nổi (floating `<w:drawing>`) neo ở đầu đoạn tiêu đề `Câu X:` ra sau nhãn tiêu đề để câu hỏi không bị gộp nhầm vào phương án D của câu liền trước.
 * **Xử lý `.pdf` (`PdfExtractor`):** Sử dụng `Smalot\PdfParser\Parser` đọc từng trang, gắn metadata `source_page` cho từng khối văn bản. Tự động phát hiện PDF rỗng/ảnh scan để trả về thông báo hướng dẫn OCR rõ ràng.
 * **Tách ảnh đầu dòng, ngữ cảnh dùng chung & kiểm tra lỗi (`QuestionTextParser`):**
   * `stripLeadingLineImages()` và `detachTrailingNextQuestionPrefix()`: Tự động phát hiện các dòng ảnh đứng riêng (`isStandaloneImageLine`) hoặc đoạn dẫn ngữ cảnh dùng chung cho câu sau (`isSharedContextIntroLine`, ví dụ: `Dùng ngữ liệu...`, `Đọc đoạn văn...`, `Quan sát hình... trả lời các câu hỏi...`) nằm ở cuối khối câu hỏi trước để tách và gắn vào phần dẫn của câu hỏi kế tiếp.
   * Kiểm tra và trả về danh sách lỗi cụ thể cho từng câu (`errors`, `answer_key_errors`): nội dung câu hỏi trống, thiếu phương án A/B/C/D, trùng nhãn phương án, phương án rỗng, chưa có đáp án đúng, nhiều đáp án đúng xung đột nhau, hoặc trùng số thứ tự câu hỏi (`duplicate_number`).
 * **Đồng bộ hai chiều thời gian thực trên Frontend (`ExamReviewCard`, `ExamTextEditor`, `examTextParser.js`):** Giáo viên có thể vừa sửa trực tiếp văn bản cấu trúc trên trình soạn thảo CodeMirror 6 (hỗ trợ tô màu cú pháp, tìm kiếm/thay thế, chèn nhanh công thức LaTeX, thêm câu mới và chuẩn hóa đánh lại số thứ tự `Câu 1..N`), vừa click chọn đáp án đúng hoặc đổi Chương/Độ khó trên thẻ câu hỏi trực quan bên trái; bộ phân tích `examTextParser.js` tự động đồng bộ hai chiều tức thì và bảo toàn định danh câu hỏi (`temp_id`, `difficulty`, `category_id`, `source_page`).
+* Tệp gốc mới lưu trên disk `local` tại `storage/app/private/imports`. Chủ bản nhập hoặc admin xem tệp qua `GET /api/teacher/imports/{id}/file`. Ảnh đã tách có thư mục công khai riêng với tên ngẫu nhiên. Apache chặn `/storage/imports/`. Khi nâng cấp, API còn đọc được tệp cũ trên disk public theo quyền của bản nhập. Lệnh `imports:privatize-originals` kiểm kê các tệp này và chuyển sang vùng riêng khi chạy với `--apply`. [Hướng dẫn chuyển tệp](HUONG_DAN_DEPLOY_CPANEL_CICD.md)
 * **Lưu nháp (`draft_data`):** Toàn bộ kết quả bóc tách ban đầu và các chỉnh sửa dở dang của giáo viên được lưu vào cột JSON `draft_data` trong bảng `document_imports`, cho phép đóng trình duyệt và mở lại chỉnh sửa bất cứ lúc nào.
 
 ---
@@ -106,7 +113,7 @@ Hệ thống sử dụng cơ chế phân quyền **RBAC (Role-Based Access Contr
 * Câu hỏi do giáo viên tạo hoặc import mặc định có `visibility = 'private'` (chỉ giáo viên đó và Admin nhìn thấy/sử dụng).
 * Giáo viên có thể bấm **"Đề xuất lên kho chung"** $\rightarrow$ chuyển trạng thái sang `pending_public`.
 * Admin kiểm duyệt tại trang Quản trị hệ thống: nếu **Duyệt** $\rightarrow$ `visibility = 'public'` (toàn bộ giáo viên trong trường có thể sử dụng và nhân bản); nếu **Từ chối** $\rightarrow$ quay về `'private'`.
-* Khi xóa câu hỏi đã từng xuất hiện trong đề thi (`exam_questions`) hoặc bài làm (`attempt_answers`), hệ thống tự động chuyển `is_active = false` (Ẩn) thay vì xóa vật lý để bảo toàn dữ liệu lịch sử.
+* Khi xóa câu hỏi đã từng xuất hiện trong đề thi (`exam_questions`), trong bản chụp (`exam_question_snapshots`) hoặc trong bài làm (`attempt_answers`), hệ thống tự động chuyển `is_active = false` (Ẩn) thay vì xóa vật lý để bảo toàn dữ liệu lịch sử.
 
 **2. Thuật toán kiểm tra & rút đề Ma trận (`MatrixGeneratorService`):**
 * Mỗi dòng ma trận (`exam_matrices`) quy định `(category_id, difficulty, question_count, score_per_question)`.
@@ -118,11 +125,11 @@ Hệ thống sử dụng cơ chế phân quyền **RBAC (Role-Based Access Contr
 ### Phân hệ C: Tổ chức thi, Làm bài, Chống gian lận & Chấm điểm tự động
 
 * **Bảo mật & Khôi phục phiên thi (`AttemptService`):**
-  * Kiểm tra trạng thái phát hành, khung giờ `start_time` – `end_time`, quyền thành viên lớp học (`status = 'approved'`), mật khẩu phòng thi (`Hash::check`), và giới hạn số lượt thi (`max_attempts`).
+  * Kiểm tra trạng thái phát hành, khung giờ `start_time` – `end_time`, quyền thành viên đã duyệt nếu đề được giao cho lớp, mật khẩu phòng thi (`Hash::check`), và giới hạn số lượt thi (`max_attempts`).
   * Nếu học sinh đang có lượt thi `in_progress` chưa hết hạn, hệ thống trả về ngay đề thi đang làm (giữ nguyên thứ tự câu `question_order` và thứ tự đáp án `options_order` đã lưu trong `attempt_answers`) mà không yêu cầu nhập lại mật khẩu.
-* **Đồng bộ đáp án & Khóa tương tranh (`AttemptController` & `GradingService`):**
-  * Sử dụng `DB::transaction` kết hợp `lockForUpdate()` trên `exams` và `exam_attempts` khi đồng bộ đáp án (`syncAnswers`), khi nộp bài (`grade`) và khi đóng đề (`closeExam`) để ngăn chặn xung đột dữ liệu (race condition).
-  * Thời gian ân hạn mạng (`grace_period_seconds`) được lấy động từ cấu hình hệ thống (`SystemSetting`).
+* **Bảo toàn nội dung và phương án.** Khi giáo viên phát hành đề cố định qua `ExamController::publish`, hệ thống lưu một bản chụp cho mỗi cặp đề–câu. Với đề ma trận, câu được lưu khi lần đầu được rút cho đề. Khi nhập file và tạo đề cố định, hệ thống lưu bản chụp trong cùng giao dịch xác nhận, sau khi tạo đủ câu và phương án. Với dữ liệu cũ còn thiếu bản chụp, luồng tạo lượt tiếp tục sử dụng cơ chế hiện có. Mỗi lượt giữ bản sao trong `attempt_answers.question_snapshot` để hiển thị, chấm và xem lại. Thứ tự hiển thị và điểm tối đa được lưu riêng cho lượt đó.
+* **Đồng bộ đáp án.** Trình duyệt gửi `base_version` theo từng câu. API đọc khóa chia sẻ trên đề, khóa ghi trên lượt thi và tăng `sync_version` khi dữ liệu thay đổi. Đồng bộ trả các câu xung đột qua `conflicts` cùng trạng thái máy chủ. Nộp bài có xung đột phiên bản trả HTTP 409 để người học đối chiếu. Trường phiên bản là tùy chọn cho client cũ.
+* **Chính sách xem lại.** Lượt đang làm chỉ nhận đề đã ẩn đáp án. Sau khi kết thúc, `no_review` ẩn điểm và lời giải, `score_only` hiện điểm, `full_review` hiện cả chi tiết. Với `after_closed`, điểm hiện khi nộp và chi tiết mở khi giáo viên đóng đề, hoặc khi đã qua giờ kết thúc chung và không còn lượt đang làm đủ điều kiện được gia hạn. Giáo viên phụ trách và admin có thể xem chi tiết qua báo cáo của đề.
 * **Tự động thu bài quá hạn (`AutoSubmitExpiredAttempts`):**
   * Lệnh `php artisan attempts:auto-submit` chạy định kỳ mỗi phút trong `routes/console.php`, quét các lượt thi `in_progress` đã quá `expires_at + grace_period_seconds` để chấm điểm tự động và chuyển sang trạng thái `auto_submitted`.
 
@@ -131,8 +138,8 @@ Hệ thống sử dụng cơ chế phân quyền **RBAC (Role-Based Access Contr
 ### Phân hệ D: Phân tích Sư phạm (Item Analysis), Đồng bộ Độ khó & Sổ điểm Lớp học
 
 * **Phân tích câu hỏi (`StatisticsService::getItemAnalysis`):**
-  * Tính **Chỉ số độ khó thực tế** $p = \frac{\text{Số lượt trả lời đúng}}{\text{Tổng số lượt hoàn thành}}$.
-  * Chia danh sách bài thi thành nhóm 27% điểm cao nhất ($p_{\text{top}}$) và 27% điểm thấp nhất ($p_{\text{bottom}}$) để tính **Chỉ số phân biệt** $D = p_{\text{top}} - p_{\text{bottom}}$.
+  * Tính **Chỉ số độ khó thực tế** $p = \frac{\text{Số lượt trả lời đúng}}{\text{Số lượt hoàn thành có câu hỏi này}}$.
+  * Chia danh sách bài thi thành nhóm 27% điểm cao nhất ($p_{\text{top}}$) và 27% điểm thấp nhất ($p_{\text{bottom}}$) và tính tỷ lệ đúng trong mỗi nhóm trên các lượt đã nhận câu hỏi để tính **Chỉ số phân biệt** $D = p_{\text{top}} - p_{\text{bottom}}$.
   * Thống kê tỉ lệ chọn từng phương án A, B, C, D để phát hiện phương án nhiễu kém hiệu quả ($< 5\%$ thí sinh chọn khi số mẫu $\ge 10$) và sinh nhận xét sư phạm tự động.
 * **Đồng bộ ngược độ khó về Ngân hàng (`ExamReportController::syncDifficulty`):**
   * Giáo viên có thể bấm đồng bộ để cập nhật tự động mức độ nhận thức Bloom của câu hỏi dựa trên dữ liệu thi thực tế (mặc định khi câu hỏi có tối thiểu 5 lượt làm):
@@ -145,9 +152,9 @@ Hệ thống sử dụng cơ chế phân quyền **RBAC (Role-Based Access Contr
 
 ---
 
-# PHẦN II: THIẾT KẾ CHI TIẾT CƠ SỞ DỮ LIỆU MYSQL (18 BẢNG & ERD)
+# PHẦN II: THIẾT KẾ CHI TIẾT CƠ SỞ DỮ LIỆU MYSQL (20 BẢNG NGHIỆP VỤ VÀ ERD)
 
-## 2.1. Sơ đồ Quan hệ Thực thể Tổng quát (ERD - Mã PlantUML Cập nhật 18 Bảng)
+## 2.1. Sơ đồ Quan hệ Thực thể Tổng quát (ERD nghiệp vụ, PlantUML)
 
 ```plantuml
 @startuml
@@ -164,7 +171,24 @@ entity "users" as users {
   role : enum('admin','teacher','student')
   student_code : varchar(50) <<Unique, Nullable>>
   avatar_url : varchar(255) <<Nullable>>
+  email_verified_at : timestamp <<Nullable>>
+  email_verification_required : boolean
+  pending_registration_expires_at : timestamp <<Nullable>>
+  student_code_verified : boolean
+  teacher_approval_pending : boolean
   status : enum('active','locked')
+}
+
+entity "account_email_codes" as mailcode {
+  *user_id : bigint <<PK, FK>>
+  *purpose : varchar(16) <<PK>>
+  --
+  email : varchar(150)
+  version : char(36)
+  digest : char(64)
+  attempts : tinyint unsigned
+  sent_at : datetime
+  expires_at : datetime
 }
 
 entity "subjects" as subjects {
@@ -304,6 +328,14 @@ entity "exam_matrices" as em {
   score_per_question : decimal(5,2)
 }
 
+entity "exam_question_snapshots" as snap {
+  *id : bigint <<PK>>
+  --
+  *exam_id : bigint <<FK>>
+  *question_id : bigint <<FK>>
+  snapshot : json
+}
+
 entity "exam_attempts" as attempts {
   *id : bigint <<PK>>
   --
@@ -312,6 +344,7 @@ entity "exam_attempts" as attempts {
   attempt_number : int
   started_at : datetime
   expires_at : datetime
+  is_time_extended : boolean
   submitted_at : datetime <<Nullable>>
   total_questions : int
   correct_count : int
@@ -328,7 +361,9 @@ entity "attempt_answers" as ans {
   *question_id : bigint <<FK>>
   question_order : int
   options_order : json
-  selected_option_id : bigint <<FK, Nullable>>
+  selected_option_id : bigint <<Nullable>>
+  question_snapshot : json <<Nullable>>
+  sync_version : int unsigned
   is_flagged : boolean
   max_score : decimal(5,2)
   is_correct : boolean <<Nullable>>
@@ -364,6 +399,14 @@ entity "system_settings" as settings {
   value : text <<Nullable>>
 }
 
+users ||--o{ mailcode : "nhận mã"
+users ||--o{ qcat : "tạo danh mục"
+users ||--o{ doc : "tải tệp"
+users ||--o{ questions : "tạo câu hỏi"
+subjects ||--o{ exams : "thuộc môn"
+doc |o--o{ exams : "tạo đề từ file"
+exams ||--o{ snap : "lưu bản chụp"
+questions ||--o{ snap : "câu gốc"
 users ||--o{ classrooms : "dạy"
 subjects ||--o{ classrooms : "thuộc môn"
 classrooms ||--o{ cm : "có thành viên"
@@ -375,7 +418,10 @@ qcat ||--o{ questions : "chứa"
 doc |o--o{ questions : "trích xuất thành"
 questions ||--|{ qopt : "có phương án"
 questions ||--o{ qfb : "nhận phản hồi"
-users ||--o{ qfb : "báo lỗi / trả lời"
+users ||--o{ qfb : "báo lỗi"
+users |o--o{ qfb : "trả lời"
+attempts |o--o{ qfb : "lượt liên quan"
+exams |o--o{ qfb : "đề liên quan"
 
 users ||--o{ exams : "tạo đề"
 exams ||--o{ ec : "giao cho lớp"
@@ -389,7 +435,6 @@ exams ||--o{ attempts : "có lượt thi"
 users ||--o{ attempts : "làm bài"
 attempts ||--|{ ans : "chi tiết câu trả lời"
 questions ||--o{ ans : "câu hỏi trong bài"
-qopt |o--o{ ans : "phương án đã chọn"
 attempts ||--o{ cheat : "ghi nhận vi phạm"
 users ||--o{ decks : "tự ôn tập"
 @enduml
@@ -397,9 +442,11 @@ users ||--o{ decks : "tự ôn tập"
 
 ---
 
-## 2.2. Thiết kế Chi tiết 18 Bảng theo 5 Phân hệ
+## 2.2. Từ điển dữ liệu cho 20 bảng nghiệp vụ
 
-### Phân hệ 1: Quản lý Tài khoản, Phân quyền, Lớp học & Cấu hình Hệ thống (5 bảng)
+Tám bảng hạ tầng còn lại là `personal_access_tokens`, `password_reset_tokens`, `sessions`, `cache`, `cache_locks`, `jobs`, `job_batches` và `failed_jobs`. Tổng cộng có 28 bảng khai báo bằng `Schema::create`. Laravel tự quản lý thêm bảng `migrations`. Các bảng số 19 và 20 dưới đây được đặt cạnh phân hệ tương ứng để giữ số tham chiếu của 18 bảng ban đầu.
+
+### Phân hệ 1: Quản lý Tài khoản, Phân quyền, Lớp học & Cấu hình Hệ thống (6 bảng)
 
 #### Bảng 1: `users` (Người dùng hệ thống)
 | Tên trường | Kiểu dữ liệu | Ràng buộc | Mô tả chi tiết |
@@ -408,9 +455,15 @@ users ||--o{ decks : "tự ôn tập"
 | `full_name` | `VARCHAR(100)` | `NOT NULL` | Họ và tên người dùng. |
 | `email` | `VARCHAR(150)` | `UNIQUE, NOT NULL` | Email đăng nhập. |
 | `password` | `VARCHAR(255)` | `NOT NULL` | Mật khẩu mã hóa Bcrypt. |
-| `role` | `ENUM` | `DEFAULT 'student'` | Giá trị: `'admin'`, `'teacher'`, `'student'`. |
+| `role` | `ENUM` | `NOT NULL` | Giá trị: `'admin'`, `'teacher'`, `'student'`. |
 | `student_code` | `VARCHAR(50)` | `UNIQUE, NULLABLE` | Mã số học sinh/sinh viên (dành cho `student`). |
 | `avatar_url` | `VARCHAR(255)` | `NULLABLE` | Đường dẫn ảnh đại diện. |
+| `email_verified_at` | `TIMESTAMP` | `NULLABLE` | Thời điểm xác minh địa chỉ email. |
+| `email_verification_required` | `BOOLEAN` | `DEFAULT 0` | Tài khoản phải xác minh email mới được đăng nhập khi cờ này bật. |
+| `pending_registration_expires_at` | `TIMESTAMP` | `NULLABLE` | Hạn của đăng ký chưa xác minh, được xóa khi xác minh thành công. |
+| `teacher_approval_pending` | `BOOLEAN` | `DEFAULT 0` | Giáo viên tự đăng ký đang chờ duyệt. |
+| `student_code_verified` | `BOOLEAN` | `DEFAULT 0` | Mã học viên đã được xác nhận để thêm vào lớp theo mã. |
+| `remember_token` | `VARCHAR(100)` | `NULLABLE` | Trường Laravel. API cấp bearer token qua Sanctum. |
 | `status` | `ENUM` | `DEFAULT 'active'` | `'active'` (Hoạt động), `'locked'` (Bị khóa). |
 | `created_at` / `updated_at` | `TIMESTAMP` | `NULLABLE` | Thời gian tạo và cập nhật bản ghi. |
 
@@ -455,6 +508,15 @@ users ||--o{ decks : "tự ôn tập"
 
 ---
 
+#### Bảng 19. `account_email_codes`
+
+| Trường | Kiểu và ràng buộc | Ý nghĩa |
+| --- | --- | --- |
+| `user_id`, `purpose` | BIGINT UNSIGNED FK đến `users.id` và VARCHAR(16), khóa chính ghép | Mỗi người dùng có một mã hiện hành cho từng mục đích `verify` hoặc `change`. Xóa người dùng sẽ xóa mã. |
+| `email`, `version` | VARCHAR(150), UUID | Địa chỉ cần xác minh và phiên bản của mã. |
+| `digest`, `attempts` | CHAR(64), TINYINT UNSIGNED DEFAULT 0 | Giá trị băm dùng kiểm tra OTP và số lần thử. |
+| `sent_at`, `expires_at` | DATETIME, bắt buộc | Thời điểm gửi và thời điểm hết hạn mã. |
+
 ### Phân hệ 2: Ngân hàng câu hỏi 2 tầng, Trích xuất Word/PDF & Báo lỗi câu hỏi (5 bảng)
 
 #### Bảng 6: `question_categories` (Danh mục chương/bài đa cấp)
@@ -473,7 +535,7 @@ users ||--o{ decks : "tự ôn tập"
 | `id` | `BIGINT UNSIGNED` | `PK, AUTO_INCREMENT` | Khóa chính. |
 | `uploaded_by` | `BIGINT UNSIGNED` | `FK (users.id)` | Giáo viên tải file lên. |
 | `original_filename`| `VARCHAR(255)` | `NOT NULL` | Tên file gốc. |
-| `file_path` | `VARCHAR(255)` | `NOT NULL` | Đường dẫn lưu file trên `storage/app/public/imports`. |
+| `file_path` | `VARCHAR(255)` | `NOT NULL` | Đường dẫn tương đối trên disk `local` cho file mới. API tải còn hỗ trợ file cũ trên disk `public`. |
 | `file_type` | `ENUM` | `NOT NULL` | `'docx'`, `'pdf'`. |
 | `parsed_count` | `INT UNSIGNED` | `DEFAULT 0` | Số lượng câu hỏi bóc tách được. |
 | `status` | `ENUM` | `DEFAULT 'draft'` | `'draft'` (Đang duyệt/lưu nháp), `'completed'` (Đã lưu vào kho), `'failed'` (Lỗi). |
@@ -504,6 +566,7 @@ users ||--o{ decks : "tự ôn tập"
 | `content` | `TEXT` | `NOT NULL` | Nội dung phương án trả lời. |
 | `is_correct` | `BOOLEAN` | `DEFAULT 0` | `1` là đáp án đúng (ẩn mặc định trên Model `QuestionOption::$hidden` để tránh lộ đáp án qua API). |
 | `sort_order` | `TINYINT` | `DEFAULT 1` | Thứ tự sắp xếp mặc định. |
+| `created_at` / `updated_at` | `TIMESTAMP` | `NULLABLE` | Thời điểm tạo và cập nhật. |
 
 #### Bảng 10: `question_feedbacks` *(Mới – Báo lỗi & Phản hồi câu hỏi)*
 | Tên trường | Kiểu dữ liệu | Ràng buộc | Mô tả chi tiết |
@@ -521,7 +584,7 @@ users ||--o{ decks : "tự ôn tập"
 
 ---
 
-### Phân hệ 3: Quản lý Đề thi & Ma trận đề (4 bảng)
+### Phân hệ 3: Quản lý Đề thi & Ma trận đề (5 bảng)
 
 #### Bảng 11: `exams` (Đề thi / Kỳ thi)
 | Tên trường | Kiểu dữ liệu | Ràng buộc | Mô tả chi tiết |
@@ -554,6 +617,7 @@ users ||--o{ decks : "tự ôn tập"
 | `id` | `BIGINT UNSIGNED` | `PK, AUTO_INCREMENT` | Khóa chính. |
 | `exam_id` | `BIGINT UNSIGNED` | `FK (exams.id)` | Đề thi (`ON DELETE CASCADE`). |
 | `classroom_id` | `BIGINT UNSIGNED` | `FK (classrooms.id)` | Lớp được giao đề (`ON DELETE CASCADE`). |
+| `created_at` / `updated_at` | `TIMESTAMP` | `NULLABLE` | Thời điểm tạo và cập nhật. Cặp `exam_id`, `classroom_id` là duy nhất. |
 
 #### Bảng 13: `exam_questions` (Chi tiết câu hỏi cho Đề cố định - `exam_type = 'fixed'`)
 | Tên trường | Kiểu dữ liệu | Ràng buộc | Mô tả chi tiết |
@@ -563,6 +627,7 @@ users ||--o{ decks : "tự ôn tập"
 | `question_id` | `BIGINT UNSIGNED` | `FK (questions.id)` | Câu hỏi trong đề. |
 | `score` | `DECIMAL(5,2)` | `NOT NULL` | Điểm số của câu hỏi. |
 | `order_index` | `INT UNSIGNED` | `DEFAULT 1` | Thứ tự câu hỏi gốc. |
+| `created_at` / `updated_at` | `TIMESTAMP` | `NULLABLE` | Thời điểm tạo và cập nhật. Cặp `exam_id`, `question_id` là duy nhất. |
 
 #### Bảng 14: `exam_matrices` (Cấu hình rút đề động theo Ma trận - `exam_type = 'matrix'`)
 | Tên trường | Kiểu dữ liệu | Ràng buộc | Mô tả chi tiết |
@@ -573,8 +638,18 @@ users ||--o{ decks : "tự ôn tập"
 | `difficulty` | `ENUM` | `NOT NULL` | `'remember'`, `'understand'`, `'apply'`, `'high_apply'`. |
 | `question_count` | `INT UNSIGNED` | `NOT NULL` | Số lượng câu hỏi cần bốc ngẫu nhiên. |
 | `score_per_question`| `DECIMAL(5,2)` | `NOT NULL` | Điểm cho mỗi câu thuộc nhóm này. |
+| `created_at` / `updated_at` | `TIMESTAMP` | `NULLABLE` | Thời điểm tạo và cập nhật. |
 
 ---
+
+#### Bảng 20. `exam_question_snapshots`
+
+| Trường | Kiểu và ràng buộc | Ý nghĩa |
+| --- | --- | --- |
+| `id` | BIGINT UNSIGNED, PK | Định danh bản chụp. |
+| `exam_id`, `question_id` | BIGINT UNSIGNED, FK, UNIQUE theo cặp | Xóa đề sẽ xóa bản chụp. Khóa ngoại ngăn xóa câu hỏi gốc còn được tham chiếu. |
+| `snapshot` | JSON, bắt buộc | Nội dung câu hỏi, lời giải và các phương án tại thời điểm lưu, gồm ID, nhãn, nội dung, thứ tự và cờ đáp án đúng. |
+| `created_at`, `updated_at` | TIMESTAMP, nullable | Thời điểm ghi bản chụp. |
 
 ### Phân hệ 4: Tổ chức thi, Làm bài, Chấm điểm & Chống gian lận (3 bảng)
 
@@ -587,6 +662,7 @@ users ||--o{ decks : "tự ôn tập"
 | `attempt_number` | `INT UNSIGNED` | `DEFAULT 1` | Lượt làm bài thứ mấy của học sinh này (1, 2...). |
 | `started_at` | `DATETIME` | `NOT NULL` | Thời điểm bắt đầu làm bài (giờ Server). |
 | `expires_at` | `DATETIME` | `NOT NULL` | Thời điểm hết hạn (`min(started_at + duration, exam.end_time)`), có thể được giáo viên cộng thêm giờ. |
+| `is_time_extended` | `BOOLEAN` | `DEFAULT 0` | Lượt đã được cộng giờ. Máy chủ dùng cờ này khi xác định hạn và thời điểm mở đáp án. |
 | `submitted_at` | `DATETIME` | `NULLABLE` | Thời điểm nộp bài thực tế. |
 | `total_questions` | `INT UNSIGNED` | `NOT NULL` | Tổng số câu hỏi của đề. |
 | `correct_count` | `INT UNSIGNED` | `DEFAULT 0` | Số câu trả lời đúng. |
@@ -604,7 +680,9 @@ users ||--o{ decks : "tự ôn tập"
 | `question_id` | `BIGINT UNSIGNED` | `FK (questions.id)` | Câu hỏi được phân bổ (`UNIQUE(attempt_id, question_id)`). |
 | `question_order` | `INT UNSIGNED` | `NOT NULL` | Thứ tự hiển thị câu hỏi của riêng lượt thi này. |
 | `options_order` | `JSON` | `NOT NULL` | Mảng lưu thứ tự ID đáp án đã đảo (giữ nguyên khi F5). |
-| `selected_option_id`| `BIGINT UNSIGNED` | `FK (question_options.id), NULLABLE` | Phương án học sinh đã chọn (kiểm tra bảo mật phải thuộc `options_order`). |
+| `selected_option_id` | `BIGINT UNSIGNED` | `NULLABLE` | ID phương án trong bộ phương án của lượt. Migration đã bỏ khóa ngoại tới phương án hiện hành để bảo toàn lựa chọn lịch sử. |
+| `question_snapshot` | `JSON` | `NULLABLE` | Bản sao câu hỏi dùng cho lượt thi. Khi nâng cấp, migration bổ sung bản chụp cho lượt đang làm. Dòng cũ thiếu bản chụp dùng dữ liệu ngân hàng còn lưu. |
+| `sync_version` | `INT UNSIGNED` | `DEFAULT 0` | Phiên bản trạng thái đáp án và cờ đánh dấu của từng câu. |
 | `is_flagged` | `BOOLEAN` | `DEFAULT 0` | Đánh dấu cờ xem lại. |
 | `max_score` | `DECIMAL(5,2)` | `NOT NULL` | Điểm tối đa của câu này. |
 | `is_correct` | `BOOLEAN` | `NULLABLE` | `1` nếu đúng, `0` nếu sai. |
@@ -619,6 +697,7 @@ users ||--o{ decks : "tự ôn tập"
 | `violation_type` | `ENUM` | `NOT NULL` | `'tab_switch'`, `'window_blur'`, `'exit_fullscreen'`, `'copy_paste'`. |
 | `details` | `VARCHAR(255)` | `NULLABLE` | Mô tả chi tiết hành vi vi phạm. |
 | `detected_at` | `DATETIME` | `DEFAULT CURRENT_TIMESTAMP`| Thời điểm phát hiện hành vi. |
+| `created_at` / `updated_at` | `TIMESTAMP` | `NULLABLE` | Thời điểm tạo và cập nhật. |
 
 ---
 
@@ -660,6 +739,7 @@ actor "Quản trị viên\n(Admin)" as Admin
 actor "Giáo viên\n(Teacher)" as Teacher
 actor "Học sinh / Sinh viên\n(Student)" as Student
 actor "Người dùng\n(User)" as User
+actor "Khách đăng ký" as Guest
 
 Admin --|> User
 Teacher --|> User
@@ -669,7 +749,9 @@ rectangle "Hệ thống Quản lý Ngân hàng Câu hỏi & Thi Trắc nghiệm 
 
     package "1. Xác thực & Quản trị vận hành" {
         usecase "Đăng nhập / Đăng xuất / Hồ sơ" as UC_Auth
-        usecase "Quản lý tài khoản & Import/Export Excel" as UC_Users
+        usecase "Đăng ký và xác minh email" as UC_Register
+        usecase "Duyệt giáo viên đã xác minh" as UC_ApproveTeacher
+        usecase "Quản lý tài khoản và nhập Excel" as UC_Users
         usecase "Quản lý danh mục Môn học chung" as UC_Subjects
         usecase "Kiểm duyệt câu hỏi lên Kho chung" as UC_Moderation
         usecase "Điều chuyển GV / Đóng khẩn cấp kỳ thi" as UC_Emergency
@@ -709,6 +791,8 @@ rectangle "Hệ thống Quản lý Ngân hàng Câu hỏi & Thi Trắc nghiệm 
     }
 }
 
+Guest --> UC_Register
+Admin --> UC_ApproveTeacher
 User --> UC_Auth
 
 Admin --> UC_Users
@@ -764,7 +848,9 @@ activate UI
 UI -> Controller : POST /api/teacher/imports/parse (file)
 activate Controller
 
-Controller -> DB : Đọc max_upload_size_kb từ SystemSetting\nLưu file gốc & INSERT document_imports (status='draft')
+Controller -> DB : Đọc max_upload_size_kb từ SystemSetting
+Controller -> Controller : Kiểm tra giới hạn tải, lưu tệp gốc trên disk local
+Controller -> DB : INSERT document_imports (status='draft')
 activate DB
 DB --> Controller : import_id
 deactivate DB
@@ -804,7 +890,7 @@ end
 Teacher -> UI : Sửa hết các câu báo lỗi, gán Chương & Độ khó, bấm "Xác nhận lưu"
 UI -> Controller : POST /api/teacher/imports/{id}/confirm\n(questions[], create_exam?)
 activate Controller
-Controller -> DB : BEGIN TRANSACTION\nINSERT questions (visibility='private'|'public')\nINSERT question_options\n[Optional] INSERT exams & exam_questions\nUPDATE document_imports SET status='completed', draft_data=NULL\nCOMMIT
+Controller -> DB : BEGIN TRANSACTION\n[Nếu tạo đề] Kiểm tra môn từng danh mục\nINSERT questions, question_options\n[Nếu tạo đề] INSERT exams, exam_questions, exam_question_snapshots\nUPDATE document_imports SET status='completed', draft_data=NULL\nCOMMIT
 Controller --> UI : 201 Created (imported_count, exam?)
 deactivate Controller
 UI --> Teacher : Thông báo hoàn tất
@@ -857,10 +943,10 @@ else Admin từ chối
 end
 
 == Luồng 2: Học sinh báo lỗi câu hỏi trong bài thi & Giáo viên phản hồi ==
-Student -> UI : Bấm "Báo lỗi câu hỏi" trong phòng thi / trang kết quả
+Student -> UI : Bấm "Báo lỗi câu hỏi" khi xem chi tiết trên trang kết quả
 UI -> API : POST /api/student/attempts/{attemptId}/report-question\n(question_id, content)
 activate API
-API -> DB : Kiểm tra question_id thuộc attempt\nINSERT INTO question_feedbacks (status = 'pending')
+API -> DB : Kiểm tra question_id thuộc attempt\nTạo hoặc cập nhật phản hồi theo (attempt_id, question_id), status = 'pending'
 API --> UI : 201 Created
 deactivate API
 
@@ -875,15 +961,50 @@ deactivate API
 
 ---
 
+## 3.4. Đăng ký giáo viên và cấp quyền đăng nhập
+
+```plantuml
+@startuml
+actor "Giáo viên" as Teacher
+actor "Quản trị viên" as Admin
+participant "API tài khoản" as API
+queue "account-mail" as Mail
+database "MySQL" as DB
+Teacher -> API : Đăng ký vai trò teacher
+API -> DB : Tạo tài khoản chờ xác minh và chờ duyệt
+API -> Mail : Xếp thư chứa mã xác minh
+API --> Teacher : 201, verification_proof
+Mail --> Teacher : Email chứa OTP
+Teacher -> API : Xác minh email bằng OTP và verification_proof
+API -> DB : Ghi email_verified_at, xóa hạn đăng ký
+API --> Teacher : 204
+Teacher -> API : Đăng nhập khi còn chờ duyệt
+API --> Teacher : 403 TEACHER_APPROVAL_PENDING
+Admin -> API : Duyệt đăng ký giáo viên
+API -> DB : Kiểm tra tài khoản hoạt động và email đã xác minh
+API -> DB : Bỏ cờ teacher_approval_pending
+Teacher -> API : Đăng nhập
+API --> Teacher : 200, bearer token
+@enduml
+```
+
 # PHẦN IV: DANH MỤC API ENDPOINTS & KIẾN TRÚC MÃ NGUỒN THỰC TẾ
 
 ## 4.1. Bảng tổng hợp các API Endpoints (`backend/routes/api.php`)
 
+Laravel liệt kê **116 mục route** bằng `php artisan route:list --path=api --json`. Mỗi mục GET gồm cả HEAD. Route cập nhật môn học qua resource gộp PUT/PATCH vào một mục. Có 14 mục xác thực, 1 mục môn học dùng chung, 25 mục admin, 55 mục giáo viên và 21 mục học viên.
+
 ### 1. Xác thực & Dùng chung (`/api/auth`, `/api/subjects`)
+* `POST /api/auth/register` — Nhận `student` hoặc `teacher`, mặc định `student`. Phản hồi 201 yêu cầu xác minh email.
+* `POST /api/auth/email/verification/resend`, `POST /api/auth/email/verification/confirm` — Gửi lại và xác nhận OTP. Xác nhận thành công trả 204.
+* `POST /api/auth/forgot-password`, `POST /api/auth/reset-password` — Yêu cầu và sử dụng liên kết đặt lại mật khẩu.
 * `POST /api/auth/login` — Đăng nhập, nhận Bearer Token Sanctum.
 * `POST /api/auth/logout` — Đăng xuất, thu hồi Token hiện tại.
 * `GET /api/auth/me` — Lấy thông tin người dùng hiện tại.
 * `PUT /api/auth/profile` — Cập nhật họ tên, ảnh đại diện.
+* `POST /api/auth/email/verification/send` — Gửi mã cho phiên đã đăng nhập.
+* `POST /api/auth/email/change/request`, `POST /api/auth/email/change/confirm` — Yêu cầu đổi email và xác nhận địa chỉ mới.
+* `POST /api/auth/sessions/revoke-others` — Thu hồi các phiên khác và giữ token hiện tại.
 * `PUT /api/auth/password` — Đổi mật khẩu cá nhân.
 * `GET /api/subjects` — Lấy danh sách môn học (dùng chung cho mọi vai trò đã đăng nhập).
 
@@ -891,11 +1012,12 @@ deactivate API
 * `GET /api/admin/dashboard/stats` — Thống kê toàn diện hệ thống, xu hướng 7 ngày, ca thi trực tiếp.
 * `GET /api/admin/users-template` — Tải file Excel mẫu import người dùng.
 * `GET|POST /api/admin/users`, `GET|PUT /api/admin/users/{id}` — CRUD người dùng.
+* `PATCH /api/admin/users/{id}/approve-teacher-registration` — Duyệt giáo viên tự đăng ký sau khi xác minh email. Danh sách người dùng có bộ lọc `teacher_approval_pending`.
 * `PATCH /api/admin/users/{id}/toggle-status` — Khóa / Mở khóa nhanh 1 tài khoản.
 * `POST /api/admin/users/bulk-status` — Khóa / Mở khóa hàng loạt tài khoản.
 * `POST /api/admin/users/{id}/reset-password` — Đặt lại mật khẩu cho người dùng.
 * `POST /api/admin/users/import` — Import danh sách người dùng từ file `.xlsx/.xls/.csv`.
-* `GET|POST|PUT|DELETE /api/admin/subjects/{id?}` — Quản lý danh mục Môn học.
+* `GET|POST /api/admin/subjects`, `GET|PUT|PATCH|DELETE /api/admin/subjects/{subject}` — Quản lý danh mục Môn học.
 * `GET /api/admin/system/classrooms` — Giám sát toàn bộ lớp học trong trường.
 * `POST /api/admin/system/classrooms/{id}/assign-teacher` — Điều chuyển giáo viên phụ trách lớp.
 * `POST /api/admin/system/exams/{id}/emergency-close` — Đóng khẩn cấp kỳ thi và chấm tự động các bài đang thi.
@@ -907,32 +1029,33 @@ deactivate API
 
 ### 3. Phân hệ Giáo viên (`/api/teacher/*` – Middleware `role:teacher,admin`)
 * `GET /api/teacher/dashboard` — Thống kê giảng dạy, lớp học, phổ điểm, thành viên chờ duyệt và báo lỗi câu hỏi.
-* `GET|POST|PUT|DELETE /api/teacher/classrooms/{id?}` — Quản lý lớp học.
+* `GET|POST /api/teacher/classrooms`, `GET|PUT|DELETE /api/teacher/classrooms/{id}` — Quản lý lớp học.
 * `PATCH /api/teacher/classrooms/{id}/members/{memberId}` — Duyệt / Chặn / Xóa học sinh khỏi lớp.
 * `POST /api/teacher/classrooms/{id}/add-students` — Thêm học sinh vào lớp theo danh sách Email/MSSV.
 * `GET /api/teacher/classrooms/{id}/gradebook` — Xem sổ điểm tổng hợp của lớp học.
 * `GET /api/teacher/classrooms/{id}/gradebook/export` — Xuất sổ điểm lớp học ra Excel.
-* `GET|POST|PUT|DELETE /api/teacher/categories/{id?}` — Quản lý cây danh mục Chương/Bài.
-* `GET|POST|PUT|DELETE /api/teacher/questions/{id?}` — Quản lý câu hỏi ngân hàng.
+* `GET|POST /api/teacher/categories`, `PUT|DELETE /api/teacher/categories/{id}` — Quản lý cây danh mục Chương/Bài.
+* `GET|POST /api/teacher/questions`, `GET|PUT|DELETE /api/teacher/questions/{id}` — Quản lý câu hỏi ngân hàng.
 * `POST /api/teacher/questions/{id}/duplicate` — Nhân bản câu hỏi về kho cá nhân.
 * `POST /api/teacher/questions/{id}/request-public` — Đề xuất / Rút đề xuất câu hỏi lên kho chung.
 * `POST /api/teacher/questions/bulk-update` — Cập nhật hàng loạt câu hỏi.
 * `POST /api/teacher/questions/bulk-delete` — Xóa / Ẩn hàng loạt câu hỏi.
 * `GET /api/teacher/question-feedbacks` & `PUT /api/teacher/question-feedbacks/{id}/reply` — Xem và trả lời báo lỗi câu hỏi.
-* `GET /api/teacher/imports`, `GET /api/teacher/imports/{id}`, `PUT /api/teacher/imports/{id}/draft`, `POST /api/teacher/imports/parse`, `POST /api/teacher/imports/{id}/confirm`, `DELETE /api/teacher/imports/{id}` — Luồng bóc tách Word/PDF và quản lý bản nháp.
-* `GET|POST|PUT|DELETE /api/teacher/exams/{id?}` — Quản lý kỳ thi.
+* `GET /api/teacher/imports/{id}/file` — Tải tệp nguồn với token và kiểm tra chủ bản nhập hoặc admin.
+* `GET /api/teacher/imports`, `GET /api/teacher/imports/{id}`, `PUT /api/teacher/imports/{id}/draft`, `POST /api/teacher/imports/parse`, `POST /api/teacher/imports/{id}/confirm`, `DELETE /api/teacher/imports/{id}` — Luồng bóc tách Word/PDF và quản lý bản nháp. Khi xác nhận kèm `create_exam`, lỗi khác môn trả 422 ở `questions.{i}.category_id` và bản nhập vẫn là `draft`. Nhập riêng ngân hàng cho phép nhiều môn.
+* `GET|POST /api/teacher/exams`, `GET|PUT|DELETE /api/teacher/exams/{id}` — Quản lý kỳ thi.
 * `GET /api/teacher/exams/{id}/preview` — Xem thử đề thi (rút ngẫu nhiên từ ma trận hoặc đề cố định).
 * `POST /api/teacher/exams/{id}/duplicate` — Nhân bản đề thi.
-* `PUT /api/teacher/exams/{id}/questions` — Cập nhật câu hỏi cho đề cố định.
-* `POST /api/teacher/exams/matrix/check` & `PUT /api/teacher/exams/{id}/matrix` — Kiểm tra và lưu cấu hình ma trận đề thi.
+* `PUT /api/teacher/exams/{id}/questions` — Cập nhật câu hỏi cho đề cố định. Câu khác môn trả 422 ở `questions.{i}.question_id`. Luồng phát hành cũng kiểm tra lại cấu trúc của bản nháp.
+* `POST /api/teacher/exams/matrix/check` & `PUT /api/teacher/exams/{id}/matrix` — Kiểm tra số lượng câu khả dụng và lưu ma trận. API kiểm tra thử nhận thêm `subject_id` tùy chọn. Khi lưu, máy chủ luôn lấy môn từ đề và trả 422 ở `matrices.{i}.category_id` nếu danh mục khác môn.
 * `POST /api/teacher/exams/{id}/publish` & `POST /api/teacher/exams/{id}/close` — Phát hành và đóng kỳ thi.
-* `GET /api/teacher/exams/{id}/report/{overview|distribution|items}` — Báo cáo thống kê, phổ điểm và Item Analysis.
+* `GET /api/teacher/exams/{id}/report/overview`, `GET /api/teacher/exams/{id}/report/distribution`, `GET /api/teacher/exams/{id}/report/items` — Báo cáo thống kê, phổ điểm và Item Analysis.
 * `POST /api/teacher/exams/{id}/sync-difficulty` — Đồng bộ độ khó thực tế $p$ về ngân hàng câu hỏi.
 * `GET /api/teacher/exams/{id}/attempts` & `GET /api/teacher/exams/{id}/attempts/{attemptId}` — Danh sách lượt thi và chi tiết bài làm + log vi phạm.
 * `POST /api/teacher/exams/{id}/attempts/{attemptId}/add-time` — Cộng thêm giờ làm bài cho thí sinh đang thi.
 * `POST /api/teacher/exams/{id}/attempts/{attemptId}/force-submit` — Thu bài cưỡng chế.
 * `DELETE /api/teacher/exams/{id}/attempts/{attemptId}/reset` — Hủy lượt thi lỗi để thí sinh làm lại.
-* `GET /api/teacher/exams/{id}/monitor` — Giám sát phòng thi theo thời gian thực.
+* `GET /api/teacher/exams/{id}/monitor` — Trả trạng thái các lượt đang làm tại thời điểm yêu cầu.
 * `GET /api/teacher/exams/{id}/export` — Xuất bảng điểm kỳ thi ra Excel.
 
 ### 4. Phân hệ Học sinh (`/api/student/*` – Middleware `role:student`)
@@ -948,7 +1071,7 @@ deactivate API
 * `POST /api/student/attempts/{id}/report-question` — Báo lỗi câu hỏi trong lượt thi.
 * `GET /api/student/practice/mistakes` — Xem Sổ tay câu hỏi sai (Mistake Notebook).
 * `POST /api/student/practice/parse-file` — Bóc tách file `.docx`/`.pdf` để tạo bộ đề tự ôn tập.
-* `GET|POST /api/student/practice/decks`, `GET|DELETE /api/student/practice/decks/{id}`, `POST /api/student/practice/decks/{id}/submit` — Quản lý và làm bài trên bộ đề tự ôn tập cá nhân.
+* `GET|POST /api/student/practice/decks`, `GET|PUT|DELETE /api/student/practice/decks/{id}`, `POST /api/student/practice/decks/{id}/submit` — Quản lý và làm bài trên bộ đề tự ôn tập cá nhân.
 
 ---
 
@@ -959,13 +1082,14 @@ deactivate API
   * `layouts/AppLayout.jsx`: Giao diện khung quản trị/học tập chia menu động theo từng vai trò (`admin`, `teacher`, `student`), hỗ trợ skip-link và ngăn kéo điều hướng trên mobile/tablet.
   * `components/ui/` (`PageHeader.jsx`, `SectionCard.jsx`, `StatCard.jsx`, `NoticeBanner.jsx`, `IconTile.jsx`, `InitialsAvatar.jsx`) & `components/{BrandLogo,DateTimeField,QuestionPalette,HomeRedirect}.jsx`: Bộ thành phần giao diện dùng chung đồng nhất trên toàn ứng dụng.
   * `components/RoleGuard.jsx`: Kiểm soát quyền truy cập route theo trạng thái đăng nhập và mảng `roles`.
-  * `components/MathContent.jsx`: Làm sạch HTML bằng `DOMPurify` và kết xuất công thức toán học `$...$`, `$$...$$`, `\(...\)`, `\[...\]` bằng `KaTeX`.
+  * `components/MathContent.jsx`: Kết xuất công thức `$...$` và `$$...$$` bằng KaTeX, sau đó làm sạch HTML bằng DOMPurify trước khi hiển thị.
   * `components/import/{ExamReviewCard,ExamTextEditor}.jsx` & `utils/examTextParser.js`: Bộ thẻ rà soát câu hỏi tương tác, trình soạn thảo văn bản đề thi trực tiếp trên nền CodeMirror 6 và bộ phân tích/đồng bộ hai chiều thời gian thực.
+* **Tài khoản (`pages/auth/`).** `RegisterPage.jsx` cho chọn vai trò, `AccountRecoveryPage.jsx` phục vụ xác minh email và khôi phục mật khẩu. `ProfilePage.jsx` hỗ trợ đổi email, đổi mật khẩu và thu hồi phiên khác.
 * **Các trang Quản trị viên (`pages/admin/`):**
   * `AdminDashboardPage.jsx`: Biểu đồ xu hướng thi 7 ngày, phân bố trạng thái bài thi, giám sát ca thi trực tiếp.
-  * `UsersPage.jsx`: Quản lý tài khoản, khóa/mở khóa hàng loạt, đặt lại mật khẩu, tải mẫu và import Excel.
+  * `UsersPage.jsx`: Duyệt giáo viên đã xác minh email, quản lý tài khoản, khóa/mở khóa hàng loạt, đặt lại mật khẩu, tải mẫu và import Excel.
   * `SubjectsPage.jsx`: Quản lý danh mục môn học.
-  * `AdminSystemPage.jsx`: 4 tab chuyên biệt gồm Kiểm duyệt câu hỏi kho chung, Giám sát lớp học & Đóng đề khẩn cấp, Nhật ký an ninh (`Audit Logs`), và Cấu hình tham số hệ thống.
+  * `AdminSystemPage.jsx`: 4 tab chuyên biệt gồm Kiểm duyệt câu hỏi kho chung, Lớp học toàn trường, Nhật ký an ninh (`Audit Logs`), và Cấu hình tham số hệ thống.
 * **Các trang Giáo viên (`pages/teacher/`):**
   * `TeacherDashboardPage.jsx`: Tổng quan giảng dạy, biểu đồ phổ điểm, duyệt nhanh học sinh và trả lời phản hồi câu hỏi.
   * `ClassroomsPage.jsx`: Quản lý lớp học, thành viên, cấu hình duyệt tự động/thủ công và xem/xuất **Sổ điểm tổng hợp (Gradebook)**.
@@ -976,9 +1100,9 @@ deactivate API
 * **Các trang Học sinh (`pages/student/`):**
   * `StudentDashboardPage.jsx`: Góc học tập cá nhân, biểu đồ tiến bộ điểm số, danh sách kỳ thi đang mở và lịch sử báo lỗi câu hỏi.
   * `StudentClassroomsPage.jsx` & `StudentExamsPage.jsx`: Tham gia lớp bằng mã, tìm đề thi bằng mã phòng thi, xem lịch sử các lượt làm bài và điểm tổng kết theo `grading_method`.
-  * `ExamRoomPage.jsx`: Giao diện phòng thi toàn màn hình độc lập, đồng hồ đếm ngược, bảng câu hỏi, tự động lưu, cảnh báo gian lận và nút báo lỗi câu hỏi.
-  * `ExamResultPage.jsx`: Hiển thị kết quả, đáp án và lời giải chi tiết theo chính sách `review_mode`.
-  * `StudentPracticePage.jsx`: Tự tạo đề ôn tập từ file Word/PDF, làm bài luyện tập có đảo câu/đáp án và ôn tập trên **Sổ tay câu hỏi sai (Mistake Notebook)**.
+  * `ExamRoomPage.jsx`: Giao diện phòng thi toàn màn hình độc lập, đồng hồ đếm ngược, bảng câu hỏi, tự động lưu có kiểm soát phiên bản và cảnh báo gian lận.
+  * `ExamResultPage.jsx`: Hiển thị kết quả theo `review_mode`. Khi xem được chi tiết, học viên có thể gửi báo lỗi cho từng câu.
+  * `StudentPracticePage.jsx`: Tự tạo đề ôn tập từ file Word/PDF, làm bài luyện tập có đảo câu/đáp án và ôn tập trên **Sổ tay câu hỏi sai (Mistake Notebook)**. Trình chỉnh sửa bộ đề hỗ trợ sửa văn bản có cấu trúc, giữ số trang nguồn và báo lỗi cú pháp trước khi áp dụng.
 
 ---
 
@@ -988,36 +1112,22 @@ deactivate API
 
 | Hạng mục | Thiết kế ban đầu (`t_i_li_u_thi_t_k_h_th_ng_thi_tr_c_nghi_m.md`) | Hiện trạng triển khai thực tế (`tai_lieu_thiet_ke_he_thong_cap_nhat.md`) |
 | :--- | :--- | :--- |
-| **Số lượng bảng CSDL** | 15 bảng. | **18 bảng** (bổ sung `question_feedbacks`, `student_practice_decks`, `system_settings`) và mở rộng cột trên 4 bảng (`classrooms.require_approval`, `questions.visibility`, `questions.tags`, `document_imports.draft_data`, `exams.description`, `exams.grading_method`). |
+| **Số lượng bảng CSDL** | 15 bảng. | **20 bảng nghiệp vụ**. Năm bảng bổ sung là `question_feedbacks`, `student_practice_decks`, `system_settings`, `account_email_codes` và `exam_question_snapshots`. |
 | **Bóc tách Word/PDF** | Bóc tách 1 lần, duyệt trực tiếp trên React State rồi lưu ngay. | Hỗ trợ chuyển đổi công thức toán Word OMML (`m:oMath`) sang LaTeX (`OmmlToLatexConverter`); đọc bảng đáp án Word ngang/dọc; tự động xử lý ảnh neo đầu dòng tiêu đề câu hỏi và đoạn dẫn/ảnh ngữ cảnh dùng chung; giao diện **Split-Screen đồng bộ hai chiều thời gian thực** (Thẻ câu hỏi + trình soạn thảo CodeMirror 6 + `Drawer` xem file gốc); hỗ trợ **lưu nháp (`draft_data`)** nhiều lần và giữ số trang PDF (`source_page`). |
 | **Ngân hàng câu hỏi** | Kho câu hỏi chung một cấp độ hiển thị. | **Ngân hàng 2 tầng**: Kho cá nhân (`private`) và Kho chung toàn trường (`public`) có quy trình đề xuất (`pending_public`) và Admin kiểm duyệt; hỗ trợ gắn `tags`, nhân bản, sửa/xóa hàng loạt. |
 | **Thuật toán Ma trận đề** | Rút ngẫu nhiên từng dòng theo `category_id` và `difficulty`. | Hỗ trợ rút đệ quy cả danh mục con (`getAllDescendantIds()`); **ưu tiên rút từ nhánh hẹp/ít câu trước (`orderedRows`)** để chống xung đột và trùng câu hỏi khi ma trận có cả chương cha và bài con. |
 | **Quản lý Lớp học & Điểm số** | Chỉ xuất điểm từng đề thi đơn lẻ. | Bổ sung **Sổ điểm tổng hợp toàn lớp (`GradebookService`)** quy đổi thang 10 theo `grading_method` (`highest`, `latest`, `average`), tính trung bình các bài đã thi và trung bình tích lũy, xuất Excel sổ điểm lớp. |
 | **Giám sát & Phân tích Đề thi** | Xem phổ điểm và tỉ lệ đúng/sai cơ bản. | Bổ sung Trung vị, Độ lệch chuẩn, Chỉ số phân biệt $D$ (27% nhóm đầu/cuối), đánh giá phương án nhiễu, **đồng bộ ngược độ khó thực tế $p$ vào Ngân hàng câu hỏi**, và bộ công cụ can thiệp ca thi (Cộng giờ, Thu bài cưỡng chế, Hủy lượt thi lỗi). |
-| **Phân hệ Học sinh** | Làm bài thi và xem kết quả. | Bổ sung **Góc học tập (`StudentDashboardPage`)**, **Báo lỗi câu hỏi trong bài thi**, **Sổ tay câu hỏi sai (Mistake Notebook)** và **Tự tạo bộ đề ôn tập từ file Word/PDF cá nhân (`StudentPracticePage`)**. |
-| **Quản trị Hệ thống (Admin)** | Quản lý tài khoản và môn học. | Bổ sung trung tâm **Kiểm duyệt & Cấu hình (`AdminSystemPage`)**: duyệt câu hỏi kho chung, điều chuyển giáo viên lớp học, đóng khẩn cấp kỳ thi, nhật ký an ninh hợp nhất (`Audit Logs`) và cấu hình tham số động (`SystemSetting`). |
+| **Phân hệ Học sinh** | Làm bài thi và xem kết quả. | Bổ sung **Góc học tập (`StudentDashboardPage`)**, **Báo lỗi câu hỏi từ trang kết quả**, **Sổ tay câu hỏi sai (Mistake Notebook)** và **Tự tạo bộ đề ôn tập từ file Word/PDF cá nhân (`StudentPracticePage`)**. |
+| **Quản trị Hệ thống (Admin)** | Quản lý tài khoản và môn học. | Bổ sung trung tâm **Kiểm duyệt & Cấu hình (`AdminSystemPage`)**: duyệt câu hỏi kho chung, điều chuyển giáo viên lớp học, nhật ký an ninh hợp nhất (`Audit Logs`) và cấu hình tham số động (`SystemSetting`). |
 
 ---
 
-## 5.2. Độ phủ Kiểm thử Tự động (Automated Testing Coverage)
+## 5.2. Kiểm thử tự động
 
-Dự án được trang bị bộ kiểm thử tự động gồm **90 kịch bản kiểm thử (670 assertions)** trong `backend/tests/` (cùng kiểm tra tĩnh `npm run lint` đạt 0 lỗi trên 46 tệp nguồn và `npm run build` đạt 3.606 module ở `frontend/`):
-
-* **Unit Tests (`backend/tests/Unit/` — 40 tests):**
-  * `DocxExtractorTest` (10 tests): Kiểm tra đọc XML `.docx`, giữ thứ tự đoạn văn/bảng biểu/bảng lồng nhau, nhận diện gạch chân, màu chữ, kế thừa in đậm từ Style, xuống dòng, tab, trích xuất hình ảnh, tự động dời ảnh nổi neo ở đầu tiêu đề câu hỏi (`relocateLeadingHeadingImages`) và xử lý file lỗi.
-  * `OmmlToLatexConverterTest` (3 tests): Kiểm tra chuyển đổi biểu thức toán học Word OMML (`m:oMath`) sang cú pháp LaTeX `$...$` (phân số, căn thức, lũy thừa/chỉ số dưới, ma trận, ký hiệu giải tích/hình học) và tích hợp trực tiếp trong luồng đọc `.docx`.
-  * `PdfExtractorTest` (3 tests): Kiểm tra trích xuất văn bản theo từng trang (`source_page`), giữ thứ tự trang kể cả trang trắng, phát hiện PDF scan không có lớp văn bản (yêu cầu OCR) và PDF hỏng.
-  * `QuestionTextParserTest` (23 tests): Kiểm tra nhận diện câu hỏi, đáp án đánh dấu `*`, 3 quy cách đáp án in đậm (nhãn, nội dung, toàn phần) vs. in đậm cục bộ một phần, bảng đáp án cuối bài dạng văn bản và dạng bảng Word ngang/dọc, tách ảnh đầu dòng và đoạn dẫn ngữ cảnh dùng chung (`Dùng ngữ liệu...`, ảnh độc lập cuối câu trước) sang câu kế tiếp, phát hiện trùng số thứ tự câu hỏi, và kiểm tra đầy đủ các lỗi cú pháp câu hỏi.
-  * `ExampleTest` (1 test): Kiểm tra khởi tạo môi trường Unit test.
-* **Feature Tests (`backend/tests/Feature/` — 50 tests):**
-  * `AuthRbacTest` (5 tests): Kiểm tra đăng nhập, chặn tài khoản bị khóa, phân quyền RBAC giữa Admin/Teacher/Student, tham gia lớp học bằng mã.
-  * `ImportConfirmTest` (1 test) & `ImportParsingTest` (8 tests): Kiểm tra toàn bộ vòng đời tải file Word/PDF, lưu nháp, mở lại bản nháp giữ nguyên `source_page`, xác nhận lưu câu hỏi/đề thi cố định, và luồng học sinh tự tạo đề ôn tập từ file.
-  * `MatrixExamTest` (2 tests): Kiểm tra tính khả dụng của ma trận và rút đề ngẫu nhiên đúng số lượng.
-  * `AttemptFlowTest` (4 tests): Kiểm tra bắt đầu làm bài (ẩn `is_correct`), khôi phục phiên thi khi F5, đồng bộ đáp án (`sync-answers`), nộp bài chấm điểm và tự động đình chỉ khi vi phạm quy chế vượt ngưỡng.
-  * `StatisticsTest` (1 test): Kiểm tra tính toán thống kê tổng quan, phổ điểm và phân tích câu hỏi Item Analysis ($p$, $D$).
-  * `SystemRegressionTest` (10 tests): Kiểm tra bảo mật câu hỏi `private`/`pending_public` giữa các giáo viên, khóa bài thi khi đóng đề hoặc đóng khẩn cấp, ẩn điểm khi `review_mode = no_review`, chống trùng câu hỏi ma trận cha-con, thời gian ân hạn (`grace_period_seconds`), sổ tay câu sai sau khi đóng đề và đặt lại mật khẩu.
-  * `BusinessRulesRegressionTest` (18 tests): Kiểm tra toàn diện các quy tắc nghiệp vụ cốt lõi: luồng duyệt thành viên lớp học (`pending`/`approved`/`blocked`), sổ điểm lớp học (`GradebookService`) và xuất Excel, đề xuất & Admin duyệt/từ chối câu hỏi kho chung, nhân bản đề thi, can thiệp phòng thi (`add-time`, `force-submit`, `reset`), tự động thu bài hết giờ (`exams:auto-submit-expired`), đồng bộ độ khó thực tế $p$ về ngân hàng câu hỏi, và bộ đề tự ôn tập của học sinh.
-  * `ExampleTest` (1 test): Kiểm tra khởi tạo HTTP Feature test.
+- **Backend.** Chạy PHPUnit trong `backend/` với database riêng `doan2_exam_test`. Nhóm Unit kiểm tra bộ bóc tách Word/PDF, công thức OMML và cú pháp câu hỏi. Nhóm Feature kiểm tra phân quyền, xác minh và duyệt tài khoản, nhập đề, sinh ma trận, thời gian thi, bản chụp, phiên bản đáp án, chính sách xem kết quả và thống kê.
+- **Frontend.** Từ `frontend/`, chạy `node --test tests/practiceExamText.test.js` cho trình soạn thảo đề tự luyện, `npm run lint` để kiểm tra tĩnh và `npm run build` để đóng gói SPA. Workflow CI hiện chạy lint và build cho frontend.
+- Số bài đạt, số assertions và giới hạn kiểm chứng của đợt 07/12/2026 được ghi trong [báo cáo rà soát](bao_cao_du_an_ra_soat_2026_12_07.md).
 
 ---
 

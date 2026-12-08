@@ -562,4 +562,116 @@ class BusinessRulesRegressionTest extends TestCase
         $this->deleteJson("/api/student/practice/decks/{$deckId}")->assertOk();
         $this->assertCount(0, Storage::disk('public')->allFiles('questions'));
     }
+
+    private function draftImport(): DocumentImport
+    {
+        return DocumentImport::create([
+            'uploaded_by' => $this->teacher->id, 'original_filename' => 'test.docx',
+            'file_path' => 'imports/test.docx', 'file_type' => 'docx', 'status' => 'draft',
+        ]);
+    }
+
+    private function importedExamSettings(): array
+    {
+        return [
+            'title' => 'Imported exam', 'subject_id' => $this->exam->subject_id, 'duration_minutes' => 30,
+            'start_time' => now()->subMinute()->toIso8601String(), 'end_time' => now()->addDay()->toIso8601String(),
+        ];
+    }
+
+    private function otherCategory(): QuestionCategory
+    {
+        $subject = Subject::create(['code' => 'OTHER', 'name' => 'Other subject']);
+
+        return QuestionCategory::create(['subject_id' => $subject->id, 'created_by' => $this->teacher->id, 'name' => 'Other chapter']);
+    }
+
+    public function test_imported_exam_freezes_the_confirmed_paper_before_the_first_attempt(): void
+    {
+        Sanctum::actingAs($this->teacher);
+        $import = $this->draftImport();
+        $payload = $this->questionPayload() + ['explanation' => 'Original reasoning'];
+        $examId = $this->postJson("/api/teacher/imports/{$import->id}/confirm", [
+            'questions' => [$payload], 'create_exam' => $this->importedExamSettings(),
+        ])->assertCreated()->assertJsonPath('exam.status', 'published')->json('exam.id');
+        $question = $import->questions()->sole();
+        $this->assertDatabaseHas('exam_question_snapshots', ['exam_id' => $examId, 'question_id' => $question->id]);
+        $options = $question->options()->orderBy('sort_order')->get();
+        $edit = $payload;
+        $edit['content'] = 'Changed stem';
+        $edit['explanation'] = 'Changed reasoning';
+        $edit['options'] = $options->map(fn ($o, $i) => [
+            'id' => $o->id, 'label' => $o->label, 'content' => 'Changed '.$o->label, 'is_correct' => $i === 1,
+        ])->all();
+        $this->putJson("/api/teacher/questions/{$question->id}", $edit)->assertOk();
+
+        Sanctum::actingAs($this->student);
+        $paper = $this->postJson("/api/student/exams/{$examId}/start")->assertOk()
+            ->assertJsonPath('questions.0.content', $payload['content'])->assertJsonMissingPath('questions.0.options.0.is_correct');
+        $this->assertEqualsCanonicalizing(array_column($payload['options'], 'content'), array_column($paper->json('questions.0.options'), 'content'));
+        $attemptId = $paper->json('attempt_id');
+        $this->postJson("/api/student/attempts/{$attemptId}/submit", [
+            'answers' => [['question_id' => $question->id, 'selected_option_id' => $options->first()->id]],
+        ])->assertOk()->assertJsonPath('result.total_score', 10);
+        $this->getJson("/api/student/attempts/{$attemptId}/result")->assertOk()
+            ->assertJsonPath('questions.0.content', $payload['content'])
+            ->assertJsonPath('questions.0.explanation', 'Original reasoning')->assertJsonPath('questions.0.is_correct', true);
+    }
+
+    public function test_mixed_subject_import_keeps_draft_intact_and_still_allows_bank_only_import(): void
+    {
+        Sanctum::actingAs($this->teacher);
+        $import = $this->draftImport();
+        $questions = [$this->questionPayload(), array_replace($this->questionPayload(), ['category_id' => $this->otherCategory()->id])];
+        $url = "/api/teacher/imports/{$import->id}/confirm";
+        $this->postJson($url, ['questions' => $questions, 'create_exam' => $this->importedExamSettings()])
+            ->assertUnprocessable()->assertJsonValidationErrors('questions.1.category_id');
+        $this->assertSame('draft', $import->fresh()->status);
+        $this->assertSame(0, $import->questions()->count());
+        $this->assertSame(0, $import->exams()->count());
+        $this->postJson($url, ['questions' => $questions])->assertCreated()->assertJsonPath('imported_count', 2);
+        $this->assertDatabaseCount('exam_question_snapshots', 0);
+    }
+
+    public function test_fixed_exam_rejects_other_subject_on_save_and_on_publishing_a_legacy_draft(): void
+    {
+        Sanctum::actingAs(User::factory()->create(['role' => 'admin']));
+        $this->exam->update(['status' => 'draft']);
+        $url = "/api/teacher/exams/{$this->exam->id}";
+        $valid = ['question_id' => $this->question->id, 'score' => 1];
+        $this->putJson($url.'/questions', ['questions' => [$valid]])->assertOk();
+        $other = $this->question->replicate();
+        $other->category_id = $this->otherCategory()->id;
+        $other->save();
+        $previousId = $this->exam->examQuestions()->sole()->id;
+        $this->putJson($url.'/questions', ['questions' => [$valid, ['question_id' => $other->id, 'score' => 2]]])
+            ->assertUnprocessable()->assertJsonValidationErrors('questions.1.question_id');
+        $this->assertEquals($previousId, $this->exam->examQuestions()->sole()->id);
+        $this->exam->examQuestions()->create(['question_id' => $other->id, 'score' => 2, 'order_index' => 2]);
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('exam_questions.0.question.category.subject_id', $this->exam->subject_id)
+            ->assertJsonPath('exam_questions.1.question.category.subject_id', $other->category->subject_id);
+        $this->postJson($url.'/publish')->assertUnprocessable()->assertJsonValidationErrors('questions.1.question_id');
+        $this->assertSame('draft', $this->exam->fresh()->status);
+    }
+
+    public function test_matrix_subject_is_checked_on_preflight_save_and_publish(): void
+    {
+        Sanctum::actingAs($this->teacher);
+        $this->exam->update(['exam_type' => 'matrix', 'status' => 'draft']);
+        $url = "/api/teacher/exams/{$this->exam->id}";
+        $row = ['category_id' => $this->question->category_id, 'difficulty' => 'remember', 'question_count' => 1, 'score_per_question' => 1];
+        $other = array_replace($row, ['category_id' => $this->otherCategory()->id]);
+        $this->postJson('/api/teacher/exams/matrix/check', ['matrices' => [$row]])->assertOk()->assertJsonPath('is_valid', true);
+        $this->putJson($url.'/matrix', ['matrices' => [$row]])->assertOk();
+        $id = $this->exam->matrices()->sole()->id;
+        $this->postJson('/api/teacher/exams/matrix/check', ['subject_id' => $this->exam->subject_id, 'matrices' => [$row, $other]])
+            ->assertUnprocessable()->assertJsonValidationErrors('matrices.1.category_id');
+        $this->putJson($url.'/matrix', ['matrices' => [$row, $other]])
+            ->assertUnprocessable()->assertJsonValidationErrors('matrices.1.category_id');
+        $this->assertSame($id, $this->exam->matrices()->sole()->id);
+        $this->exam->matrices()->create($other);
+        $this->postJson($url.'/publish')->assertUnprocessable()->assertJsonValidationErrors('matrices.1.category_id');
+        $this->assertSame('draft', $this->exam->fresh()->status);
+    }
 }

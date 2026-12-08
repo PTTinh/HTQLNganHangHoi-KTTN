@@ -6,7 +6,7 @@ This is a Vietnamese question-bank and online examination system with admin, tea
 
 - `backend/`: Laravel 12 REST API, PHP 8.2+, Eloquent, MySQL, Sanctum bearer-token authentication.
 - `frontend/`: React 19 JavaScript application, Vite 8, Ant Design, React Router, Zustand, Axios, Recharts, CodeMirror 6 (`@uiw/react-codemirror`), KaTeX, DOMPurify, and `docx-preview`.
-- `docs/t_i_li_u_thi_t_k_h_th_ng_thi_tr_c_nghi_m.md` and `docs/tai_lieu_thiet_ke_he_thong_cap_nhat.md`: baseline and updated system design documents. `docs/bao_cao_du_an_ra_soat_2026_11_06.md` contains the architecture, UML, and verification review report, and `docs/HUONG_DAN_DEPLOY_CPANEL_CICD.md` covers cPanel + GitHub Actions deployment. Consult them for domain context; check the implementation before assuming a feature or contract exists.
+- `docs/t_i_li_u_thi_t_k_h_th_ng_thi_tr_c_nghi_m.md` and `docs/tai_lieu_thiet_ke_he_thong_cap_nhat.md`: baseline and updated system design documents. `docs/bao_cao_du_an_ra_soat_2026_12_07.md` records the latest review and verification results, `docs/bao_cao_du_an_ra_soat_2026_11_06.md` records the November review, and `docs/HUONG_DAN_DEPLOY_CPANEL_CICD.md` covers cPanel + GitHub Actions deployment. Consult them for domain context; check the implementation before assuming a feature or contract exists.
 - The READMEs inside both applications are framework templates rather than project setup guides.
 
 ## Code map
@@ -52,10 +52,10 @@ Vite defaults to port 5173 and proxies `/api` and `/storage` to `http://127.0.0.
 
 ## Verification
 
-- For frontend changes, run `npm run lint` and `npm run build` in `frontend/`. There is currently no frontend test script.
+- For frontend changes, run `npm run lint` and `npm run build` in `frontend/`. Run `node --test tests/practiceExamText.test.js` in `frontend/` to check the practice editor parser.
 - For backend changes, run relevant tests with `php artisan test --filter=TestClassName` in `backend/`; use `composer test` for the complete backend suite.
 - `backend/phpunit.xml` configures MySQL at `127.0.0.1:3306` with the dedicated database `doan2_exam_test`. Feature tests use database migrations and can reset the configured database. Verify that testing resolves to the dedicated test database before running them; never point them at application data.
-- Existing feature coverage includes authentication/RBAC, account email security, attempts, matrix exams, import parsing and confirmation, statistics, and system/security/business-rule regressions. Unit coverage includes question-text parsing, DOCX extraction, PDF extraction, and OMML-to-LaTeX conversion (132 tests, 1,078 assertions across 16 test suites).
+- Existing feature coverage includes authentication/RBAC, account email security, attempts, matrix exams, import parsing and confirmation, statistics, and system/security/business-rule regressions. Unit coverage includes question-text parsing, DOCX extraction, PDF extraction, and OMML-to-LaTeX conversion.
 - For PHP formatting, use `vendor/bin/pint --dirty` from `backend/` only when its scope matches the task; in a dirty worktree, prefer passing the specific changed PHP files to Pint.
 - Add focused regression coverage for behavioral changes to permissions, parsing, grading, and exam state. Report checks actually run and any unavailable prerequisites.
 

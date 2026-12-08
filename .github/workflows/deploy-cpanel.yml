@@ -11,6 +11,11 @@ on:
       - master
   workflow_dispatch:
     inputs:
+      manual_upload:
+        description: 'Chỉ tạo gói tải lên bằng cPanel File Manager'
+        required: false
+        default: false
+        type: boolean
       run_seed:
         description: 'Chạy php artisan db:seed --force sau khi migrate (chỉ dùng lần đầu khởi tạo dữ liệu mẫu)'
         required: false
@@ -103,10 +108,10 @@ jobs:
           retention-days: 3
 
   # ============================================================================
-  # JOB 2: ĐÓNG GÓI PRODUCTION & TỰ ĐỘNG DEPLOY LÊN CPANEL (SSH/RSYNC HOẶC FTP)
+  # JOB 2: ĐÓNG GÓI PRODUCTION CHO FILE MANAGER, SSH HOẶC FTP
   # ============================================================================
   deploy-cpanel:
-    name: Deploy to cPanel
+    name: Package & Deploy to cPanel
     needs: test-and-build
     runs-on: ubuntu-latest
     if: >-
@@ -155,6 +160,7 @@ jobs:
             --exclude='/tests' \
             --exclude='/node_modules' \
             --exclude='/public/storage' \
+            --exclude='/bootstrap/cache/*.php' \
             --exclude='/storage/logs/*.log' \
             --exclude='/storage/framework/cache/data/*' \
             --exclude='/storage/framework/sessions/*' \
@@ -172,22 +178,48 @@ jobs:
             cp backend/public/robots.txt deploy_bundle/web-root/robots.txt
           fi
 
+      - name: Create Archives for cPanel File Manager
+        run: |
+          mkdir -p cpanel-release
+          # Runtime storage belongs to the existing installation.
+          tar --exclude='./storage' -czf cpanel-release/backend.tar.gz -C deploy_bundle/exam_app/backend .
+          tar -czf cpanel-release/web-root.tar.gz -C deploy_bundle/web-root .
+
+      - name: Upload cPanel Release Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpanel-release
+          path: cpanel-release/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Check Configured Deployment Mode
         id: mode
         env:
+          MANUAL_UPLOAD: ${{ inputs.manual_upload || false }}
+          CPANEL_DEPLOY_MODE: ${{ vars.CPANEL_DEPLOY_MODE || 'auto' }}
           SSH_HOST: ${{ secrets.SSH_HOST || secrets.CPANEL_SSH_HOST }}
           FTP_SERVER: ${{ secrets.CPANEL_FTP_SERVER }}
         run: |
-          if [ -n "$SSH_HOST" ]; then
+          if [ "$MANUAL_UPLOAD" = 'true' ] || [ "$CPANEL_DEPLOY_MODE" = 'manual' ]; then
+            echo "deploy_mode=manual" >> "$GITHUB_OUTPUT"
+          elif [ "$CPANEL_DEPLOY_MODE" != 'auto' ]; then
+            echo "::error::CPANEL_DEPLOY_MODE phải là auto hoặc manual."
+            exit 1
+          elif [ -n "$SSH_HOST" ]; then
             echo "deploy_mode=ssh" >> "$GITHUB_OUTPUT"
             echo "Deploying via SSH + Rsync..."
           elif [ -n "$FTP_SERVER" ]; then
             echo "deploy_mode=ftp" >> "$GITHUB_OUTPUT"
             echo "Deploying via FTP/FTPS..."
           else
-            echo "deploy_mode=none" >> "$GITHUB_OUTPUT"
-            echo "::warning::Chưa cấu hình GitHub Secrets (SSH_HOST/CPANEL_SSH_HOST hoặc CPANEL_FTP_SERVER). Đã hoàn tất đóng gói bundle nhưng bỏ qua bước đẩy lên server."
+            echo "deploy_mode=manual" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Report Manual Deployment
+        if: steps.mode.outputs.deploy_mode == 'manual'
+        run: |
+          echo 'Đã tạo artifact cpanel-release. Bản phát hành đang chờ tải lên qua cPanel File Manager.' >> "$GITHUB_STEP_SUMMARY"
 
       # ------------------------------------------------------------------------
       # PHƯƠNG ÁN A (KHUYÊN DÙNG): DEPLOY QUA SSH + RSYNC & CHẠY ARTISAN TỰ ĐỘNG

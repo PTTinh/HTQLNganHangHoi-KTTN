@@ -150,11 +150,16 @@ export default function ImportPage() {
   const categoryOptions = useMemo(() => {
     const flatten = (items, prefix = '') =>
       items.flatMap((c) => [
-        { label: `${prefix}${c.name}`, value: c.id },
+        { label: `${prefix}${c.name}`, value: c.id, subjectId: c.subject_id },
         ...flatten(c.children_recursive || c.children || [], `${prefix}-- `),
       ]);
     return flatten(categories);
   }, [categories]);
+
+  const categorySubjects = useMemo(() => new Map(categoryOptions.map((c) => [c.value, c.subjectId])), [categoryOptions]);
+  const mismatchedQuestions = isExamModalOpen && modalSubjectId
+    ? questions.flatMap((q, index) => categorySubjects.get(q.category_id || defaultCategoryId) === modalSubjectId ? [] : [index + 1])
+    : [];
 
   const revokePdfPreviewUrl = useCallback(() => {
     if (pdfBlobUrlRef.current) {
@@ -507,6 +512,11 @@ export default function ImportPage() {
       resetReviewSession();
       fetchHistory();
     } catch (err) {
+      const errors = Object.entries(err.response?.data?.errors || {})
+        .filter(([key]) => /^questions\.\d+\.category_id$/.test(key)).flatMap(([, messages]) => messages);
+      if (examData && errors.length) {
+        examForm.setFields([{ name: 'subject_id', errors }]);
+      }
       message.error(err.response?.data?.message || 'Có lỗi khi lưu câu hỏi.');
     } finally {
       setSaving(false);
@@ -659,7 +669,8 @@ export default function ImportPage() {
                 onClick={() => {
                   examForm.setFieldsValue({
                     title: importResult.original_filename.replace(/\.(docx|pdf)$/i, ''),
-                    subject_id: subjects[0]?.id,
+                    subject_id: categorySubjects.get(questions[0]?.category_id || defaultCategoryId) || subjects[0]?.id,
+                    classroom_id: undefined,
                     duration_minutes: 45,
                     start_time: new Date().toISOString(),
                     end_time: new Date(Date.now() + 7 * 86400000).toISOString(),
@@ -1077,6 +1088,13 @@ export default function ImportPage() {
             />
           </Form.Item>
 
+          {mismatchedQuestions.length > 0 && (
+            <Alert type="error" showIcon role="alert"
+              title={`Câu số ${mismatchedQuestions.join(', ')} cần có chuyên đề thuộc môn đã chọn.`}
+              description="Chọn lại môn hoặc đóng cửa sổ này để sửa chuyên đề của các câu trong bản nháp."
+            />
+          )}
+
           <Form.Item name="classroom_id" label="Giao cho lớp học (tùy chọn)">
             <Select
               allowClear
@@ -1127,7 +1145,7 @@ export default function ImportPage() {
           <div style={{ textAlign: 'right', marginTop: 16 }}>
             <Space>
               <Button onClick={() => setIsExamModalOpen(false)}>Hủy</Button>
-              <Button type="primary" htmlType="submit" loading={saving}>
+              <Button type="primary" htmlType="submit" loading={saving} disabled={mismatchedQuestions.length > 0}>
                 Xác nhận tạo đề thi
               </Button>
             </Space>

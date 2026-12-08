@@ -14,6 +14,7 @@ use App\Models\ExamQuestion;
 use App\Models\ExamQuestionSnapshot;
 use App\Models\Question;
 use App\Models\SystemSetting;
+use App\Services\ExamSubjectValidator;
 use App\Services\GradingService;
 use App\Services\MatrixGeneratorService;
 use Illuminate\Http\JsonResponse;
@@ -163,6 +164,7 @@ class ExamController extends Controller
             'teacher:id,full_name,email',
             'classrooms:id,name,class_code',
             'examQuestions.question.options',
+            'examQuestions.question.category:id,subject_id',
             'matrices.category:id,name',
         ])
             ->withCount(['attempts'])
@@ -361,7 +363,7 @@ class ExamController extends Controller
 
         $validated = $request->validate([
             'questions' => 'required|array|min:1',
-            'questions.*.question_id' => 'required|exists:questions,id',
+            'questions.*.question_id' => 'bail|required|integer|exists:questions,id',
             'questions.*.score' => 'required|numeric|min:0.01',
             'questions.*.order_index' => 'nullable|integer',
         ]);
@@ -376,6 +378,7 @@ class ExamController extends Controller
             if ($exam->attempts()->exists()) {
                 throw ValidationException::withMessages(['questions' => 'Không thể sửa danh sách câu hỏi khi đã có thí sinh làm bài.']);
             }
+            ExamSubjectValidator::questions($exam->subject_id, $validated['questions']);
             $exam->examQuestions()->delete();
             $exam->questionSnapshots()->whereNotIn('question_id', $questionIds)->delete();
 
@@ -401,13 +404,17 @@ class ExamController extends Controller
     public function checkMatrix(Request $request): JsonResponse
     {
         $validated = $request->validate([
+            'subject_id' => 'sometimes|required|integer|exists:subjects,id',
             'matrices' => 'required|array|min:1',
-            'matrices.*.category_id' => 'required|exists:question_categories,id',
+            'matrices.*.category_id' => 'bail|required|integer|exists:question_categories,id',
             'matrices.*.difficulty' => ['required', Rule::enum(Difficulty::class)],
             'matrices.*.question_count' => 'required|integer|min:1',
             'matrices.*.score_per_question' => 'required|numeric|min:0.01',
         ]);
 
+        if (isset($validated['subject_id'])) {
+            ExamSubjectValidator::categories($validated['subject_id'], $validated['matrices'], 'matrices');
+        }
         $result = $this->matrixService->checkAvailability($validated['matrices'], $request->user()->id);
 
         return response()->json($result);
@@ -428,22 +435,26 @@ class ExamController extends Controller
 
         $validated = $request->validate([
             'matrices' => 'required|array|min:1',
-            'matrices.*.category_id' => 'required|exists:question_categories,id',
+            'matrices.*.category_id' => 'bail|required|integer|exists:question_categories,id',
             'matrices.*.difficulty' => ['required', Rule::enum(Difficulty::class)],
             'matrices.*.question_count' => 'required|integer|min:1',
             'matrices.*.score_per_question' => 'required|numeric|min:0.01',
         ]);
 
-        // Check availability
-        $check = $this->matrixService->checkAvailability($validated['matrices'], $exam->teacher_id);
-        if (! $check['is_valid']) {
-            return response()->json([
-                'message' => 'Số lượng câu hỏi trong ngân hàng không đủ để đáp ứng ma trận đề thi.',
-                'details' => $check,
-            ], 422);
-        }
+        return DB::transaction(function () use ($id, $validated) {
+            $exam = Exam::whereKey($id)->lockForUpdate()->firstOrFail();
+            if ($exam->attempts()->exists()) {
+                throw ValidationException::withMessages(['matrices' => 'Không thể sửa ma trận khi đã có thí sinh làm bài.']);
+            }
+            ExamSubjectValidator::categories($exam->subject_id, $validated['matrices'], 'matrices');
+            $check = $this->matrixService->checkAvailability($validated['matrices'], $exam->teacher_id);
+            if (! $check['is_valid']) {
+                return response()->json([
+                    'message' => 'Số lượng câu hỏi trong ngân hàng không đủ để đáp ứng ma trận đề thi.',
+                    'details' => $check,
+                ], 422);
+            }
 
-        DB::transaction(function () use ($exam, $validated) {
             $exam->matrices()->delete();
 
             foreach ($validated['matrices'] as $item) {
@@ -455,12 +466,12 @@ class ExamController extends Controller
                     'score_per_question' => $item['score_per_question'],
                 ]);
             }
-        });
 
-        return response()->json([
-            'message' => 'Đã lưu cấu hình ma trận đề thi.',
-            'summary' => $check,
-        ]);
+            return response()->json([
+                'message' => 'Đã lưu cấu hình ma trận đề thi.',
+                'summary' => $check,
+            ]);
+        });
     }
 
     public function publish(Request $request, int $id): JsonResponse
@@ -472,6 +483,13 @@ class ExamController extends Controller
                 return response()->json(['message' => 'Không thể phát hành kỳ thi đã kết thúc.'], 422);
             }
             $exam->load(['examQuestions', 'matrices']);
+            if ($exam->status === 'draft') {
+                if ($exam->exam_type === ExamType::Fixed) {
+                    ExamSubjectValidator::questions($exam->subject_id, $exam->examQuestions->toArray());
+                } else {
+                    ExamSubjectValidator::categories($exam->subject_id, $exam->matrices->toArray(), 'matrices');
+                }
+            }
 
             if ($exam->exam_type === ExamType::Fixed && $exam->examQuestions->isEmpty()) {
                 return response()->json(['message' => 'Đề thi cố định chưa có câu hỏi nào.'], 422);

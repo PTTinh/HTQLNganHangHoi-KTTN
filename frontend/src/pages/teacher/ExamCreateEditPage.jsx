@@ -76,11 +76,16 @@ export default function ExamCreateEditPage() {
   const [loadingQuestions, setLoadingQuestions] = useState(false);
   const [questionSearch, setQuestionSearch] = useState('');
   const [selectedQuestionIds, setSelectedQuestionIds] = useState([]);
+  const [invalidQuestionIds, setInvalidQuestionIds] = useState([]);
+  const invalidPositions = selectedQuestionIds.flatMap((questionId, index) =>
+    invalidQuestionIds.includes(questionId) ? [index + 1] : []
+  );
 
   const [matrixRows, setMatrixRows] = useState([
     { category_id: null, difficulty: 'remember', question_count: 5, score_per_question: 1.0 },
   ]);
   const [matrixCheckResult, setMatrixCheckResult] = useState(null);
+  const [structureErrors, setStructureErrors] = useState({});
   const [checkingMatrix, setCheckingMatrix] = useState(false);
 
   const fetchMeta = useCallback(async () => {
@@ -100,9 +105,10 @@ export default function ExamCreateEditPage() {
 
   const flattenCategories = (items, prefix = '') =>
     items.flatMap((c) => [
-      { label: `${prefix}${c.name}`, value: c.id },
+      { label: `${prefix}${c.name}`, value: c.id, subjectId: c.subject_id },
       ...flattenCategories(c.children_recursive || c.children || [], `${prefix}-- `),
     ]);
+  const subjectCategories = flattenCategories(categories).filter((c) => c.subjectId === watchedSubjectId);
 
   const loadExam = useCallback(async () => {
     setInitializing(true);
@@ -131,6 +137,9 @@ export default function ExamCreateEditPage() {
 
       if (ex.exam_type === 'fixed' && ex.exam_questions) {
         setSelectedQuestionIds(ex.exam_questions.map((eq) => eq.question_id));
+        setInvalidQuestionIds(ex.exam_questions
+          .filter((eq) => eq.question?.category?.subject_id !== ex.subject_id)
+          .map((eq) => eq.question_id));
       }
       if (ex.exam_type === 'matrix' && ex.matrices) {
         setMatrixRows(
@@ -189,10 +198,11 @@ export default function ExamCreateEditPage() {
   };
 
   const handleAddMatrixRow = () => {
+    setMatrixCheckResult(null);
     setMatrixRows([
       ...matrixRows,
       {
-        category_id: categories[0]?.id || null,
+        category_id: subjectCategories[0]?.value || null,
         difficulty: 'remember',
         question_count: 5,
         score_per_question: 1.0,
@@ -201,19 +211,25 @@ export default function ExamCreateEditPage() {
   };
 
   const handleRemoveMatrixRow = (index) => {
+    setStructureErrors({});
+    setMatrixCheckResult(null);
     setMatrixRows(matrixRows.filter((_, i) => i !== index));
   };
 
   const handleMatrixChange = (index, field, value) => {
+    setStructureErrors({});
+    setMatrixCheckResult(null);
     const updated = [...matrixRows];
     updated[index] = { ...updated[index], [field]: value };
     setMatrixRows(updated);
   };
 
   const handleCheckMatrix = async () => {
+    setStructureErrors({});
+    setMatrixCheckResult(null);
     setCheckingMatrix(true);
     try {
-      const res = await api.post('/teacher/exams/matrix/check', { matrices: matrixRows });
+      const res = await api.post('/teacher/exams/matrix/check', { matrices: matrixRows, subject_id: watchedSubjectId });
       setMatrixCheckResult(res.data);
       if (res.data.is_valid) {
         message.success('Cấu hình ma trận hợp lệ! Kho câu hỏi đủ đáp ứng.');
@@ -221,6 +237,7 @@ export default function ExamCreateEditPage() {
         message.warning('Có dòng ma trận không đủ câu hỏi trong ngân hàng.');
       }
     } catch (err) {
+      setStructureErrors(err.response?.data?.errors || {});
       message.error(err.response?.data?.message || 'Lỗi kiểm tra ma trận.');
     } finally {
       setCheckingMatrix(false);
@@ -238,12 +255,13 @@ export default function ExamCreateEditPage() {
 
   const filteredQuestions = useMemo(() => {
     const q = questionSearch.trim().toLowerCase();
-    if (!q) return availableQuestions;
-    return availableQuestions.filter(
+    const matchingSubject = availableQuestions.filter((item) => item.category?.subject_id === watchedSubjectId);
+    if (!q) return matchingSubject;
+    return matchingSubject.filter(
       (item) =>
         item.content?.toLowerCase().includes(q) || item.category?.name?.toLowerCase().includes(q)
     );
-  }, [availableQuestions, questionSearch]);
+  }, [availableQuestions, questionSearch, watchedSubjectId]);
 
   const subjectClassrooms = useMemo(
     () => classrooms.filter((c) => !watchedSubjectId || c.subject_id === watchedSubjectId),
@@ -266,6 +284,23 @@ export default function ExamCreateEditPage() {
     }
 
     const values = form.getFieldsValue();
+    if (!structureLocked && values.exam_type === 'fixed' && invalidPositions.length) {
+      setCurrentStep(1);
+      return;
+    }
+    if (!structureLocked && values.exam_type === 'matrix') {
+      const errors = {};
+      matrixRows.forEach((row, index) => {
+        if (!subjectCategories.some((c) => c.value === row.category_id)) {
+          errors[`matrices.${index}.category_id`] = ['Chọn chuyên đề thuộc môn học của đề thi.'];
+        }
+      });
+      if (Object.keys(errors).length) {
+        setStructureErrors(errors);
+        setCurrentStep(1);
+        return;
+      }
+    }
     setLoading(true);
 
     try {
@@ -309,6 +344,16 @@ export default function ExamCreateEditPage() {
       message.success(isEdit ? 'Cập nhật kỳ thi thành công!' : 'Tạo kỳ thi thành công!');
       navigate('/teacher/exams');
     } catch (err) {
+      const errors = err.response?.data?.errors || {};
+      const rejectedIds = Object.keys(errors).flatMap((key) => {
+        const match = /^questions\.(\d+)\.question_id$/.exec(key);
+        return match ? [selectedQuestionIds[Number(match[1])]] : [];
+      });
+      if (rejectedIds.length) setInvalidQuestionIds(rejectedIds);
+      if (Object.keys(errors).some((key) => /^(questions|matrices)\./.test(key))) {
+        setStructureErrors(errors);
+        setCurrentStep(1);
+      }
       message.error(err.response?.data?.message || 'Có lỗi xảy ra.');
     } finally {
       setLoading(false);
@@ -473,6 +518,12 @@ export default function ExamCreateEditPage() {
                     disabled={isEdit || Boolean(savedExamId)}
                     placeholder="Chọn môn học"
                     onChange={(nextSubjectId) => {
+                      setSelectedQuestionIds([]);
+                      setInvalidQuestionIds([]);
+                      setAvailableQuestions([]);
+                      setMatrixRows((rows) => rows.map((row) => ({ ...row, category_id: null })));
+                      setMatrixCheckResult(null);
+                      setStructureErrors({});
                       const allowedIds = new Set(
                         classrooms.filter((c) => c.subject_id === nextSubjectId).map((c) => c.id),
                       );
@@ -772,6 +823,20 @@ export default function ExamCreateEditPage() {
               />
             </div>
 
+            {invalidPositions.length > 0 && (
+              <Alert type="error" showIcon role="alert"
+                title={`Câu số ${invalidPositions.join(', ')} cần được thay bằng câu thuộc môn đã chọn.`}
+                action={<Button onClick={() => {
+                  setSelectedQuestionIds((ids) => ids.filter((id) => !invalidQuestionIds.includes(id)));
+                  setInvalidQuestionIds([]);
+                  setStructureErrors({});
+                }}>Bỏ câu không hợp lệ</Button>}
+              />
+            )}
+            {!invalidPositions.length && Object.keys(structureErrors).some((key) => key.startsWith('questions.')) && (
+              <Alert type="error" showIcon title={Object.entries(structureErrors)
+                .filter(([key]) => key.startsWith('questions.')).flatMap(([, messages]) => messages).join(' ')} />
+            )}
             <Table
               className="app-table"
               dataSource={filteredQuestions}
@@ -780,7 +845,11 @@ export default function ExamCreateEditPage() {
               scroll={{ x: 'max-content' }}
               rowSelection={{
                 selectedRowKeys: selectedQuestionIds,
-                onChange: setSelectedQuestionIds,
+                preserveSelectedRowKeys: true,
+                onChange: (ids) => {
+                  setSelectedQuestionIds(ids);
+                  setStructureErrors({});
+                },
               }}
               columns={[
                 {
@@ -877,10 +946,16 @@ export default function ExamCreateEditPage() {
                   <Select
                     style={{ width: '100%' }}
                     placeholder="Chọn chương"
-                    value={row.category_id}
+                    aria-label={`Chuyên đề dòng ma trận ${idx + 1}`}
+                    aria-describedby={structureErrors[`matrices.${idx}.category_id`] ? `matrix-error-${idx}` : undefined}
+                    status={structureErrors[`matrices.${idx}.category_id`] ? 'error' : undefined}
+                    value={subjectCategories.some((c) => c.value === row.category_id) ? row.category_id : undefined}
                     onChange={(val) => handleMatrixChange(idx, 'category_id', val)}
-                    options={flattenCategories(categories)}
+                    options={subjectCategories}
                   />
+                  {structureErrors[`matrices.${idx}.category_id`] && (
+                    <div role="alert" id={`matrix-error-${idx}`}>{structureErrors[`matrices.${idx}.category_id`].join(' ')}</div>
+                  )}
                 </Col>
                 <Col xs={12} md={6}>
                   <label

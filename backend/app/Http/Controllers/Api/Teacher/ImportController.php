@@ -11,12 +11,14 @@ use App\Models\DocumentImport;
 use App\Models\Exam;
 use App\Models\ExamClassroom;
 use App\Models\ExamQuestion;
+use App\Models\ExamQuestionSnapshot;
 use App\Models\Question;
 use App\Models\QuestionOption;
 use App\Models\SystemSetting;
 use App\Services\DocumentParser\DocxExtractor;
 use App\Services\DocumentParser\PdfExtractor;
 use App\Services\DocumentParser\QuestionTextParser;
+use App\Services\ExamSubjectValidator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -263,7 +265,7 @@ class ImportController extends Controller
             'questions' => 'required|array|min:1',
             'questions.*.content' => 'required|string',
             'questions.*.difficulty' => ['required', Rule::enum(Difficulty::class)],
-            'questions.*.category_id' => 'required|exists:question_categories,id',
+            'questions.*.category_id' => 'bail|required|integer|exists:question_categories,id',
             'questions.*.explanation' => 'nullable|string',
             'questions.*.options' => 'required|array|min:2',
             'questions.*.options.*.label' => 'required|string',
@@ -273,7 +275,7 @@ class ImportController extends Controller
             // Optional direct fixed exam creation
             'create_exam' => 'nullable|array',
             'create_exam.title' => 'required_with:create_exam|string|max:255',
-            'create_exam.subject_id' => 'required_with:create_exam|exists:subjects,id',
+            'create_exam.subject_id' => 'bail|required_with:create_exam|integer|exists:subjects,id',
             'create_exam.classroom_id' => 'nullable|exists:classrooms,id',
             'create_exam.duration_minutes' => 'required_with:create_exam|integer|min:5|max:300',
             'create_exam.start_time' => 'required_with:create_exam|date',
@@ -300,6 +302,9 @@ class ImportController extends Controller
             $import = DocumentImport::whereKey($import->id)->lockForUpdate()->firstOrFail();
             if ($import->status !== 'draft') {
                 throw ValidationException::withMessages(['import' => 'Chỉ có thể xác nhận bản nhập nháp chưa hoàn tất.']);
+            }
+            if (! empty($validated['create_exam'])) {
+                ExamSubjectValidator::categories($validated['create_exam']['subject_id'], $validated['questions'], 'questions');
             }
             foreach ($validated['questions'] as $idx => $question) {
                 if (count(array_filter($question['options'], fn ($opt) => (bool) $opt['is_correct'])) !== 1) {
@@ -372,6 +377,7 @@ class ImportController extends Controller
                     ]);
                 }
 
+                ExamQuestionSnapshot::freezeForExam($exam->id, $createdQuestionIds);
                 $createdExam = $exam;
             }
 

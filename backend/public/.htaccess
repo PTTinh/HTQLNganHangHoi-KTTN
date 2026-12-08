@@ -7,6 +7,9 @@
 
     RewriteEngine On
 
+    # Original exam documents must only be served by the authenticated API.
+    RewriteRule ^storage/imports(?:/|$) - [F,NC,L]
+
     # Handle Authorization Header (Sanctum Bearer Token on cPanel Apache/LiteSpeed)
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
