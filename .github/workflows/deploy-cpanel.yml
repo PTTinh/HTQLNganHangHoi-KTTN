@@ -11,6 +11,16 @@ on:
       - master
   workflow_dispatch:
     inputs:
+      deploy_mode:
+        description: 'Chọn kênh triển khai cho lần chạy này'
+        required: true
+        default: 'configured'
+        type: choice
+        options:
+          - configured
+          - ftp
+          - git
+          - manual
       manual_upload:
         description: 'Chỉ tạo gói tải lên bằng cPanel File Manager'
         required: false
@@ -203,36 +213,55 @@ jobs:
       - name: Check Configured Deployment Mode
         id: mode
         env:
+          REQUESTED_DEPLOY_MODE: ${{ inputs.deploy_mode || 'configured' }}
           MANUAL_UPLOAD: ${{ inputs.manual_upload || false }}
           FTP_DRY_RUN: ${{ inputs.ftp_dry_run || false }}
-          CPANEL_DEPLOY_MODE: ${{ vars.CPANEL_DEPLOY_MODE || 'auto' }}
+          CPANEL_DEPLOY_MODE: ${{ vars.CPANEL_DEPLOY_MODE }}
           SSH_HOST: ${{ secrets.SSH_HOST || secrets.CPANEL_SSH_HOST }}
           FTP_SERVER: ${{ secrets.CPANEL_FTP_SERVER }}
         run: |
-          if [ "$MANUAL_UPLOAD" = 'true' ]; then
-            echo "deploy_mode=manual" >> "$GITHUB_OUTPUT"
-          elif [ "$FTP_DRY_RUN" = 'true' ] || [ "$CPANEL_DEPLOY_MODE" = 'ftp' ]; then
-            echo "deploy_mode=ftp" >> "$GITHUB_OUTPUT"
-          elif [ "$CPANEL_DEPLOY_MODE" = 'manual' ]; then
-            echo "deploy_mode=manual" >> "$GITHUB_OUTPUT"
-          elif [ "$CPANEL_DEPLOY_MODE" = 'git' ]; then
-            if [ "$GITHUB_REF" != 'refs/heads/main' ]; then
-              echo '::error::Chọn nhánh main để xuất bản bản phát hành Git cho cPanel.'
-              exit 1
-            fi
-            echo "deploy_mode=git" >> "$GITHUB_OUTPUT"
-          elif [ "$CPANEL_DEPLOY_MODE" != 'auto' ]; then
-            echo "::error::CPANEL_DEPLOY_MODE phải là auto, ftp, git hoặc manual."
-            exit 1
-          elif [ -n "$SSH_HOST" ]; then
-            echo "deploy_mode=ssh" >> "$GITHUB_OUTPUT"
-            echo "Deploying via SSH + Rsync..."
-          elif [ -n "$FTP_SERVER" ]; then
-            echo "deploy_mode=ftp" >> "$GITHUB_OUTPUT"
-            echo "Deploying via FTP/FTPS..."
-          else
-            echo "deploy_mode=manual" >> "$GITHUB_OUTPUT"
+          mode="${CPANEL_DEPLOY_MODE:-auto}"
+          source='CPANEL_DEPLOY_MODE'
+          if [ -z "$CPANEL_DEPLOY_MODE" ]; then
+            source='mặc định auto do CPANEL_DEPLOY_MODE trống'
           fi
+          if [ "$REQUESTED_DEPLOY_MODE" != 'configured' ]; then
+            mode="$REQUESTED_DEPLOY_MODE"
+            source='Run workflow: deploy_mode'
+          fi
+
+          if [ "$MANUAL_UPLOAD" = 'true' ]; then
+            mode=manual
+            source='Run workflow: manual_upload'
+          elif [ "$FTP_DRY_RUN" = 'true' ]; then
+            mode=ftp
+            source='Run workflow: ftp_dry_run'
+          fi
+
+          case "$mode" in
+            manual|ftp|git) ;;
+            auto)
+              if [ -n "$SSH_HOST" ]; then
+                mode=ssh
+              elif [ -n "$FTP_SERVER" ]; then
+                mode=ftp
+              else
+                mode=manual
+              fi
+              ;;
+            *)
+              echo '::error::CPANEL_DEPLOY_MODE phải là auto, ftp, git hoặc manual.'
+              exit 1
+              ;;
+          esac
+
+          if [ "$mode" = 'git' ] && [ "$GITHUB_REF" != 'refs/heads/main' ]; then
+            echo '::error::Chọn nhánh main để xuất bản bản phát hành Git cho cPanel.'
+            exit 1
+          fi
+
+          printf 'deploy_mode=%s\n' "$mode" >> "$GITHUB_OUTPUT"
+          printf 'Chế độ triển khai: %s (%s)\n' "$mode" "$source" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Report Manual Deployment
         if: steps.mode.outputs.deploy_mode == 'manual'
