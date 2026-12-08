@@ -32,6 +32,11 @@ on:
         required: false
         default: false
         type: boolean
+      ftp_sync_vendor:
+        description: 'Đồng bộ vendor qua FTP/FTPS khi cài mới hoặc cập nhật thư viện PHP'
+        required: false
+        default: false
+        type: boolean
       run_seed:
         description: 'Chạy php artisan db:seed --force sau khi migrate (chỉ dùng lần đầu khởi tạo dữ liệu mẫu)'
         required: false
@@ -459,6 +464,9 @@ jobs:
             **/.git*/**
             .env
             storage/**
+            ${{ ! inputs.ftp_sync_vendor && 'vendor' || '' }}
+            ${{ ! inputs.ftp_sync_vendor && 'vendor/' || '' }}
+            ${{ ! inputs.ftp_sync_vendor && 'vendor/**' || '' }}
 
       - name: Deploy Public Web Root via FTP/FTPS
         if: steps.mode.outputs.deploy_mode == 'ftp'

@@ -229,6 +229,8 @@ php artisan migrate --force
 php artisan optimize
 ```
 
+**Thư viện PHP.** Deploy FTPS thường dùng lại `vendor/` trên hosting. Nếu cài mới, `vendor/` đang thiếu tệp hoặc bản phát hành thay đổi `backend/composer.json` hay `backend/composer.lock`, mở **Run workflow**, chọn `deploy_mode=ftp` và tích `ftp_sync_vendor` để đồng bộ cả thư viện. Khi thay đổi dependency, chạy lần có `ftp_sync_vendor` trước khi đưa bản mới vào sử dụng. GitHub Actions vẫn cài Composer để kiểm thử và tạo gói `cpanel-release` đầy đủ.
+
 Để cung cấp file đề mẫu qua FTP, sao chép file mẫu của repo vào `storage/app/public/samples/`. Luồng SSH có bước đồng bộ riêng thư mục này.
 
 ### Phương án C · cPanel File Manager khi SSH và FTP đều bị khóa
