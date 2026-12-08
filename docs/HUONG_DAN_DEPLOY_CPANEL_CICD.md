@@ -144,7 +144,7 @@ Hệ thống có lệnh `php artisan attempts:auto-submit` được lập lịch
 Workflow kiểm tra pull request vào `main`/`master`, push lên hai nhánh này và yêu cầu chạy thủ công. [Cấu hình GitHub Actions](../.github/workflows/deploy-cpanel.yml)
 
 - **Kiểm tra và build.** Job `test-and-build` chạy PHPUnit với MySQL 8.0 và PHP 8.2, sau đó chạy `npm ci`, `npm run lint` và `npm run build` với Node 22. Ba bài test frontend cho đề tự luyện hiện được chạy riêng bằng `node --test tests/practiceExamText.test.js` trong `frontend/`.
-- **Đóng gói và cập nhật.** Job `deploy-cpanel` tạo artifact `cpanel-release` sau khi kiểm tra thành công trên push vào `main`/`master` hoặc khi chạy thủ công. Chế độ `git` xuất bản gói của nhánh `main` lên `cpanel-release` để cPanel lấy qua HTTPS. Chế độ `ftp` chọn FTP/FTPS trực tiếp, kể cả khi có secret SSH. Chế độ `manual` chỉ đóng gói. Với `auto` hoặc để trống, job chọn SSH nếu có secret host SSH rồi đến FTP/FTPS nếu có secret host FTP. Khi thiếu cả hai, job chỉ đóng gói. Artifact được tải lên trước bước kết nối hosting.
+- **Đóng gói và cập nhật.** Job `deploy-cpanel` tạo artifact `cpanel-release` sau khi kiểm tra thành công trên push vào `main`/`master` hoặc khi chạy thủ công. Chế độ `git` xuất bản gói của nhánh `main` lên `cpanel-release` để cPanel lấy qua HTTPS. Chế độ `ftp` chọn FTP/FTPS, `ssh` chọn SSH và `manual` chỉ đóng gói. Với `auto` hoặc để trống, job chọn FTP/FTPS nếu có `CPANEL_FTP_SERVER`. Khi thiếu secret host FTP, job chọn SSH nếu có secret host SSH. Khi thiếu cả hai, job chỉ đóng gói. Artifact được tải lên trước bước kết nối hosting.
 
 ### Phương án Git™ Version Control trên cPanel
 
@@ -172,7 +172,7 @@ Phương án này dùng cho website đã cài Laravel tại `~/exam_app/backend`
 
 ---
 
-### Phương Án A (Khuyên Dùng): Cấu hình Deploy tự động qua SSH + Rsync
+### Phương án A · Triển khai qua SSH và Rsync
 
 #### Bước 1: Tạo SSH Key trên cPanel
 1. Đăng nhập **cPanel** -> Mở mục **SSH Access** (trong nhóm *Security*) -> Nhấn **Manage SSH Keys**.
@@ -196,6 +196,8 @@ Truy cập kho mã nguồn trên GitHub -> **Settings** -> **Secrets and variabl
 ---
 
 Workflow cũng nhận các secret `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY`, `SSH_PORT` và `SSH_PASSPHRASE`. Khi có cả hai tên cho một giá trị, workflow ưu tiên tên `SSH_*`.
+
+Đặt `CPANEL_DEPLOY_MODE=ssh` trong **Repository variables** nếu muốn dùng SSH khi repo cũng có cấu hình FTP. Khi chạy thủ công, có thể chọn `deploy_mode=ssh` ngay trong **Run workflow**.
 
 ### Phương án B · Triển khai qua FTPS
 
@@ -277,7 +279,7 @@ Kiểm tra các biến hiện có trong **GitHub → Settings → Secrets and va
 
 | Biến | Mặc định | Khi cần chỉnh |
 | :--- | :--- | :--- |
-| `CPANEL_DEPLOY_MODE` | `auto` | Đặt `ftp` để chọn FTP/FTPS, `git` để xuất bản nhánh `cpanel-release`, hoặc `manual` để tải gói qua File Manager. |
+| `CPANEL_DEPLOY_MODE` | `auto` | Đặt `ftp` hoặc `ssh` để chọn kênh truyền cố định, `git` để xuất bản nhánh `cpanel-release`, hoặc `manual` để tải gói qua File Manager. |
 | `CPANEL_PUBLIC_DIR` | `~/tracnghiem.pttinh.io.vn` | Dùng Document Root chính xác cho SSH, ví dụ `~/public_html/tracnghiem.pttinh.io.vn` nếu subdomain nằm dưới `public_html`. |
 | `CPANEL_FTP_PUBLIC_DIR` | `/tracnghiem.pttinh.io.vn/` | Dùng đường dẫn Document Root nhìn từ thư mục gốc của tài khoản FTP, có dấu `/` cuối. |
 | `CPANEL_APP_DIR` | `~/exam_app/backend` | Đường dẫn Laravel cho SSH. Bố cục ở trên dùng giá trị mặc định để `index.php` tìm được backend. |

@@ -19,6 +19,7 @@ on:
         options:
           - configured
           - ftp
+          - ssh
           - git
           - manual
       manual_upload:
@@ -239,18 +240,18 @@ jobs:
           fi
 
           case "$mode" in
-            manual|ftp|git) ;;
+            manual|ftp|ssh|git) ;;
             auto)
-              if [ -n "$SSH_HOST" ]; then
-                mode=ssh
-              elif [ -n "$FTP_SERVER" ]; then
+              if [ -n "$FTP_SERVER" ]; then
                 mode=ftp
+              elif [ -n "$SSH_HOST" ]; then
+                mode=ssh
               else
                 mode=manual
               fi
               ;;
             *)
-              echo '::error::CPANEL_DEPLOY_MODE phải là auto, ftp, git hoặc manual.'
+              echo '::error::CPANEL_DEPLOY_MODE phải là auto, ftp, ssh, git hoặc manual.'
               exit 1
               ;;
           esac
@@ -269,7 +270,7 @@ jobs:
           echo 'Đã tạo artifact cpanel-release. Bản phát hành đang chờ tải lên qua cPanel File Manager.' >> "$GITHUB_STEP_SUMMARY"
 
       # ------------------------------------------------------------------------
-      # PHƯƠNG ÁN A (KHUYÊN DÙNG): DEPLOY QUA SSH + RSYNC & CHẠY ARTISAN TỰ ĐỘNG
+      # PHƯƠNG ÁN A: DEPLOY QUA SSH + RSYNC & CHẠY ARTISAN TỰ ĐỘNG
       # ------------------------------------------------------------------------
       - name: Setup SSH Key for cPanel
         if: steps.mode.outputs.deploy_mode == 'ssh'
