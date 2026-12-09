@@ -2,8 +2,8 @@ import React, { useCallback, useState, useEffect } from 'react';
 import {
   Card,
   Tabs,
-  Table,
   Button,
+  Alert,
   Space,
   Modal,
   Form,
@@ -17,12 +17,13 @@ import {
   Row,
   Col,
   Empty,
+  Pagination,
+  Spin,
 } from 'antd';
 import {
   CheckCircleOutlined,
-  CloseCircleOutlined,
   CommentOutlined,
-  EyeOutlined,
+  InboxOutlined,
   FileTextOutlined,
   ReloadOutlined,
   SaveOutlined,
@@ -34,6 +35,7 @@ import {
 } from '@ant-design/icons';
 import client from '../../api/client';
 import MathContent from '../../components/MathContent';
+import RecordTable from '../../components/ui/RecordTable';
 import PageHeader from '../../components/PageHeader';
 import StatCard from '../../components/StatCard';
 import { getAvatarColor, getInitials } from '../../utils/ui';
@@ -63,6 +65,8 @@ export default function AdminSystemPage() {
   });
   const [previewQuestion, setPreviewQuestion] = useState(null);
 
+  const [loadErrors, setLoadErrors] = useState({});
+  const showLoadError = (key, value) => setLoadErrors(prev => ({ ...prev, [key]: value }));
   const [classrooms, setClassrooms] = useState([]);
   const [loadingClassrooms, setLoadingClassrooms] = useState(false);
   const [teachersList, setTeachersList] = useState([]);
@@ -81,6 +85,7 @@ export default function AdminSystemPage() {
   const fetchPendingQuestions = useCallback(
     async (page = 1) => {
       setLoadingQuestions(true);
+      showLoadError('questions', '');
       try {
         const res = await client.get('/admin/system/questions/pending', {
           params: { page, per_page: questionPagination.pageSize },
@@ -92,7 +97,7 @@ export default function AdminSystemPage() {
           total: res.data.total,
         });
       } catch {
-        message.error('Không thể tải danh sách câu hỏi chờ duyệt.');
+        showLoadError('questions', 'Không thể tải danh sách câu hỏi chờ duyệt.');
       } finally {
         setLoadingQuestions(false);
       }
@@ -124,22 +129,24 @@ export default function AdminSystemPage() {
 
   const fetchClassrooms = useCallback(async () => {
     setLoadingClassrooms(true);
+    showLoadError('classrooms', '');
     try {
       const res = await client.get('/admin/system/classrooms');
       setClassrooms(res.data.data || []);
     } catch {
-      message.error('Không thể tải danh sách lớp học toàn trường.');
+      showLoadError('classrooms', 'Không thể tải danh sách lớp học toàn trường.');
     } finally {
       setLoadingClassrooms(false);
     }
   }, []);
 
   const fetchTeachers = useCallback(async () => {
+    showLoadError('teachers', '');
     try {
       const res = await client.get('/admin/users', { params: { role: 'teacher', teacher_approval_pending: 0, per_page: 100 } });
       setTeachersList(res.data.data || []);
     } catch {
-      // ignore
+      showLoadError('teachers', 'Không thể tải danh sách giáo viên.');
     }
   }, []);
 
@@ -162,6 +169,7 @@ export default function AdminSystemPage() {
 
   const fetchAuditLogs = useCallback(async (type = 'all') => {
     setLoadingLogs(true);
+    showLoadError('logs', '');
     try {
       const res = await client.get('/admin/system/audit-logs', {
         params: { type, per_page: 50 },
@@ -169,18 +177,19 @@ export default function AdminSystemPage() {
       setAuditLogs(res.data.logs || []);
       if (res.data.counts) setLogCounts(res.data.counts);
     } catch {
-      message.error('Không thể tải nhật ký hoạt động.');
+      showLoadError('logs', 'Không thể tải nhật ký hoạt động.');
     } finally {
       setLoadingLogs(false);
     }
   }, []);
 
   const fetchSettings = useCallback(async () => {
+    showLoadError('settings', '');
     try {
       const res = await client.get('/admin/system/settings');
       settingsForm.setFieldsValue(res.data);
     } catch {
-      message.error('Không thể tải cấu hình hệ thống.');
+      showLoadError('settings', 'Không thể tải cấu hình hệ thống.');
     }
   }, [settingsForm]);
 
@@ -213,97 +222,6 @@ export default function AdminSystemPage() {
     fetchAuditLogs(logType);
     fetchSettings();
   };
-
-  const questionColumns = [
-    {
-      title: 'Môn / Chương',
-      key: 'category',
-      width: 210,
-      render: (_, r) => (
-        <div>
-          <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
-            {r.category?.subject?.name || 'Môn học'}
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-            {r.category?.name || '—'}
-          </div>
-        </div>
-      ),
-    },
-    {
-      title: 'Nội dung câu hỏi',
-      dataIndex: 'content',
-      key: 'content',
-      width: 260,
-      render: (text) => (
-        <div style={{ maxHeight: 78, overflow: 'hidden', color: 'var(--text-secondary)' }}>
-          <MathContent content={text} />
-        </div>
-      ),
-    },
-    {
-      title: 'Độ khó',
-      dataIndex: 'difficulty',
-      key: 'difficulty',
-      width: 135,
-      render: (diff) => {
-        const item = DIFFICULTY_META[diff] || { label: diff, cls: 'app-pill--slate' };
-        return <span className={`app-pill ${item.cls}`}>{item.label}</span>;
-      },
-    },
-    {
-      title: 'Người đề xuất',
-      dataIndex: 'creator',
-      key: 'creator',
-      width: 185,
-      render: (creator) => (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span className="user-avatar-chip" style={{ width: 28, height: 28, fontSize: 11, background: getAvatarColor(creator?.full_name) }}>
-            {getInitials(creator?.full_name)}
-          </span>
-          <span style={{ color: 'var(--text-primary)', fontWeight: 500 }}>{creator?.full_name || '—'}</span>
-        </div>
-      ),
-    },
-    {
-      title: 'Thao tác',
-      key: 'actions',
-      width: 225,
-      align: 'right',
-      render: (_, r) => (
-        <Space size={6}>
-          <Button
-            size="small"
-            className="pill-btn pill-btn--blue"
-            icon={<EyeOutlined />}
-            onClick={() => setPreviewQuestion(r)}
-          >
-            Xem
-          </Button>
-          <Popconfirm
-            title="Duyệt câu hỏi này lên Kho chung của trường?"
-            onConfirm={() => handleApproveQuestion(r.id)}
-            okText="Duyệt"
-            cancelText="Hủy"
-          >
-            <Button size="small" className="pill-btn pill-btn--green" icon={<CheckCircleOutlined />}>
-              Duyệt
-            </Button>
-          </Popconfirm>
-          <Popconfirm
-            title="Từ chối và trả về kho cá nhân của giáo viên?"
-            onConfirm={() => handleRejectQuestion(r.id)}
-            okText="Từ chối"
-            cancelText="Hủy"
-          >
-            <Button size="small" className="pill-btn pill-btn--red" icon={<CloseCircleOutlined />}>
-              Từ chối
-            </Button>
-          </Popconfirm>
-        </Space>
-      ),
-    },
-  ];
 
   const classroomColumns = [
     {
@@ -437,10 +355,92 @@ export default function AdminSystemPage() {
     },
   ];
 
+  const previewDetails = previewQuestion && (
+    <>
+        {previewQuestion && (
+          <div>
+            <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} style={{ marginBottom: 16 }}>
+              <Descriptions.Item label="Môn học">
+                {previewQuestion.category?.subject?.name}
+              </Descriptions.Item>
+              <Descriptions.Item label="Chương mục">
+                {previewQuestion.category?.name}
+              </Descriptions.Item>
+              <Descriptions.Item label="Người đề xuất">
+                {previewQuestion.creator?.full_name}
+              </Descriptions.Item>
+              <Descriptions.Item label="Độ khó">
+                {(DIFFICULTY_META[previewQuestion.difficulty] || {}).label ||
+                  previewQuestion.difficulty}
+              </Descriptions.Item>
+            </Descriptions>
+
+            <div style={{ marginBottom: 16 }}>
+              <div style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: 6 }}>
+                Nội dung câu hỏi:
+              </div>
+              <div
+                style={{
+                  padding: '12px 14px',
+                  background: 'var(--bg-subtle)',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: 10,
+                }}
+              >
+                <MathContent content={previewQuestion.content} />
+              </div>
+            </div>
+
+            <div>
+              <div style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: 8 }}>
+                Các phương án lựa chọn:
+              </div>
+              <div>
+                {previewQuestion.options?.map((opt) => (
+                  <div
+                    key={opt.id}
+                    style={{
+                      padding: '10px 14px',
+                      borderRadius: 10,
+                      marginBottom: 8,
+                      background: opt.is_correct ? 'var(--success-soft)' : 'var(--bg-surface)',
+                      border: opt.is_correct ? '1px solid var(--success-border)' : '1px solid var(--border-color)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                    }}
+                  >
+                    <span style={{ fontWeight: 700, minWidth: 22 }}>{opt.label}.</span>
+                    <div style={{ flex: 1 }}>
+                      <MathContent content={opt.content} />
+                    </div>
+                    {opt.is_correct && <span className="app-pill app-pill--green">Đáp án đúng</span>}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {previewQuestion.explanation && (
+              <div className="soft-banner soft-banner--blue" style={{ marginTop: 14, display: 'block' }}>
+                <div style={{ fontWeight: 700, marginBottom: 4 }}>Lời giải chi tiết:</div>
+                <MathContent content={previewQuestion.explanation} />
+              </div>
+            )}
+          </div>
+        )}
+      <Space wrap>
+        <Popconfirm title="Từ chối câu hỏi này?" onConfirm={() => handleRejectQuestion(previewQuestion.id)} okText="Từ chối" cancelText="Hủy">
+          <Button danger>Từ chối</Button>
+        </Popconfirm>
+        <Button type="primary" onClick={() => handleApproveQuestion(previewQuestion.id)}>Duyệt vào kho chung</Button>
+      </Space>
+    </>
+  );
+
   return (
     <div className="admin-page admin-system">
       <PageHeader
-        title="Quản trị hệ thống & Kiểm duyệt"
+        title="Kiểm duyệt & Cấu hình"
         subtitle="Quản lý kho câu hỏi chung, điều phối lớp học và thiết lập tham số vận hành."
         extra={
           <Button type="primary" icon={<ReloadOutlined />} onClick={refreshAll}>
@@ -458,44 +458,41 @@ export default function AdminSystemPage() {
             key: 'questions',
             label: <span className="admin-tab-label"><CheckCircleOutlined /><span>Kiểm duyệt kho chung</span><span className="admin-tab-count">{questionPagination.total}</span></span>,
             children: (
-              <div>
-                <div className="soft-banner soft-banner--blue" style={{ marginBottom: 16 }}>
-                  <div className="soft-banner-content">
-                    <span className="soft-banner-icon" style={{ color: 'var(--brand-primary)' }}>
-                      <CheckCircleOutlined />
-                    </span>
-                    <span>
-                      Hiện có <strong>{questionPagination.total}</strong> câu hỏi đang chờ duyệt. Vui lòng kiểm tra nội dung và đáp án trước khi đưa vào Ngân hàng câu hỏi chung.
-                    </span>
-                  </div>
-                </div>
-
-                <Card
-                  className="app-card"
-                  variant="borderless"
-                  title="Danh sách câu hỏi chờ kiểm duyệt"
-                  extra={<span className="admin-record-count">{questionPagination.total} câu hỏi</span>}
-                  styles={{ body: { padding: 0 } }}
-                >
-                  <Table
-                    className="app-table"
-                    columns={questionColumns}
-                    dataSource={pendingQuestions}
-                    rowKey="id"
-                    loading={loadingQuestions}
-                    scroll={{ x: 1020 }}
-                    locale={{
-                      emptyText: (
-                        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có câu hỏi nào đang chờ kiểm duyệt" />
-                      ),
-                    }}
-                    pagination={{
-                      ...questionPagination,
-                      onChange: (page) => fetchPendingQuestions(page),
-                      showTotal: (total) => `Tổng cộng ${total} câu hỏi chờ duyệt`,
-                    }}
-                  />
+              <div className={'kttn-moderation' + (previewQuestion ? ' has-selection' : '')}>
+                <Card className="app-card kttn-moderation-queue" title="Câu chờ duyệt"
+                  extra={<span className="app-pill app-pill--amber">{questionPagination.total} câu chờ duyệt</span>}>
+                  {loadErrors.questions ? <Alert type="error" title={loadErrors.questions}
+                    action={<Button onClick={() => fetchPendingQuestions(questionPagination.current)}>Thử lại</Button>} />
+                    : <Spin spinning={loadingQuestions}>
+                      {pendingQuestions.map(question => <article key={question.id} className="kttn-review-item">
+                        <button type="button" id={'review-choice-' + question.id} className="kttn-review-choice" aria-pressed={previewQuestion?.id === question.id}
+                          onClick={() => {
+                            setPreviewQuestion(question);
+                            requestAnimationFrame(() => document.getElementById('moderation-detail')?.focus());
+                          }}>
+                          <strong>{[question.category?.subject?.name, question.category?.name].filter(Boolean).join(' · ')}</strong>
+                          <span className="app-pill app-pill--slate">{DIFFICULTY_META[question.difficulty]?.label}</span>
+                          <span className="kttn-review-preview"><MathContent content={question.content} /></span>
+                          <small>Đề xuất bởi {question.creator?.full_name || '—'}</small>
+                        </button>
+                      </article>)}
+                      {!pendingQuestions.length && !loadingQuestions && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có câu hỏi chờ duyệt" />}
+                    </Spin>}
+                  {questionPagination.total > questionPagination.pageSize && <Pagination className="kttn-pagination" {...questionPagination} showSizeChanger={false} onChange={fetchPendingQuestions} />}
                 </Card>
+                <section id="moderation-detail" tabIndex={-1} className="app-card kttn-moderation-detail" aria-label="Chi tiết câu hỏi">
+                  {previewQuestion ? <>
+                    <Button type="text" onClick={() => {
+                      const id = previewQuestion.id;
+                      setPreviewQuestion(null);
+                      requestAnimationFrame(() => document.getElementById('review-choice-' + id)?.focus());
+                    }}>Quay lại danh sách</Button>
+                    {previewDetails}
+                  </> : <div className="kttn-moderation-placeholder"><InboxOutlined />
+                    <strong>Chọn một câu để xem chi tiết</strong>
+                    <p>Nội dung, phương án, đáp án và giải thích hiện ở đây trước khi bạn duyệt hoặc từ chối.</p>
+                  </div>}
+                </section>
               </div>
             ),
           },
@@ -509,7 +506,7 @@ export default function AdminSystemPage() {
                 title="Danh sách lớp học toàn trường"
                 styles={{ body: { padding: 0 } }}
               >
-                <Table
+                <RecordTable error={loadErrors.classrooms} onRetry={fetchClassrooms}
                   className="app-table"
                   columns={classroomColumns}
                   dataSource={classrooms}
@@ -585,7 +582,7 @@ export default function AdminSystemPage() {
                   title="Nhật ký hoạt động gần đây"
                   styles={{ body: { padding: 0 } }}
                 >
-                  <Table
+                  <RecordTable error={loadErrors.logs} onRetry={() => fetchAuditLogs(logType)}
                     className="app-table"
                     columns={logColumns}
                     dataSource={auditLogs}
@@ -611,7 +608,9 @@ export default function AdminSystemPage() {
                 title="Cấu hình tham số vận hành toàn hệ thống"
                 style={{ maxWidth: 760 }}
               >
+                {loadErrors.settings && <Alert showIcon type="error" title={loadErrors.settings} action={<Button onClick={fetchSettings}>Thử lại</Button>} />}
                 <Form
+                  disabled={Boolean(loadErrors.settings)}
                   form={settingsForm}
                   layout="vertical"
                   requiredMark={false}
@@ -678,106 +677,7 @@ export default function AdminSystemPage() {
         ]}
       />
 
-      <Modal
-        title="Chi tiết câu hỏi đề xuất"
-        className="admin-question-preview"
-        open={!!previewQuestion}
-        onCancel={() => setPreviewQuestion(null)}
-        width={720}
-        footer={[
-          <Button key="close" onClick={() => setPreviewQuestion(null)}>
-            Đóng
-          </Button>,
-          <Popconfirm
-            key="reject"
-            title="Từ chối câu hỏi này?"
-            onConfirm={() => handleRejectQuestion(previewQuestion?.id)}
-            okText="Từ chối"
-            cancelText="Hủy"
-          >
-            <Button danger>Từ chối</Button>
-          </Popconfirm>,
-          <Button
-            key="approve"
-            type="primary"
-            onClick={() => handleApproveQuestion(previewQuestion?.id)}
-          >
-            Phê duyệt lên Kho chung
-          </Button>,
-        ]}
-      >
-        {previewQuestion && (
-          <div>
-            <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} style={{ marginBottom: 16 }}>
-              <Descriptions.Item label="Môn học">
-                {previewQuestion.category?.subject?.name}
-              </Descriptions.Item>
-              <Descriptions.Item label="Chương mục">
-                {previewQuestion.category?.name}
-              </Descriptions.Item>
-              <Descriptions.Item label="Người đề xuất">
-                {previewQuestion.creator?.full_name}
-              </Descriptions.Item>
-              <Descriptions.Item label="Độ khó">
-                {(DIFFICULTY_META[previewQuestion.difficulty] || {}).label ||
-                  previewQuestion.difficulty}
-              </Descriptions.Item>
-            </Descriptions>
 
-            <div style={{ marginBottom: 16 }}>
-              <div style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: 6 }}>
-                Nội dung câu hỏi:
-              </div>
-              <div
-                style={{
-                  padding: '12px 14px',
-                  background: '#f8fafc',
-                  border: '1px solid var(--border-color)',
-                  borderRadius: 10,
-                }}
-              >
-                <MathContent content={previewQuestion.content} />
-              </div>
-            </div>
-
-            <div>
-              <div style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: 8 }}>
-                Các phương án lựa chọn:
-              </div>
-              <div>
-                {previewQuestion.options?.map((opt) => (
-                  <div
-                    key={opt.id}
-                    style={{
-                      padding: '10px 14px',
-                      borderRadius: 10,
-                      marginBottom: 8,
-                      background: opt.is_correct ? 'var(--success-soft)' : '#ffffff',
-                      border: opt.is_correct ? '1px solid var(--success-border)' : '1px solid var(--border-color)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 10,
-                    }}
-                  >
-                    <span style={{ fontWeight: 700, minWidth: 22 }}>{opt.label}.</span>
-                    <div style={{ flex: 1 }}>
-                      <MathContent content={opt.content} />
-                    </div>
-                    {opt.is_correct && <span className="app-pill app-pill--green">Đáp án đúng</span>}
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {previewQuestion.explanation && (
-              <div className="soft-banner soft-banner--blue" style={{ marginTop: 14, display: 'block' }}>
-                <div style={{ fontWeight: 700, marginBottom: 4 }}>Lời giải chi tiết:</div>
-                <MathContent content={previewQuestion.explanation} />
-              </div>
-            )}
-          </div>
-        )}
-      </Modal>
 
       <Modal
         title={`Đổi giáo viên phụ trách lớp: ${assignModal.classroom?.name || ''}`}
@@ -785,6 +685,7 @@ export default function AdminSystemPage() {
         onCancel={() => setAssignModal({ visible: false, classroom: null })}
         footer={null}
       >
+        {loadErrors.teachers && <Alert type="error" title={loadErrors.teachers} action={<Button onClick={fetchTeachers}>Thử lại</Button>} />}
         <Form form={assignForm} layout="vertical" requiredMark={false} onFinish={handleAssignTeacher}>
           <Form.Item
             label="Chọn giáo viên phụ trách mới"

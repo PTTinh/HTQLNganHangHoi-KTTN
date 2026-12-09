@@ -1,7 +1,9 @@
+import RecordActions from '../../components/ui/RecordActions';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Card, Table, Button, Input, Space, Modal, Form, message, Popconfirm, Empty } from 'antd';
-import { DeleteOutlined, EditOutlined, PlusOutlined, ReadOutlined, SearchOutlined } from '@ant-design/icons';
+import { Card, Button, Input, Space, Modal, Form, message, Empty } from 'antd';
+import { PlusOutlined, SearchOutlined, MoreOutlined } from '@ant-design/icons';
 import api from '../../api/client';
+import RecordTable from '../../components/ui/RecordTable';
 import PageHeader from '../../components/PageHeader';
 import useDebouncedValue from '../../hooks/useDebouncedValue';
 
@@ -10,6 +12,7 @@ export default function SubjectsPage() {
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search);
+  const [loadError, setLoadError] = useState('');
   const latestRequestRef = useRef(0);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingSubject, setEditingSubject] = useState(null);
@@ -18,6 +21,7 @@ export default function SubjectsPage() {
 
   const fetchSubjects = useCallback(async () => {
     const requestId = ++latestRequestRef.current;
+    setLoadError('');
     setLoading(true);
     try {
       const res = await api.get('/admin/subjects', {
@@ -26,7 +30,7 @@ export default function SubjectsPage() {
       if (requestId !== latestRequestRef.current) return;
       setSubjects(res.data || []);
     } catch {
-      if (requestId === latestRequestRef.current) message.error('Không thể tải danh sách môn học.');
+      if (requestId === latestRequestRef.current) setLoadError('Không thể tải danh sách môn học.');
     } finally {
       if (requestId === latestRequestRef.current) setLoading(false);
     }
@@ -84,6 +88,19 @@ export default function SubjectsPage() {
     }
   };
 
+  const renderSubjectActions = record => (
+    <RecordActions menu={{ items: [
+      { key: 'edit', label: 'Sửa môn học', onClick: () => handleOpenEdit(record) },
+      { key: 'delete', label: 'Xóa môn học', danger: true,
+        onClick: () => Modal.confirm({
+          title: 'Xóa môn học “' + record.name + '”?', okText: 'Xóa', cancelText: 'Hủy',
+          okButtonProps: { danger: true }, onOk: () => handleDelete(record.id),
+        }) },
+    ] }}>
+      <Button aria-label={'Thao tác với ' + record.name} icon={<MoreOutlined />} />
+    </RecordActions>
+  );
+
   const columns = [
     {
       title: 'Mã môn',
@@ -124,30 +141,9 @@ export default function SubjectsPage() {
     {
       title: 'Hành động',
       key: 'actions',
-      width: 175,
+      width: 100,
       align: 'right',
-      render: (_, r) => (
-        <Space size={8}>
-          <Button
-            size="small"
-            className="pill-btn pill-btn--blue"
-            icon={<EditOutlined />}
-            onClick={() => handleOpenEdit(r)}
-          >
-            Sửa
-          </Button>
-          <Popconfirm
-            title="Bạn có chắc chắn muốn xóa môn học này?"
-            onConfirm={() => handleDelete(r.id)}
-            okText="Xóa"
-            cancelText="Hủy"
-          >
-            <Button size="small" className="pill-btn pill-btn--red" icon={<DeleteOutlined />}>
-              Xóa
-            </Button>
-          </Popconfirm>
-        </Space>
-      ),
+      render: (_, record) => renderSubjectActions(record),
     },
   ];
 
@@ -155,37 +151,22 @@ export default function SubjectsPage() {
     <div className="admin-page admin-subjects">
       <PageHeader
         title="Danh mục môn học"
-        subtitle="Tổ chức môn học, chuyên mục và nội dung giảng dạy toàn trường."
+        subtitle="Mã môn dùng chung cho lớp học, chuyên đề và kỳ thi."
+        extra={<Button type="primary" icon={<PlusOutlined />} onClick={handleOpenCreate}>Thêm môn học</Button>}
       />
 
-      <div className="admin-filter-bar admin-subjects-toolbar">
-        <div
-          className="app-toolbar"
-          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}
-        >
-          <Input
-            aria-label="Tìm kiếm môn học theo tên hoặc mã"
-            placeholder="Tìm kiếm môn học theo tên hoặc mã..."
-            prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            style={{ width: 340, maxWidth: '100%' }}
-            allowClear
-          />
-          <Button type="primary" icon={<PlusOutlined />} onClick={handleOpenCreate}>
-            Thêm môn học
-          </Button>
+      <Card className="app-card" styles={{ body: { padding: 0 } }}>
+        <div className="kttn-filter-card">
+          <label htmlFor="subject-search">Tìm môn học</label>
+          <Input id="subject-search" placeholder="Mã hoặc tên môn" prefix={<SearchOutlined />}
+            value={search} onChange={event => setSearch(event.target.value)} allowClear />
         </div>
-      </div>
-
-      <Card
-        className="app-card"
-        variant="borderless"
-        title={<span><ReadOutlined className="admin-section-icon" />Danh mục môn học</span>}
-        extra={<span className="admin-record-count">{subjects.length} môn học</span>}
-        styles={{ body: { padding: 0 } }}
-      >
-        <Table
+        <RecordTable error={loadError} onRetry={fetchSubjects} headingKey="name"
+          mobileRender={(record) => <>
+            <div className="record-heading"><h3>{record.name}</h3>{renderSubjectActions(record)}</div>
+            <p className="record-secondary">{record.code} · {record.classrooms_count || 0} lớp · {record.question_categories_count || 0} chuyên đề</p>
+            <details><summary>Chi tiết</summary><p>{record.description || 'Chưa có mô tả'}</p></details>
+          </>}
           className="app-table"
           dataSource={subjects}
           columns={columns}
@@ -193,7 +174,7 @@ export default function SubjectsPage() {
           loading={loading}
           scroll={{ x: 960 }}
           locale={{
-            emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có môn học nào" />,
+            emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={debouncedSearch ? "Không tìm thấy môn học phù hợp" : "Chưa có môn học nào"} />,
           }}
           pagination={{
             pageSize: 10,

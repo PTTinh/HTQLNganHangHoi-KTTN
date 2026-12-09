@@ -3,12 +3,9 @@ import { useNavigate, useParams } from 'react-router-dom';
 import {
   Button,
   Card,
-  Col,
-  Divider,
   Empty,
   Input,
   Modal,
-  Row,
   Space,
   Spin,
   message,
@@ -19,7 +16,6 @@ import {
   CommentOutlined,
   FileTextOutlined,
   ReloadOutlined,
-  TrophyOutlined,
 } from '@ant-design/icons';
 import api from '../../api/client';
 import MathContent from '../../components/MathContent';
@@ -126,61 +122,24 @@ export default function ExamResultPage() {
 
   const isViolated = result.status === 'violated';
   const isAutoSubmitted = result.status === 'auto_submitted';
-  const wrongCount = Math.max(0, (result.total_questions || 0) - (result.correct_count || 0));
+  const blankCount = result.questions?.filter(q => q.selected_option_id == null).length;
+  const wrongCount = Math.max(0, (result.total_questions || 0) - (result.correct_count || 0) - (blankCount || 0));
 
   return (
     <div className="student-page student-result">
       <PageHeader
-        title="Kết quả bài thi"
-        subtitle="Xem kết quả đã ghi nhận và ôn lại kiến thức sau mỗi kỳ thi."
-        backText="Quay về danh sách bài thi"
+        title={result.exam_title || "Kết quả bài thi"}
+        subtitle={[isViolated ? "Đình chỉ" : "Đã nộp", "Lượt " + result.attempt_number, result.exam_code].filter(Boolean).join(" · ")}
+        backText="Về danh sách kỳ thi"
         onBack={() => navigate('/student/exams')}
       />
 
       <Card
-        className="app-card student-result-summary"
+        className="app-card student-result-summary kttn-result"
         styles={{ body: { padding: 0 } }}
         style={{ marginBottom: 24, overflow: 'hidden' }}
       >
-        <div
-          style={{
-            height: 5,
-            background: isViolated ? '#dc2626' : isAutoSubmitted ? '#d97706' : '#2269eb',
-          }}
-        />
-        <div
-          style={{
-            padding: '28px 28px 26px',
-            textAlign: 'center',
-            background: isViolated
-              ? 'linear-gradient(180deg, #fef2f2 0%, #ffffff 42%)'
-              : 'linear-gradient(180deg, #f3f7ff 0%, #ffffff 45%)',
-          }}
-        >
-          <div
-            style={{
-              width: 58,
-              height: 58,
-              borderRadius: 16,
-              background: isViolated ? '#fee2e2' : '#eef4ff',
-              color: isViolated ? '#dc2626' : '#2269eb',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: 28,
-              marginBottom: 12,
-            }}
-          >
-            <TrophyOutlined />
-          </div>
-
-          <h1 style={{ fontSize: 24, fontWeight: 800, color: 'var(--text-primary)', margin: '0 0 6px' }}>
-            {result.exam_title}
-          </h1>
-          <div style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
-            Mã phòng: <strong style={{ color: 'var(--text-primary)' }}>{result.exam_code}</strong> · Lượt thi #{result.attempt_number}
-          </div>
-
+        <div className="kttn-result-body">
           {isViolated ? (
             <div className="soft-banner soft-banner--red" style={{ marginTop: 18, textAlign: 'left' }}>
               <div style={{ fontWeight: 700, marginBottom: 2 }}>
@@ -203,92 +162,18 @@ export default function ExamResultPage() {
             </div>
           ) : null}
 
-          <Divider style={{ margin: '22px 0' }} />
-
           {result.can_view_score ? (
-            <Row gutter={[16, 16]} justify="center">
-              <Col xs={24} sm={8}>
-                <div
-                  style={{
-                    background: '#f8fafc',
-                    borderRadius: 12,
-                    border: '1px solid #e2e8f0',
-                    padding: '16px 14px',
-                  }}
-                >
-                  <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 6, fontWeight: 600 }}>
-                    Điểm số đạt được
-                  </div>
-                  <div
-                    style={{
-                      fontSize: 32,
-                      fontWeight: 800,
-                      color: isViolated ? '#dc2626' : '#059669',
-                      lineHeight: 1.15,
-                    }}
-                  >
-                    {result.total_score !== null ? Number(result.total_score).toFixed(2) : '—'}
-                    <span style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-muted)', marginLeft: 4 }}>
-                      / {result.total_score_scale}
-                    </span>
-                  </div>
-                </div>
-              </Col>
-
-              <Col xs={12} sm={8}>
-                <div
-                  style={{
-                    background: '#f8fafc',
-                    borderRadius: 12,
-                    border: '1px solid #e2e8f0',
-                    padding: '16px 14px',
-                  }}
-                >
-                  <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 6, fontWeight: 600 }}>
-                    Số câu trả lời đúng
-                  </div>
-                  <div style={{ fontSize: 28, fontWeight: 800, color: '#2269eb', lineHeight: 1.15 }}>
-                    {result.correct_count}
-                    <span style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-muted)', marginLeft: 4 }}>
-                      / {result.total_questions}
-                    </span>
-                  </div>
-                </div>
-              </Col>
-
-              <Col xs={12} sm={8}>
-                <div
-                  style={{
-                    background: '#f8fafc',
-                    borderRadius: 12,
-                    border: '1px solid #e2e8f0',
-                    padding: '16px 14px',
-                    height: '100%',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'center',
-                    alignItems: 'center',
-                  }}
-                >
-                  <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 8, fontWeight: 600 }}>
-                    Trạng thái bài nộp
-                  </div>
-                  <span
-                    className={`app-pill ${
-                      isViolated ? 'app-pill--red' : isAutoSubmitted ? 'app-pill--amber' : 'app-pill--green'
-                    }`}
-                    style={{ fontSize: 13.5, padding: '5px 14px' }}
-                  >
-                    <span className="app-pill-dot" />
-                    {result.status === 'submitted'
-                      ? 'Đã nộp bài'
-                      : isAutoSubmitted
-                        ? 'Hết giờ tự nộp'
-                        : 'Đình chỉ vi phạm'}
-                  </span>
-                </div>
-              </Col>
-            </Row>
+            <dl className="kttn-result-stats">
+              <div className="kttn-result-score">
+                <dt>Điểm</dt><dd>{result.total_score != null ? Number(result.total_score).toLocaleString('vi-VN', { minimumFractionDigits: 2 }) : '—'}</dd>
+                <span>Thang {result.total_score_scale}</span>
+              </div>
+              {result.can_view_details && <>
+                <div><dt>Câu đúng</dt><dd className="kttn-text-success">{result.correct_count}</dd></div>
+                <div><dt>Câu sai</dt><dd className="kttn-text-danger">{wrongCount}</dd></div>
+                <div><dt>Bỏ trống</dt><dd>{blankCount ?? '—'}</dd></div>
+              </>}
+            </dl>
           ) : (
             <div className="soft-banner soft-banner--blue" style={{ textAlign: 'left' }}>
               <div style={{ fontWeight: 700, marginBottom: 2 }}>Chế độ bảo mật đề thi</div>
@@ -324,7 +209,7 @@ export default function ExamResultPage() {
                   gap: 8,
                 }}
               >
-                <FileTextOutlined style={{ color: '#2269eb' }} />
+                <FileTextOutlined style={{ color: 'var(--brand-primary)' }} />
                 Đáp án & Lời giải chi tiết
               </h2>
               <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
@@ -366,7 +251,7 @@ export default function ExamResultPage() {
                   className="app-card"
                   styles={{ body: { padding: 20 } }}
                   style={{
-                    borderColor: q.is_correct ? '#bbf7d0' : '#fecaca',
+                    borderColor: q.is_correct ? 'var(--success-border)' : 'var(--danger-border)',
                   }}
                 >
                   <div
@@ -418,17 +303,17 @@ export default function ExamResultPage() {
                       const isSelected = opt.id === q.selected_option_id;
                       const isAnswer = opt.is_correct;
 
-                      let bg = '#ffffff';
-                      let border = '1px solid #e2e8f0';
+                      let bg = 'var(--bg-surface)';
+                      let border = '1px solid var(--border-color)';
                       if (isSelected && isAnswer) {
-                        bg = '#dcfce7';
-                        border = '1.5px solid #16a34a';
+                        bg = 'var(--success-soft)';
+                        border = '1.5px solid var(--success)';
                       } else if (isSelected && !isAnswer) {
-                        bg = '#fee2e2';
-                        border = '1.5px solid #dc2626';
+                        bg = 'var(--danger-soft)';
+                        border = '1.5px solid var(--danger)';
                       } else if (isAnswer) {
-                        bg = '#f0fdf4';
-                        border = '1px solid #86efac';
+                        bg = 'var(--success-soft)';
+                        border = '1px solid var(--success-border)';
                       }
 
                       return (
@@ -468,7 +353,7 @@ export default function ExamResultPage() {
 
                   {q.explanation ? (
                     <div className="explanation-box" style={{ marginTop: 12 }}>
-                      <div style={{ fontWeight: 700, color: '#2269eb', fontSize: 12.5, marginBottom: 2 }}>
+                      <div style={{ fontWeight: 700, color: 'var(--brand-primary)', fontSize: 12.5, marginBottom: 2 }}>
                         Lời giải chi tiết:
                       </div>
                       <MathContent content={q.explanation} />
@@ -482,7 +367,9 @@ export default function ExamResultPage() {
       ) : (
         <Card className="app-card" styles={{ body: { padding: 24, textAlign: 'center' } }}>
           <div style={{ color: 'var(--text-secondary)', fontSize: 14 }}>
-            Đáp án chi tiết sẽ được mở sau khi ca thi chính thức kết thúc theo quy định của giáo viên.
+            {result.review_mode === 'after_closed'
+              ? 'Bạn có thể xem đáp án khi kỳ thi kết thúc.'
+              : result.can_view_score ? 'Kỳ thi này chỉ cho phép xem điểm.' : 'Kết quả bài thi được ẩn theo cài đặt của kỳ thi.'}
           </div>
         </Card>
       )}
@@ -510,7 +397,7 @@ export default function ExamResultPage() {
         width={560}
       >
         <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 6 }}>
-          Nội dung báo lỗi / Thắc mắc <span style={{ color: '#dc2626' }}>*</span>
+          Nội dung báo lỗi / Thắc mắc <span style={{ color: 'var(--danger)' }}>*</span>
         </div>
         <Input.TextArea
           aria-label="Nội dung báo lỗi hoặc thắc mắc"
@@ -524,7 +411,7 @@ export default function ExamResultPage() {
           }}
         />
         {feedbackError ? (
-          <div style={{ color: '#dc2626', fontSize: 12, marginTop: 4 }}>{feedbackError}</div>
+          <div style={{ color: 'var(--danger)', fontSize: 12, marginTop: 4 }}>{feedbackError}</div>
         ) : null}
       </Modal>
     </div>

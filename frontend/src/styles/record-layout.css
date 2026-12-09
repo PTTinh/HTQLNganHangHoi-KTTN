@@ -1,0 +1,78 @@
+/* Responsive record layouts */
+.mobile-filter-toggle { display: none; }
+.record-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.record-heading h3, .mobile-record h3 { margin: 0; font-family: inherit; font-weight: 600; font-size: 16px; line-height: 1.5; color: var(--text-primary); overflow-wrap: anywhere; }
+.record-heading h3 { flex: 1; min-width: 0; }
+.record-secondary { color: var(--text-muted); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; margin: 6px 0; }
+.record-facts, .record-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+.record-title-button { background: none; border: 0; padding: 0; color: var(--brand-primary); font: inherit; cursor: pointer; text-align: left; }
+.record-selection-toolbar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border-subtle); }
+.record-filter-fields { display: flex; gap: 12px; align-items: end; }
+.record-filter-fields > div { flex: 1; min-width: 0; }
+.kttn-users-filter { grid-template-columns: minmax(0, 1fr) minmax(400px, 1fr); }
+.record-exam-actions { align-items: center; padding-top: 12px; }
+.question-option-label { flex-shrink: 0; font-weight: 600; }
+.auth-role-picker .ant-radio-wrapper { margin: 0; padding: 16px; border: 1px solid var(--border-color); border-radius: 12px; align-items: flex-start; white-space: normal; }
+.auth-role-picker .ant-radio-wrapper-checked { border-color: var(--brand-primary); background: var(--brand-soft); }
+.auth-role-picker .ant-radio-wrapper > span:last-child { flex: 1; text-align: left; }
+.profile-meta-list { border: 0; border-radius: 0; }
+.profile-meta-row { padding-inline: 0; }
+.profile-meta-row dd { overflow-wrap: anywhere; }
+.profile-setting-card-subtitle:empty { display: none; }
+@media (max-width: 991px) {
+  .mobile-filter-toggle { display: inline-flex; }
+  .record-filter-fields:not(.is-open), .question-filter-field:not(.is-open), .question-category-panel:not(.is-open) { display: none; }
+  .record-filter-fields { flex-direction: column; align-items: stretch; }
+  .record-filter-fields > div { width: 100%; }
+  .kttn-users-filter { grid-template-columns: minmax(0, 1fr); }
+  .mobile-record-list { padding: 0; min-width: 0; }
+  .mobile-record-list .mobile-record { display: flex; gap: 12px; padding: 16px; border-bottom: 1px solid var(--border-subtle); }
+  .mobile-record-list .mobile-record > .ant-checkbox-wrapper { flex: 0 0 24px; margin-top: 4px; }
+  .record-content { flex: 1; min-width: 0; }
+  .mobile-record dl { margin: 12px 0; }
+  .mobile-record dl > div { display: grid; grid-template-columns: minmax(80px, .4fr) minmax(0, 1fr); gap: 8px; margin-block: 8px; }
+  .mobile-record dd { margin: 0; overflow-wrap: anywhere; }
+  .mobile-record dt { color: var(--text-muted); }
+  .mobile-record-list .ant-pagination { padding: 16px; justify-content: center; }
+  .mobile-record :is(.ant-btn, summary), .record-selection-toolbar .ant-btn, .record-exam-actions .ant-btn, .question-mobile-content .ant-btn { min-height: 44px; min-width: 44px; }
+  .kttn-question-record { display: flex; padding: 16px; gap: 12px; }
+  .question-mobile-content { min-width: 0; flex: 1; }
+  .question-open { display: block; padding: 0; background: none; border: 0; text-align: left; color: var(--text-primary); font: inherit; line-height: 1.6; cursor: pointer; width: 100%; }
+  .question-open:focus-visible, .record-title-button:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 4px; }
+  .teacher-question-details { border: 0; padding: 0; box-shadow: none; background: transparent; }
+  .teacher-question-details .option-grid-2 { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .teacher-question-details .option-mini-box { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 12px; }
+  .teacher-question-details .option-mini-box > div { display: flex; align-items: baseline; gap: 12px; }
+  .teacher-correct-label { align-self: flex-start; white-space: normal; }
+  .kttn-question-list .teacher-question-preview { white-space: normal; }
+  .kttn-pagination { justify-content: center; }
+  .kttn-list-record { padding: 16px; }
+  .kttn-list-record > header { padding: 0; background: transparent; border: 0; }
+  .kttn-exam-facts { gap: 8px 12px; font-size: 13px; }
+  .teacher-import .ant-upload-drag { min-height: 0; }
+  .teacher-import .ant-upload-drag .ant-upload { padding: 20px 12px; }
+  .teacher-import .ant-upload-drag-icon { margin-bottom: 8px !important; }
+  .auth-role-picker.ant-radio-group { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 991px) {
+  .teacher-import .record-upload-target { padding: 0; }
+  .kttn-exam-filter { grid-template-columns: minmax(0, 1fr); }
+  .teacher-question-bank .ant-col:has(> .ant-input-affix-wrapper) { flex-basis: 100%; max-width: 100%; }
+}
+
+.record-pagination { padding: 8px 16px; }
+.record-pagination .record-secondary { text-align: center; }
+@media (max-width: 991px) {
+  .mobile-record-list .record-pagination .ant-pagination { padding: 8px 0; }
+}
+
+.record-action-menu { position: relative; display: inline-block; flex-shrink: 0; }
+.record-action-sheet { display: grid; gap: 4px; }
+.record-action-sheet .ant-btn { min-height: 44px; height: auto; text-align: left; justify-content: flex-start; white-space: normal; }
+.record-action-sheet .ant-divider { margin: 4px 0; }
+
+.record-desktop-menu { position: fixed; inset: auto; margin: 0; width: 260px; max-width: calc(100vw - 32px); max-height: calc(100dvh - 32px); overflow: auto; padding: 8px; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-surface); color: var(--text-primary); box-shadow: var(--shadow-elevated); }
+.record-desktop-menu::backdrop { background: transparent; }
+
+.teacher-import .kttn-import-history .ant-table-cell { overflow-wrap: anywhere; }

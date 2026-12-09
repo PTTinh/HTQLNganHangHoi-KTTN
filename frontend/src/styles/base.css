@@ -43,7 +43,7 @@ select:focus-visible,
   transform: translateY(-160%);
   z-index: 2000;
   padding: 12px 18px;
-  background: white;
+  background: var(--bg-surface);
   color: var(--brand-primary);
   border-radius: var(--radius-control);
   box-shadow: var(--shadow-elevated);

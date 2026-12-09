@@ -8,7 +8,6 @@ import {
   Input,
   Spin,
   Drawer,
-  Table,
   message,
   Empty,
   Space,
@@ -25,11 +24,12 @@ import {
   SearchOutlined,
 } from '@ant-design/icons';
 import api from '../../api/client';
+import RecordTable from '../../components/ui/RecordTable';
 import PageHeader from '../../components/PageHeader';
 import { requestAppFullscreen } from '../../utils/fullscreen';
 import { getAvatarColor, getInitials } from '../../utils/ui';
 
-const CARD_ACCENTS = ['#2269eb', '#7c3aed', '#059669', '#d97706'];
+const CARD_ACCENTS = ['var(--brand-primary)', 'var(--purple)', 'var(--success)', 'var(--warning)'];
 const CLASS_ICONS = [DesktopOutlined, DatabaseOutlined, CodeOutlined, ExperimentOutlined];
 
 export default function StudentClassroomsPage() {
@@ -209,7 +209,7 @@ export default function StudentClassroomsPage() {
               className="pill-btn pill-btn--amber"
               onClick={() => {
                 void requestAppFullscreen();
-                navigate(`/student/exam-room/${r.id}`);
+                navigate(`/student/exam-room/${r.id}`, { state: { examTitle: r.title } });
               }}
             >
               Tiếp tục thi
@@ -223,13 +223,14 @@ export default function StudentClassroomsPage() {
               className="pill-btn pill-btn--blue"
               onClick={() => {
                 void requestAppFullscreen();
-                navigate(`/student/exam-room/${r.id}`);
+                navigate(`/student/exam-room/${r.id}`, { state: { examTitle: r.title } });
               }}
             >
               Vào thi ngay
             </button>
           );
         }
+        if (r.latest_attempt && r.review_mode === 'no_review') return 'Kết quả được ẩn';
         if (r.latest_attempt) {
           return (
             <button
@@ -250,7 +251,7 @@ export default function StudentClassroomsPage() {
     <div className="student-page student-classrooms">
       <PageHeader
         title="Lớp học của tôi"
-        subtitle="Theo dõi các lớp học đã tham gia và danh sách bài thi được giảng viên giao."
+        subtitle="Lớp bạn đã tham gia hoặc đang chờ giáo viên duyệt."
         extra={
           <Space wrap>
             <Button icon={<ReloadOutlined />} loading={loading} onClick={fetchClassrooms}>
@@ -295,7 +296,7 @@ export default function StudentClassroomsPage() {
             <Input
               allowClear
               aria-label="Tìm lớp học"
-              prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+              prefix={<SearchOutlined style={{ color: 'var(--text-muted)' }} />}
               placeholder="Tìm tên lớp, mã lớp, môn học, giảng viên..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
@@ -355,7 +356,7 @@ export default function StudentClassroomsPage() {
               const isApproved = m.status === 'approved';
               const accentColor = isApproved
                 ? CARD_ACCENTS[idx % CARD_ACCENTS.length]
-                : '#d97706';
+                : 'var(--warning)';
               const teacherName = c.teacher?.full_name || 'Giảng viên';
               const ClassIcon = CLASS_ICONS[idx % CLASS_ICONS.length];
 
@@ -406,15 +407,14 @@ export default function StudentClassroomsPage() {
                     <div className="classroom-card-footer">
                       {isApproved ? (
                         <Button
-                          type="link"
+                          block
                           onClick={() => handleOpenExams(c)}
-                          style={{ padding: 0, fontWeight: 700 }}
                         >
-                          Xem đề thi của lớp <ArrowRightOutlined />
+                          Mở lớp <ArrowRightOutlined />
                         </Button>
                       ) : (
                         <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-                          Đang chờ giảng viên phê duyệt
+                          Giáo viên sẽ duyệt yêu cầu. Bạn sẽ thấy kỳ thi của lớp sau khi được duyệt.
                         </span>
                       )}
                     </div>
@@ -504,7 +504,7 @@ export default function StudentClassroomsPage() {
           </div>
         ) : null}
 
-        <Table
+        <RecordTable
           className="app-table"
           dataSource={exams}
           columns={examColumns}

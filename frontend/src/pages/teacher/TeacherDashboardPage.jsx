@@ -27,7 +27,6 @@ import {
   FileTextOutlined,
   MessageOutlined,
   PlusOutlined,
-  ReloadOutlined,
   TeamOutlined,
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
@@ -41,9 +40,9 @@ import {
   CartesianGrid,
   LabelList,
 } from 'recharts';
+import { chartTooltipProps } from '../../theme/chartStyle';
 import api from '../../api/client';
 import { useAuthStore } from '../../stores/authStore';
-import PageHeader from '../../components/PageHeader';
 import StatCard from '../../components/StatCard';
 import { getAvatarColor, getInitials } from '../../utils/ui';
 
@@ -54,6 +53,7 @@ export default function TeacherDashboardPage() {
   const [processingMemberId, setProcessingMemberId] = useState(null);
   const { user } = useAuthStore();
   const navigate = useNavigate();
+  const [today] = useState(() => new Date().toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' }));
 
   const [replyModal, setReplyModal] = useState({ visible: false, feedback: null });
   const [replyForm] = Form.useForm();
@@ -274,24 +274,16 @@ export default function TeacherDashboardPage() {
 
   return (
     <div className="teacher-page teacher-dashboard">
-      <PageHeader
-        title={`Xin chào, Thầy/Cô ${user?.full_name || ''}!`}
-        subtitle="Theo dõi lớp học, quản lý kỳ thi và đồng hành cùng học sinh."
-        extra={
+      <section className="academic-hero kttn-dashboard-hero">
+        <div><p>{today}</p>
+          <h1>Chào {user?.full_name || 'thầy cô'}{stats?.active_exams ? ', hôm nay có ' + stats.active_exams + ' ca thi đang diễn ra.' : '!'}</h1>
           <Space wrap>
-            <Button icon={<ReloadOutlined />} loading={loading} onClick={fetchDashboard}>
-              Làm mới
-            </Button>
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={() => navigate('/teacher/exams/create')}
-            >
-              Tạo đề thi mới
-            </Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/teacher/exams/create')}>Tạo kỳ thi</Button>
+            <Button onClick={() => navigate('/teacher/imports')}>Bóc tách Word/PDF</Button>
+            <Button onClick={() => navigate('/teacher/questions')}>Soạn câu hỏi</Button>
           </Space>
-        }
-      />
+        </div>
+      </section>
 
       {errorMsg && (
         <div role="alert" className="soft-banner soft-banner--red" style={{ marginBottom: 18 }}>
@@ -305,49 +297,30 @@ export default function TeacherDashboardPage() {
         </div>
       )}
 
-      {stats?.pending_students > 0 && (
-        <div className="soft-banner soft-banner--amber" style={{ marginBottom: 18 }}>
-          <div className="soft-banner-content">
-            <ExclamationCircleOutlined />
-            <span>
-              Có <strong>{stats.pending_students} học sinh</strong> đang chờ Thầy/Cô phê duyệt vào
-              lớp học. Vui lòng xem xét ở bảng bên dưới.
-            </span>
-          </div>
-          <Button
-            size="small"
-            className="pill-btn pill-btn--amber"
-            onClick={() => navigate('/teacher/classrooms')}
-          >
-            Quản lý lớp học
-          </Button>
-        </div>
-      )}
-
-      <Row gutter={[16, 16]}>
-        <Col xs={24} sm={12} xl={6}>
+      <Row className="kttn-kpis" gutter={[16, 16]}>
+        <Col xs={24} sm={12} lg={6}>
           <StatCard
             icon={<TeamOutlined />}
             tone="blue"
-            value={`${stats?.classrooms || 0} lớp · ${stats?.students || 0} HS`}
-            label="Lớp học phụ trách"
+            value={stats?.classrooms || 0}
+            label="Lớp đang dạy"
             sub={`Chờ duyệt vào lớp: ${stats?.pending_students || 0}`}
             onClick={() => navigate('/teacher/classrooms')}
           />
         </Col>
 
-        <Col xs={24} sm={12} xl={6}>
+        <Col xs={24} sm={12} lg={6}>
           <StatCard
             icon={<FileTextOutlined />}
             tone="green"
-            value={`${stats?.published_exams || 0} / ${stats?.exams || 0} đề`}
-            label="Kỳ thi đã phát hành"
-            sub={`Đang diễn ra hôm nay: ${stats?.active_exams || 0}`}
+            value={stats?.students || 0}
+            label="Học sinh"
+            sub={(stats?.pending_students || 0) + " chờ duyệt vào lớp"}
             onClick={() => navigate('/teacher/exams')}
           />
         </Col>
 
-        <Col xs={24} sm={12} xl={6}>
+        <Col xs={24} sm={12} lg={6}>
           <StatCard
             icon={<BookOutlined />}
             tone="purple"
@@ -358,7 +331,7 @@ export default function TeacherDashboardPage() {
           />
         </Col>
 
-        <Col xs={24} sm={12} xl={6}>
+        <Col xs={24} sm={12} lg={6}>
           <StatCard
             icon={<MessageOutlined />}
             tone="amber"
@@ -371,7 +344,7 @@ export default function TeacherDashboardPage() {
       </Row>
 
       <Row gutter={[16, 16]} style={{ marginTop: 18 }}>
-        <Col xs={24} lg={12}>
+        <Col xs={24} lg={15}>
           <Card
             className="app-card"
             variant="borderless"
@@ -404,7 +377,7 @@ export default function TeacherDashboardPage() {
           </Card>
         </Col>
 
-        <Col xs={24} lg={12}>
+        <Col xs={24} lg={9}>
           <Card
             className="app-card"
             variant="borderless"
@@ -438,7 +411,7 @@ export default function TeacherDashboardPage() {
       </Row>
 
       <Row gutter={[16, 16]} style={{ marginTop: 18 }}>
-        <Col xs={24} lg={12}>
+        <Col xs={24} lg={15}>
           <Card
             className="app-card"
             variant="borderless"
@@ -452,37 +425,33 @@ export default function TeacherDashboardPage() {
                   margin={{ top: 22, right: 16, left: -16, bottom: 0 }}
                   barSize={36}
                 >
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-color)" />
                   <XAxis
                     dataKey="name"
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fill: '#526581', fontSize: 11.5 }}
+                    tick={{ fill: 'var(--text-muted)', fontSize: 11.5 }}
                   />
                   <YAxis
                     domain={[0, 10]}
                     ticks={[0, 5, 10]}
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fill: '#526581', fontSize: 11.5 }}
+                    tick={{ fill: 'var(--text-muted)', fontSize: 11.5 }}
                   />
                   <Tooltip
-                    contentStyle={{
-                      borderRadius: 10,
-                      border: '1px solid #e2e8f0',
-                      boxShadow: '0 8px 20px rgba(16, 34, 61, 0.08)',
-                    }}
+                    {...chartTooltipProps}
                   />
                   <Bar
                     dataKey="average"
                     name="Điểm TB tích lũy"
-                    fill="#2269eb"
+                    fill="var(--brand-primary)"
                     radius={[6, 6, 0, 0]}
                   >
                     <LabelList
                       dataKey="average"
                       position="top"
-                      style={{ fill: '#2269eb', fontSize: 11, fontWeight: 700 }}
+                      style={{ fill: 'var(--brand-primary)', fontSize: 11, fontWeight: 700 }}
                     />
                   </Bar>
                 </BarChart>
@@ -498,7 +467,7 @@ export default function TeacherDashboardPage() {
           </Card>
         </Col>
 
-        <Col xs={24} lg={12}>
+        <Col xs={24} lg={9}>
           <Card
             className="app-card"
             variant="borderless"
@@ -524,7 +493,7 @@ export default function TeacherDashboardPage() {
                       key={fb.id}
                       style={{
                         padding: 14,
-                        background: '#f8fafc',
+                        background: 'var(--bg-subtle)',
                         borderRadius: 12,
                         border: '1px solid var(--border-color)',
                       }}
@@ -622,7 +591,7 @@ export default function TeacherDashboardPage() {
               style={{
                 marginBottom: 14,
                 padding: 12,
-                background: '#f8fafc',
+                background: 'var(--bg-subtle)',
                 border: '1px solid var(--border-color)',
                 borderRadius: 10,
               }}

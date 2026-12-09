@@ -40,7 +40,7 @@
 .question-palette-item.is-answered {
   background: var(--brand-primary);
   border-color: var(--brand-primary);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .question-palette-item.is-flagged {
@@ -50,7 +50,7 @@
 }
 
 .question-palette-item.is-current {
-  outline: 2.5px solid #10223d;
+  outline: 2.5px solid var(--text-primary);
   outline-offset: 1px;
 }
 
@@ -82,7 +82,7 @@
   width: 12px;
   height: 12px;
   display: inline-block;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--border-control);
   border-radius: 3px;
   background: var(--bg-subtle);
 }
@@ -106,7 +106,7 @@
   padding: 14px 16px;
   border-radius: 12px;
   border: 1px solid var(--border-color);
-  background: #ffffff;
+  background: var(--bg-surface);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -115,8 +115,8 @@
 }
 
 .exam-option:hover {
-  border-color: #93bbfc;
-  background: #f8fbff;
+  border-color: var(--brand-border);
+  background: var(--brand-soft);
 }
 
 .exam-option.is-selected {
@@ -268,11 +268,11 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: var(--border-control);
   border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: var(--text-muted);
 }
 

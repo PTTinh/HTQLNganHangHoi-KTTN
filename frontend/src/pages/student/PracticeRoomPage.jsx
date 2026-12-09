@@ -13,8 +13,9 @@ import {
   ReloadOutlined,
   TrophyOutlined,
 } from '@ant-design/icons';
+import { useAuthStore } from '../../stores/authStore';
 import api from '../../api/client';
-import { ExamCapSvg } from '../../components/BrandLogo';
+import ColorModeControl from '../../components/ColorModeControl';
 import PracticeQuestionCard from '../../components/practice/PracticeQuestionCard';
 import PracticeQuestionPalette from '../../components/practice/PracticeQuestionPalette';
 import {
@@ -25,8 +26,14 @@ import {
 } from '../../utils/fullscreen';
 import {
   VIEW_MODE_STORAGE_KEY,
+  clearPracticeDraft,
+  practiceDraftKey,
+  practiceSignature,
+  restorePracticeDraft,
+  savePracticeDraft,
   buildDeckSubmissionAnswers,
   evaluateMistakesPractice,
+  finishPracticeSession,
   filterPracticeEntries,
   findOptionByShortcutKey,
   normalizePracticeQuestions,
@@ -44,11 +51,21 @@ function readStoredViewMode() {
 export default function PracticeRoomPage() {
   const { deckId } = useParams();
   const location = useLocation();
+  const userId = useAuthStore(state => state.user?.id);
+  const mistakeIds = useMemo(() => location.state?.mistakeIds || [], [location.state]);
+  const draftKey = practiceDraftKey(userId, deckId, mistakeIds);
+  return <PracticeSession key={draftKey} {...{ deckId, location, mistakeIds, draftKey }} />;
+}
+
+function PracticeSession({ deckId, location, mistakeIds, draftKey }) {
   const navigate = useNavigate();
+  const [signature, setSignature] = useState('');
+  const [draftStatus, setDraftStatus] = useState('');
+  const activeRequest = useRef(0);
+  const paletteTrigger = useRef(null);
 
   const isMistakesMode = !deckId;
   const returnTab = location.state?.fromTab || (isMistakesMode ? 'mistakes' : 'decks');
-  const initialMistakesRef = useRef(location.state?.mistakes);
   const initialDeckTitle = location.state?.deckTitle || '';
 
   const [loading, setLoading] = useState(true);
@@ -56,7 +73,7 @@ export default function PracticeRoomPage() {
   const [deck, setDeck] = useState(null);
   const [questions, setQuestions] = useState([]);
 
-  const [viewMode, setViewMode] = useState(readStoredViewMode);
+  const [viewMode, setViewMode] = useState(() => isMistakesMode ? 'single' : readStoredViewMode());
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState({});
   const [flags, setFlags] = useState({});
@@ -81,7 +98,8 @@ export default function PracticeRoomPage() {
   }, [navigate, returnTab]);
 
   const loadSession = useCallback(
-    async ({ forceFetch = false } = {}) => {
+    async ({ signal } = {}) => {
+      const request = ++activeRequest.current;
       setLoading(true);
       setLoadError('');
       setSubmitted(false);
@@ -92,59 +110,51 @@ export default function PracticeRoomPage() {
       setCurrentIndex(0);
 
       try {
+        let items;
         if (isMistakesMode) {
-          const cachedMistakes = !forceFetch ? initialMistakesRef.current : null;
-          let rawMistakes = cachedMistakes;
-          initialMistakesRef.current = null;
-
-          if (!Array.isArray(rawMistakes) || rawMistakes.length === 0) {
-            const res = await api.get('/student/practice/mistakes');
-            rawMistakes = res.data?.mistakes || [];
-          }
-
-          const normalized = shufflePracticeQuestions(
-            normalizePracticeQuestions(rawMistakes, { mode: 'mistakes' }),
-          );
-
-          setDeck({
-            id: null,
-            title: 'Luyện tập lại các câu hỏi đã từng làm sai',
-            original_filename: '',
-            isMistakes: true,
-          });
-          setQuestions(normalized);
+          const { data } = await api.get('/student/practice/mistakes', { signal });
+          if (signal?.aborted || request !== activeRequest.current) return;
+          const raw = (data.mistakes || []).filter(q => !mistakeIds.length || mistakeIds.includes(q.question_id));
+          items = shufflePracticeQuestions(normalizePracticeQuestions(raw, { mode: 'mistakes' }));
+          setDeck({ title: 'Luyện câu sai', isMistakes: true });
         } else {
-          if (!/^\d+$/.test(String(deckId || ''))) {
-            setLoadError('Mã bộ đề ôn tập không hợp lệ.');
-            return;
-          }
-
-          const res = await api.get(`/student/practice/decks/${deckId}`, {
-            params: { shuffle: true },
-          });
-          const normalized = normalizePracticeQuestions(res.data?.questions || [], {
-            mode: 'deck',
-          });
-
-          setDeck(res.data?.deck || { id: Number(deckId), title: initialDeckTitle || 'Bộ đề ôn tập' });
-          setQuestions(normalized);
+          if (!/^\d+$/.test(deckId)) throw new Error('Mã bộ đề không hợp lệ.');
+          const { data } = await api.get(`/student/practice/decks/${deckId}`, { params: { shuffle: true }, signal });
+          if (signal?.aborted || request !== activeRequest.current) return;
+          items = normalizePracticeQuestions(data.questions);
+          setDeck(data.deck || { id: Number(deckId), title: initialDeckTitle || 'Bộ đề ôn tập' });
         }
+        const nextSignature = practiceSignature(items);
+        let raw;
+        try { raw = sessionStorage.getItem(draftKey); } catch { /* Practice remains available in memory. */ }
+        const restored = restorePracticeDraft(raw, items, nextSignature);
+        if (raw && !restored) {
+          message.info('Dữ liệu bài ôn đã thay đổi hoặc bản nháp không còn phù hợp. Đã mở lượt luyện mới.');
+          try { clearPracticeDraft(sessionStorage, draftKey); } catch { /* Storage unavailable. */ }
+        }
+        setQuestions(restored?.questions || items);
+        setAnswers(restored?.answers || {});
+        setFlags(restored?.flags || {});
+        setCurrentIndex(restored?.currentIndex || 0);
+        setSignature(nextSignature);
       } catch (err) {
+        if (signal?.aborted || request !== activeRequest.current) return;
         const msg = err.response?.data?.message || 'Không thể tải dữ liệu phòng luyện tập.';
         setLoadError(msg);
         message.error(msg);
       } finally {
-        setLoading(false);
+        if (!signal?.aborted && request === activeRequest.current) setLoading(false);
       }
     },
-    [deckId, initialDeckTitle, isMistakesMode],
+    [deckId, initialDeckTitle, isMistakesMode, draftKey, mistakeIds],
   );
 
   useEffect(() => {
+    const controller = new AbortController();
     const timer = setTimeout(() => {
-      void loadSession();
+      void loadSession({ signal: controller.signal });
     }, 0);
-    return () => clearTimeout(timer);
+    return () => { clearTimeout(timer); controller.abort(); };
   }, [loadSession]);
 
   useEffect(() => {
@@ -191,6 +201,24 @@ export default function PracticeRoomPage() {
     },
     [currentIndex],
   );
+
+  useEffect(() => {
+    if (loading || loadError || submitted || !questions.length || !signature) return;
+    let status;
+    try {
+      savePracticeDraft(sessionStorage, draftKey, signature, questions, answers, flags, currentIndex);
+      status = 'Đã lưu trong phiên này';
+    } catch {
+      status = 'Không thể lưu tiến độ trong trình duyệt';
+    }
+    let active = true;
+    queueMicrotask(() => { if (active) setDraftStatus(status); });
+    return () => { active = false; };
+  }, [loading, loadError, submitted, draftKey, signature, questions, answers, flags, currentIndex]);
+
+  const discardDraft = () => {
+    try { clearPracticeDraft(sessionStorage, draftKey); } catch { /* Storage unavailable. */ }
+  };
 
   const handleSelectOption = useCallback(
     (questionIdx, label) => {
@@ -277,47 +305,30 @@ export default function PracticeRoomPage() {
   const handleSubmitQuiz = async () => {
     if (submitting || submitted || questions.length === 0) return;
 
-    if (!isMistakesMode && deck?.id) {
-      setSubmitting(true);
-      try {
-        const payloadAnswers = buildDeckSubmissionAnswers(questions, answers);
-        const res = await api.post(`/student/practice/decks/${deck.id}/submit`, {
-          answers: payloadAnswers,
+    setSubmitting(true);
+    try {
+      const result = await finishPracticeSession(async () => {
+        if (isMistakesMode) return evaluateMistakesPractice(questions, answers);
+        const { data } = await api.post(`/student/practice/decks/${deck.id}/submit`, {
+          answers: buildDeckSubmissionAnswers(questions, answers),
         });
-        setResult(res.data);
-        setSubmitted(true);
-        setResultFilter('all');
-        setSubmitModalOpen(false);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      } catch (err) {
-        message.error(err.response?.data?.message || 'Lỗi khi nộp bài tự luyện.');
-      } finally {
-        setSubmitting(false);
-      }
-    } else {
-      const localResult = evaluateMistakesPractice(questions, answers);
-      setResult(localResult);
+        return data;
+      }, discardDraft);
+      setResult(result);
       setSubmitted(true);
       setResultFilter('all');
       setSubmitModalOpen(false);
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      message.error(err.response?.data?.message || 'Lỗi khi nộp bài tự luyện.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handleRetry = () => {
-    if (isMistakesMode) {
-      setQuestions((prev) => shufflePracticeQuestions(prev));
-      setAnswers({});
-      setFlags({});
-      setSubmitted(false);
-      setResult(null);
-      setResultFilter('all');
-      setCurrentIndex(0);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
-
-    void loadSession({ forceFetch: true });
+    discardDraft();
+    void loadSession();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -346,7 +357,7 @@ export default function PracticeRoomPage() {
       if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.repeat) return;
       if (
         event.target instanceof Element
-        && event.target.closest('input:not([type="radio"]), textarea, select, [contenteditable="true"], [role="dialog"]')
+        && event.target.closest('input:not([type="radio"]), textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [aria-haspopup="menu"]')
       ) {
         return;
       }
@@ -418,7 +429,7 @@ export default function PracticeRoomPage() {
             <Button
               type="primary"
               icon={<ReloadOutlined />}
-              onClick={() => void loadSession({ forceFetch: true })}
+              onClick={() => void loadSession()}
             >
               Thử lại
             </Button>
@@ -457,31 +468,21 @@ export default function PracticeRoomPage() {
       <header className="practice-topbar">
         <div className="practice-topbar-inner">
           <div className="practice-topbar-left">
-            <Button
-              icon={<ArrowLeftOutlined />}
-              onClick={handleRequestExit}
-              className="practice-exit-btn"
-            >
-              Thoát
-            </Button>
-            <ExamCapSvg size={30} />
             <div style={{ minWidth: 0 }}>
               <div className="practice-topbar-title" title={deck?.title}>
                 {deck?.title || initialDeckTitle || 'Phòng luyện tập'}
               </div>
               <div className="practice-topbar-sub">
-                {submitted ? 'Kết quả tự luyện' : 'Phòng luyện tập'} · {totalQ} câu hỏi
-                {isMistakesMode
-                  ? ' · Sổ tay câu sai'
-                  : deck?.original_filename
-                    ? ` · ${deck.original_filename}`
-                    : ''}
+                {totalQ} câu · {submitted ? 'Kết quả tự luyện' : isMistakesMode ? 'Từ sổ tay câu sai' : 'Luyện tập không tính giờ'}
               </div>
             </div>
           </div>
 
           <div className="practice-topbar-actions">
-            <div className="practice-view-toggle" role="group" aria-label="Chế độ hiển thị câu hỏi">
+            <ColorModeControl />
+            <span className="kttn-practice-progress">Tiến độ {answeredCount}/{totalQ}</span>
+            {!submitted && <span className="practice-save-status" role="status">{draftStatus}</span>}
+            {!isMistakesMode && <div className="practice-view-toggle" role="group" aria-label="Chế độ hiển thị câu hỏi">
               <button
                 type="button"
                 className={`practice-view-toggle-btn${viewMode === 'single' ? ' is-active' : ''}`}
@@ -500,8 +501,15 @@ export default function PracticeRoomPage() {
                 <OrderedListOutlined />
                 <span>Tất cả câu</span>
               </button>
-            </div>
+            </div>}
 
+            <Button
+              icon={<ArrowLeftOutlined />}
+              onClick={handleRequestExit}
+              className="practice-exit-btn"
+            >
+              Thoát
+            </Button>
             {submitted && result ? (
               <span className={`app-pill ${result.score >= 5 ? 'app-pill--green' : 'app-pill--amber'}`}>
                 <TrophyOutlined />
@@ -566,20 +574,20 @@ export default function PracticeRoomPage() {
                   <div className="practice-result-metrics">
                     <div className="practice-result-metric">
                       <span>Điểm số</span>
-                      <strong style={{ color: result.score >= 5 ? '#059669' : '#d97706' }}>
+                      <strong style={{ color: result.score >= 5 ? 'var(--success)' : 'var(--warning)' }}>
                         {result.score} / 10
                       </strong>
                     </div>
                     <div className="practice-result-metric">
                       <span>Trả lời đúng</span>
-                      <strong style={{ color: '#2269eb' }}>
+                      <strong style={{ color: 'var(--brand-primary)' }}>
                         {correctCount} / {result.total_questions}
                       </strong>
                     </div>
                     {!isMistakesMode && result.best_score != null ? (
                       <div className="practice-result-metric">
                         <span>Điểm cao nhất</span>
-                        <strong style={{ color: '#7c3aed' }}>
+                        <strong style={{ color: 'var(--purple)' }}>
                           {Number(result.best_score).toFixed(2)} / 10
                         </strong>
                       </div>
@@ -737,7 +745,7 @@ export default function PracticeRoomPage() {
                     />
                   </div>
                   {flaggedCount > 0 ? (
-                    <div style={{ fontSize: 12, color: '#b45309', marginTop: 8, fontWeight: 600 }}>
+                    <div style={{ fontSize: 12, color: 'var(--warning)', marginTop: 8, fontWeight: 600 }}>
                       Đang cắm cờ xem lại: {flaggedCount} câu
                     </div>
                   ) : null}
@@ -755,17 +763,7 @@ export default function PracticeRoomPage() {
               />
 
               <div className="practice-sidebar-actions">
-                {!submitted ? (
-                  <Button
-                    block
-                    type="primary"
-                    icon={<CheckCircleOutlined />}
-                    loading={submitting}
-                    onClick={() => setSubmitModalOpen(true)}
-                  >
-                    Nộp bài tự luyện
-                  </Button>
-                ) : (
+                {submitted && (
                   <>
                     <Button block type="primary" icon={<ReloadOutlined />} onClick={handleRetry}>
                       Làm lại đề này
@@ -793,7 +791,7 @@ export default function PracticeRoomPage() {
             </>
           )}
         </span>
-        <Button icon={<AppstoreOutlined />} onClick={() => setPaletteOpen(true)}>
+        <Button ref={paletteTrigger} icon={<AppstoreOutlined />} onClick={() => setPaletteOpen(true)}>
           Danh sách câu hỏi
         </Button>
       </div>
@@ -803,6 +801,7 @@ export default function PracticeRoomPage() {
         placement="bottom"
         size="min(70dvh, 560px)"
         open={paletteOpen}
+        afterOpenChange={open => { if (!open) paletteTrigger.current?.focus(); }}
         onClose={() => setPaletteOpen(false)}
       >
         <PracticeQuestionPalette
@@ -860,7 +859,7 @@ export default function PracticeRoomPage() {
         width={480}
       >
         <div style={{ fontSize: 14.5, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-          Bạn đã chọn <strong>{answeredCount}/{totalQ}</strong> câu nhưng chưa nộp bài. Nếu thoát bây giờ, các lựa chọn hiện tại sẽ không được lưu.
+          Bạn đã chọn <strong>{answeredCount}/{totalQ}</strong> câu nhưng chưa nộp bài. {draftStatus === 'Đã lưu trong phiên này' ? 'Bạn có thể tiếp tục trong cùng phiên trình duyệt.' : draftStatus}
         </div>
       </Modal>
     </div>

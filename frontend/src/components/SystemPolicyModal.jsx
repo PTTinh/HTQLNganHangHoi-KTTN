@@ -101,6 +101,8 @@ export default function SystemPolicyModal({ policy, onClose }) {
 
   return (
     <Modal
+      rootClassName="system-policy-modal"
+      destroyOnHidden
       title={modalContent?.title}
       open={Boolean(modalContent)}
       onCancel={onClose}
@@ -124,7 +126,7 @@ export default function SystemPolicyModal({ policy, onClose }) {
               style={{
                 padding: '12px 14px',
                 borderRadius: 10,
-                background: '#f8fafc',
+                background: 'var(--bg-subtle)',
                 border: '1px solid var(--border-color)',
               }}
             >

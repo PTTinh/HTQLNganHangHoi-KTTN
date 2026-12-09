@@ -1,34 +1,47 @@
 import { create } from 'zustand';
 
+const tokenKey = 'auth_token';
+const userKey = 'auth_user';
+
+function clearSession() {
+  for (const storage of [localStorage, sessionStorage]) {
+    storage.removeItem(tokenKey);
+    storage.removeItem(userKey);
+  }
+}
+
+let activeStorage = sessionStorage.getItem(tokenKey) ? sessionStorage : localStorage;
+
 export const useAuthStore = create((set) => ({
   user: (() => {
     try {
-      const saved = localStorage.getItem('auth_user');
-      return saved ? JSON.parse(saved) : null;
+      return JSON.parse(activeStorage.getItem(userKey));
     } catch {
       return null;
     }
   })(),
-  token: localStorage.getItem('auth_token') || null,
+  token: activeStorage.getItem(tokenKey),
 
-  login: (user, token) => {
-    localStorage.setItem('auth_token', token);
-    localStorage.setItem('auth_user', JSON.stringify(user));
+  login: (user, token, remember = true) => {
+    clearSession();
+    activeStorage = remember ? localStorage : sessionStorage;
+    activeStorage.setItem(tokenKey, token);
+    activeStorage.setItem(userKey, JSON.stringify(user));
     set({ user, token });
   },
 
   logout: () => {
-    localStorage.removeItem('auth_token');
-    localStorage.removeItem('auth_user');
+    clearSession();
     set({ user: null, token: null });
   },
 
   updateUser: (updatedFields) => {
     set((state) => {
       const newUser = { ...state.user, ...updatedFields };
-      localStorage.setItem('auth_user', JSON.stringify(newUser));
+      if (activeStorage.getItem(tokenKey) === state.token && state.token) {
+        activeStorage.setItem(userKey, JSON.stringify(newUser));
+      }
       return { user: newUser };
     });
   },
 }));
-

@@ -1,7 +1,7 @@
+import RecordActions from '../../components/ui/RecordActions';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Card,
-  Table,
   Button,
   Input,
   Select,
@@ -11,7 +11,6 @@ import {
   message,
   Upload,
   Popconfirm,
-  Dropdown,
   Empty,
   Switch,
 } from 'antd';
@@ -27,9 +26,10 @@ import {
   MoreOutlined,
 } from '@ant-design/icons';
 import api from '../../api/client';
+import RecordTable from '../../components/ui/RecordTable';
 import PageHeader from '../../components/PageHeader';
 import useDebouncedValue from '../../hooks/useDebouncedValue';
-import { getAvatarColor, getInitials } from '../../utils/ui';
+import { getInitials } from '../../utils/ui';
 
 const ROLE_META = {
   admin: { label: 'Quản trị viên', cls: 'app-pill--red' },
@@ -43,7 +43,9 @@ export default function UsersPage() {
   const [pagination, setPagination] = useState({ current: 1, pageSize: 15, total: 0 });
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search);
+  const [loadError, setLoadError] = useState('');
   const latestRequestRef = useRef(0);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [roleFilter, setRoleFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [selectedRowKeys, setSelectedRowKeys] = useState([]);
@@ -64,6 +66,7 @@ export default function UsersPage() {
   const fetchUsers = useCallback(
     async (page = 1) => {
       const requestId = ++latestRequestRef.current;
+      setLoadError('');
       setLoading(true);
       try {
         const res = await api.get('/admin/users', {
@@ -88,7 +91,7 @@ export default function UsersPage() {
         });
         setSelectedRowKeys([]);
       } catch {
-        if (requestId === latestRequestRef.current) message.error('Không thể tải danh sách người dùng.');
+        if (requestId === latestRequestRef.current) setLoadError('Không thể tải danh sách người dùng.');
       } finally {
         if (requestId === latestRequestRef.current) setLoading(false);
       }
@@ -248,43 +251,22 @@ export default function UsersPage() {
 
   const columns = [
     {
-      title: 'Họ và tên',
+      title: 'Người dùng',
       dataIndex: 'full_name',
       key: 'full_name',
-      width: 220,
+      width: 340,
       render: (name, r) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
           <span
             className="user-avatar-chip"
-            style={{ background: getAvatarColor(r.email || name) }}
+            style={{ background: 'var(--brand-soft)', color: 'var(--brand-primary)' }}
           >
             {getInitials(name)}
           </span>
           <div style={{ minWidth: 0, flex: 1, fontWeight: 600, color: 'var(--text-primary)', wordBreak: 'break-word' }}>
             {name}
+            <div className="kttn-exam-facts">{r.email}{r.student_code && ' · ' + r.student_code}</div>
           </div>
-        </div>
-      ),
-    },
-    {
-      title: 'Email',
-      dataIndex: 'email',
-      key: 'email',
-      ellipsis: true,
-      width: 210,
-      render: (email) => <span style={{ color: 'var(--text-secondary)' }}>{email}</span>,
-    },
-    {
-      title: 'MSSV',
-      dataIndex: 'student_code',
-      key: 'student_code',
-      width: 125,
-      render: (code, r) => (
-        <div>
-          <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{code || '—'}</span>
-          {code && !r.student_code_verified && (
-            <div style={{ fontSize: 11, color: '#d97706', fontWeight: 500 }}>Chưa xác thực</div>
-          )}
         </div>
       ),
     },
@@ -319,8 +301,7 @@ export default function UsersPage() {
     {
       title: 'Hành động',
       key: 'actions',
-      width: 96,
-      align: 'center',
+      width: 248,
       render: (_, r) => {
         const isActive = r.status === 'active';
         const items = [
@@ -366,19 +347,12 @@ export default function UsersPage() {
           },
         ];
 
-        return (
-          <Dropdown
-            trigger={['click']}
-            placement="bottomRight"
-            menu={{ items, className: 'table-action-menu' }}
-          >
-            <Button
-              className="table-action-trigger"
-              icon={<MoreOutlined />}
-              aria-label={`Thao tác với ${r.full_name}`}
-            />
-          </Dropdown>
-        );
+        return <Space className="record-actions" size={8}>
+          {r.teacher_approval_pending && <Button type="primary" disabled={items[0].disabled} onClick={items[0].onClick}>Duyệt</Button>}
+          <RecordActions trigger={['click']} menu={{ items: items.filter(item => item.key !== 'approve-teacher') }}>
+            <Button icon={<MoreOutlined />} aria-label={'Thao tác với ' + r.full_name}>Thao tác</Button>
+          </RecordActions>
+        </Space>;
       },
     },
   ];
@@ -387,14 +361,14 @@ export default function UsersPage() {
     <div className="admin-page admin-users">
       <PageHeader
         title="Quản lý người dùng"
-        subtitle="Quản lý tài khoản, vai trò và quyền truy cập trong toàn trường."
+        subtitle="Tìm, duyệt, khóa hoặc đặt lại mật khẩu tài khoản."
         extra={
           <>
             <Button icon={<DownloadOutlined />} onClick={handleDownloadTemplate}>
               Tải mẫu Excel
             </Button>
             <Button className="pill-btn--blue" icon={<UploadOutlined />} onClick={() => setIsImportOpen(true)}>
-              Import Excel
+              Nhập danh sách
             </Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={handleOpenCreate}>
               Thêm tài khoản
@@ -402,63 +376,6 @@ export default function UsersPage() {
           </>
         }
       />
-
-      <div className="admin-filter-bar">
-        <div
-          className="app-toolbar"
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: 12,
-          }}
-        >
-          <Space wrap size={10} style={{ flex: 1 }}>
-            <Input
-              aria-label="Tìm tài khoản theo tên, email hoặc mã học sinh"
-              placeholder="Tìm theo tên, email, MSSV..."
-              prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              style={{ width: 280 }}
-              allowClear
-            />
-            <Select
-              aria-label="Lọc tài khoản theo vai trò"
-              placeholder="Tất cả vai trò"
-              value={roleFilter || undefined}
-              onChange={(v) => setRoleFilter(v || '')}
-              style={{ width: 170 }}
-              allowClear
-              options={[
-                { label: 'Tất cả vai trò', value: '' },
-                { label: 'Quản trị viên', value: 'admin' },
-                { label: 'Giáo viên', value: 'teacher' },
-                { label: 'Học sinh', value: 'student' },
-              ]}
-            />
-            <Select
-              aria-label="Lọc tài khoản theo trạng thái"
-              placeholder="Tất cả trạng thái"
-              value={statusFilter || undefined}
-              onChange={(v) => setStatusFilter(v || '')}
-              style={{ width: 170 }}
-              allowClear
-              options={[
-                { label: 'Tất cả trạng thái', value: '' },
-                { label: 'Hoạt động', value: 'active' },
-                { label: 'Đã khóa', value: 'locked' },
-                { label: 'Chờ duyệt Giáo viên', value: 'teacher_pending' },
-              ]}
-            />
-            <Button onClick={() => { setSearch(''); setRoleFilter(''); setStatusFilter(''); }}>
-              Xóa bộ lọc
-            </Button>
-          </Space>
-
-        </div>
-      </div>
 
       {selectedRowKeys.length > 0 && (
         <div className="soft-banner soft-banner--blue" style={{ marginBottom: 14 }}>
@@ -486,11 +403,40 @@ export default function UsersPage() {
       <Card
         className="app-card"
         variant="borderless"
-        title="Danh sách tài khoản"
-        extra={<span className="admin-record-count">{pagination.total} tài khoản</span>}
         styles={{ body: { padding: 0 } }}
       >
-        <Table
+        <div className="kttn-filter-card kttn-users-filter">
+          <div><label htmlFor="users-search">Tìm kiếm</label>
+            <Input id="users-search" placeholder="Tên, email hoặc mã học viên" prefix={<SearchOutlined />}
+              value={search} onChange={event => setSearch(event.target.value)} allowClear />
+          </div>
+          <Button className="mobile-filter-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
+            Bộ lọc ({Number(Boolean(roleFilter)) + Number(Boolean(statusFilter))})
+          </Button>
+          <div className={'record-filter-fields' + (filtersOpen ? ' is-open' : '')}>
+          <div><label htmlFor="users-role">Vai trò</label>
+            <Select id="users-role" value={roleFilter} onChange={setRoleFilter} options={[
+              { label: 'Tất cả vai trò', value: '' }, { label: 'Quản trị viên', value: 'admin' },
+              { label: 'Giáo viên', value: 'teacher' }, { label: 'Học sinh', value: 'student' },
+            ]} />
+          </div>
+          <div><label htmlFor="users-status">Trạng thái</label>
+            <Select id="users-status" value={statusFilter} onChange={setStatusFilter} options={[
+              { label: 'Tất cả trạng thái', value: '' }, { label: 'Đang hoạt động', value: 'active' },
+              { label: 'Đã khóa', value: 'locked' }, { label: 'Chờ duyệt giáo viên', value: 'teacher_pending' },
+            ]} />
+          </div>
+          <Button className="record-clear-filter" onClick={() => { setRoleFilter(''); setStatusFilter(''); }}>Xóa bộ lọc</Button>
+          </div>
+        </div>
+        <RecordTable error={loadError} onRetry={() => fetchUsers(pagination.current)} headingKey="full_name"
+          mobileRender={(record, cell) => <>
+            <h3>{record.full_name}</h3>
+            <p className="record-secondary">{record.email}</p>
+            {record.student_code && <p className="record-secondary">Mã học viên {record.student_code}{!record.student_code_verified && ' · Chưa xác thực'}</p>}
+            <div className="record-facts">{cell('role')}{cell('status')}</div>
+            {cell('actions')}
+          </>}
           className="app-table"
           dataSource={users}
           columns={columns}
@@ -503,7 +449,7 @@ export default function UsersPage() {
           }}
           locale={{
             emptyText: (
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không tìm thấy tài khoản nào phù hợp" />
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={debouncedSearch || roleFilter || statusFilter ? "Không tìm thấy tài khoản phù hợp" : "Chưa có tài khoản"} />
             ),
           }}
           pagination={{

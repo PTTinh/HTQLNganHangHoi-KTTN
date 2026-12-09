@@ -67,3 +67,20 @@
   .admin-dashboard .soft-banner .ant-btn { width: 100%; }
   .admin-account-form { grid-template-columns: 1fr; }
 }
+.admin-live-exams-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+  padding: 16px 20px;
+  color: var(--text-secondary);
+}
+
+.admin-live-exam-status {
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+  color: var(--text-muted);
+  font-size: 12px;
+}

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Layout, Dropdown, Drawer, message } from 'antd';
 import {
   AppstoreOutlined,
@@ -11,6 +11,8 @@ import {
   FileDoneOutlined,
   SafetyCertificateOutlined,
   MenuOutlined,
+  PlusOutlined,
+  BarChartOutlined,
   UserOutlined,
   LogoutOutlined,
   DownOutlined,
@@ -18,11 +20,12 @@ import {
 } from '@ant-design/icons';
 import { useAuthStore } from '../stores/authStore';
 import api from '../api/client';
-import BrandLogo, { ExamCapSvg } from '../components/BrandLogo';
+import BrandLogo, { BRAND_NAME } from '../components/BrandLogo';
+import ColorModeControl from '../components/ColorModeControl';
 import AppFooter from '../components/AppFooter';
-import booksIllustration from '../assets/illustrations/books.svg';
+import { getPageTitle } from '../utils/pageTitle';
 
-const { Header, Sider, Content, Footer } = Layout;
+const { Header, Sider, Content } = Layout;
 
 const ROLE_CONFIG = {
   admin: {
@@ -40,24 +43,6 @@ const ROLE_CONFIG = {
     section: 'Học tập',
     pillClass: 'app-pill--green',
   },
-};
-
-const ROUTE_TITLES = {
-  '/profile': 'Hồ sơ cá nhân',
-  '/admin/dashboard': 'Tổng quan Quản trị Hệ thống',
-  '/admin/users': 'Quản lý Người dùng',
-  '/admin/subjects': 'Danh mục Môn học',
-  '/admin/system': 'Kiểm duyệt & Cấu hình',
-  '/teacher/dashboard': 'Tổng quan giảng dạy',
-  '/teacher/classrooms': 'Lớp học & Sổ điểm',
-  '/teacher/questions': 'Ngân hàng câu hỏi',
-  '/teacher/imports': 'Bóc tách Word/PDF',
-  '/teacher/exams': 'Quản lý Đề thi',
-  '/teacher/exams/create': 'Tạo mới Kỳ thi',
-  '/student/dashboard': 'Góc Học Tập & Ôn Luyện',
-  '/student/exams': 'Kỳ thi trực tuyến',
-  '/student/practice': 'Tự ôn tập & Sổ câu sai',
-  '/student/classrooms': 'Lớp học của tôi',
 };
 
 function getInitials(fullName) {
@@ -119,11 +104,11 @@ export default function AppLayout() {
     if (role === 'admin') {
       return [
         {
-          label: 'QUẢN TRỊ HỆ THỐNG',
+          label: '',
           items: [
             { key: '/admin/dashboard', label: 'Tổng quan hệ thống', icon: <AppstoreOutlined /> },
-            { key: '/admin/users', label: 'Quản lý Người dùng', icon: <TeamOutlined /> },
-            { key: '/admin/subjects', label: 'Danh mục Môn học', icon: <ReadOutlined /> },
+            { key: '/admin/users', label: 'Quản lý người dùng', icon: <TeamOutlined /> },
+            { key: '/admin/subjects', label: 'Danh mục môn học', icon: <ReadOutlined /> },
             { key: '/admin/system', label: 'Kiểm duyệt & Cấu hình', icon: <SettingOutlined /> },
           ],
         },
@@ -131,9 +116,9 @@ export default function AppLayout() {
           label: 'ĐÀO TẠO & KHO CHUNG',
           items: [
             { key: '/teacher/classrooms', label: 'Lớp học toàn trường', icon: <TeamOutlined /> },
-            { key: '/teacher/questions', label: 'Ngân hàng câu hỏi chung', icon: <BookOutlined /> },
+            { key: '/teacher/questions', label: 'Ngân hàng câu hỏi', icon: <BookOutlined /> },
             { key: '/teacher/imports', label: 'Bóc tách Word/PDF', icon: <FileTextOutlined /> },
-            { key: '/teacher/exams', label: 'Giám sát Kỳ thi', icon: <SafetyCertificateOutlined /> },
+            { key: '/teacher/exams', label: 'Danh sách kỳ thi', icon: <SafetyCertificateOutlined /> },
           ],
         },
       ];
@@ -142,13 +127,20 @@ export default function AppLayout() {
     if (role === 'teacher') {
       return [
         {
-          label: 'GIẢNG DẠY',
+          label: '',
           items: [
             { key: '/teacher/dashboard', label: 'Tổng quan giảng dạy', icon: <AppstoreOutlined /> },
             { key: '/teacher/classrooms', label: 'Lớp học & Sổ điểm', icon: <TeamOutlined /> },
             { key: '/teacher/questions', label: 'Ngân hàng câu hỏi', icon: <BookOutlined /> },
             { key: '/teacher/imports', label: 'Bóc tách Word/PDF', icon: <FileTextOutlined /> },
-            { key: '/teacher/exams', label: 'Quản lý Đề thi', icon: <FileDoneOutlined /> },
+          ],
+        },
+        {
+          label: 'KỲ THI',
+          items: [
+            { key: '/teacher/exams', label: 'Quản lý đề thi', icon: <FileDoneOutlined /> },
+            { key: '/teacher/exams/create', label: 'Tạo kỳ thi', icon: <PlusOutlined /> },
+            { key: '/teacher/exams?tab=reports', label: 'Báo cáo & Giám sát', icon: <BarChartOutlined /> },
           ],
         },
       ];
@@ -156,11 +148,11 @@ export default function AppLayout() {
 
     return [
       {
-        label: 'HỌC TẬP',
+        label: '',
         items: [
           { key: '/student/dashboard', label: 'Góc học tập', icon: <AppstoreOutlined /> },
           { key: '/student/exams', label: 'Kỳ thi trực tuyến', icon: <FileDoneOutlined /> },
-          { key: '/student/practice', label: 'Tự ôn tập & Sổ câu sai', icon: <BookOutlined /> },
+          { key: '/student/practice', label: 'Tự ôn tập & Sổ tay câu sai', icon: <BookOutlined /> },
           { key: '/student/classrooms', label: 'Lớp học của tôi', icon: <TeamOutlined /> },
         ],
       },
@@ -168,24 +160,18 @@ export default function AppLayout() {
   }, [role]);
 
   const isActivePath = (key) => {
-    if (location.pathname === key) return true;
-    if (key === '/teacher/exams' && location.pathname.startsWith('/teacher/exams/')) return true;
+    if (key === '/teacher/exams?tab=reports') return location.search === '?tab=reports' || location.pathname.endsWith('/report');
+    if (key === '/teacher/exams' && location.pathname === key) return location.search !== '?tab=reports';
+    if (key === '/teacher/exams' && location.pathname.endsWith('/edit')) return true;
     if (key === '/student/exams' && location.pathname.startsWith('/student/exam-result/')) return true;
-    return false;
+    return location.pathname === key;
   };
 
-  const breadcrumbTitle = useMemo(() => {
-    if (ROUTE_TITLES[location.pathname]) {
-      if (role === 'teacher' && location.pathname === '/teacher/dashboard' && user?.full_name) {
-        return `Xin chào, Thầy/Cô ${user.full_name}!`;
-      }
-      return ROUTE_TITLES[location.pathname];
-    }
-    if (location.pathname.includes('/edit')) return 'Chỉnh sửa Kỳ thi';
-    if (location.pathname.includes('/report')) return 'Báo cáo & Giám sát';
-    if (location.pathname.startsWith('/student/exam-result/')) return 'Kết quả bài thi';
-    return roleInfo.label;
-  }, [location.pathname, role, roleInfo.label, user]);
+  const breadcrumbTitle = getPageTitle(location.pathname);
+  const parentPath = /^\/teacher\/exams\/(create|.+\/(edit|report))$/.test(location.pathname)
+    ? '/teacher/exams'
+    : location.pathname.startsWith('/student/exam-result/') ? '/student/exams' : null;
+
 
   const handleLogout = async () => {
     try {
@@ -199,10 +185,7 @@ export default function AppLayout() {
     }
   };
 
-  const handleNavClick = (path) => {
-    navigate(path);
-    if (isMobile) setMobileOpen(false);
-  };
+  const closeNavigation = () => setMobileOpen(false);
 
   const userDropdownItems = [
     {
@@ -223,22 +206,17 @@ export default function AppLayout() {
 
   const renderSidebarContent = (isCompact) => (
     <div className="app-sider-inner">
-      {!isCompact && (
-        <div className="app-sider-watermark" aria-hidden="true">
-          <ExamCapSvg size={150} color="currentColor" accent="currentColor" />
-        </div>
-      )}
 
       <div className="app-sider-brand-wrap" style={{ display: 'flex', alignItems: 'center' }}>
-        <button
-          type="button"
-          aria-label="Về trang tổng quan"
-          onClick={() => handleNavClick(`/${role}/dashboard`)}
+        <Link
+          to={`/${role}/dashboard`}
+          aria-label={`${BRAND_NAME} · Trang tổng quan`}
+          onClick={closeNavigation}
           className="app-sider-brand"
           style={{ justifyContent: isCompact ? 'center' : 'flex-start', padding: isCompact ? '0 12px' : '0 18px' }}
         >
-          <BrandLogo dark collapsed={isCompact} showTagline={!isCompact} />
-        </button>
+          <BrandLogo dark collapsed={isCompact} role={roleInfo.label} />
+        </Link>
         {isMobile && (
           <button
             type="button"
@@ -269,10 +247,10 @@ export default function AppLayout() {
             {group.items.map((item) => {
               const active = isActivePath(item.key);
               return (
-                <button
+                <Link
                   key={item.key}
-                  type="button"
-                  onClick={() => handleNavClick(item.key)}
+                  to={item.key}
+                  onClick={closeNavigation}
                   className={`app-nav-item ${active ? 'is-active' : ''}`}
                   aria-label={item.label}
                   aria-current={active ? 'page' : undefined}
@@ -284,47 +262,21 @@ export default function AppLayout() {
                 >
                   <span className="app-nav-icon">{item.icon}</span>
                   {!isCompact && <span className="app-nav-label">{item.label}</span>}
-                </button>
+                </Link>
               );
             })}
           </div>
         ))}
-        <button type="button" onClick={() => handleNavClick('/profile')}
+      </nav>
+      <div className="app-sider-footer">
+        <Link to="/profile" onClick={closeNavigation}
           className={`app-nav-item ${location.pathname === '/profile' ? 'is-active' : ''}`}
           aria-label="Hồ sơ cá nhân" aria-current={location.pathname === '/profile' ? 'page' : undefined}
           title={isCompact ? 'Hồ sơ cá nhân' : undefined}
           style={{ justifyContent: isCompact ? 'center' : 'flex-start' }}>
           <span className="app-nav-icon"><UserOutlined /></span>
           {!isCompact && <span className="app-nav-label">Hồ sơ cá nhân</span>}
-        </button>
-      </nav>
-
-      <div className="app-sider-footer">
-        {!isCompact && (
-          <div className="app-sider-learning" aria-hidden="true">
-            <img src={booksIllustration} alt="" width="200" height="150" />
-            <p>Tri thức hôm nay.<br /><strong>Tương lai ngày mai.</strong></p>
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="app-nav-item app-sider-logout"
-          title={isCompact ? 'Đăng xuất' : undefined}
-          aria-label="Đăng xuất"
-          style={{
-            justifyContent: isCompact ? 'center' : 'flex-start',
-            padding: isCompact ? '10px 0' : '10px 14px',
-          }}
-        >
-          <span className="app-nav-icon">
-            <LogoutOutlined />
-          </span>
-          {!isCompact && <span>Đăng xuất</span>}
-        </button>
-
-        {!isCompact && <div className="app-sider-motto">HỌC · KIỂM TRA · PHÁT TRIỂN</div>}
+        </Link>
       </div>
     </div>
   );
@@ -334,7 +286,7 @@ export default function AppLayout() {
       <a className="skip-link" href="#main-content">Chuyển đến nội dung chính</a>
       {!isMobile && (
         <Sider
-          width={232}
+          width={260}
           collapsedWidth={76}
           collapsed={collapsed}
           theme="dark"
@@ -375,29 +327,29 @@ export default function AppLayout() {
             </button>
 
             <div className="app-header-crumb">
-              <span className="app-header-crumb-section">{roleInfo.section}</span>
+              <Link className="app-header-crumb-section" to={`/${role}/dashboard`}>Trang chủ</Link>
+              {parentPath && <><span className="app-header-crumb-sep">/</span><Link className="app-header-crumb-section" to={parentPath}>{getPageTitle(parentPath)}</Link></>}
               <span className="app-header-crumb-sep">/</span>
               <span className="app-header-crumb-current">{breadcrumbTitle}</span>
             </div>
           </div>
 
           <div className="app-header-right">
-            <span className={`app-pill app-header-role ${roleInfo.pillClass}`}>{roleInfo.label}</span>
+            <ColorModeControl />
 
             <Dropdown menu={{ items: userDropdownItems }} trigger={['click']} placement="bottomRight">
               <button
                 type="button"
-                aria-label={`Tài khoản ${user?.full_name || 'Người dùng'}`}
+                aria-label={`${user?.full_name || 'Người dùng'}, ${roleInfo.label} – Mở tài khoản`}
                 className="app-user-btn"
               >
-                <span className="app-user-avatar">{getInitials(user?.full_name)}</span>
+                <span aria-hidden="true" className="app-user-avatar">{getInitials(user?.full_name)}</span>
                 <div className="app-user-meta">
                   <span title={user?.full_name} className="app-user-name">
                     {user?.full_name || 'Người dùng'}
                   </span>
-                  <span className="app-user-role-sub">{roleInfo.label}</span>
                 </div>
-                <DownOutlined style={{ fontSize: 11, color: '#64748b' }} />
+                <DownOutlined style={{ fontSize: 11, color: 'var(--text-muted)' }} />
               </button>
             </Dropdown>
           </div>
@@ -407,9 +359,7 @@ export default function AppLayout() {
           <Outlet />
         </Content>
 
-        <Footer className="app-footer-wrap">
-          <AppFooter />
-        </Footer>
+        <AppFooter />
       </Layout>
     </Layout>
   );

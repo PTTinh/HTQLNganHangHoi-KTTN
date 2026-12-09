@@ -1,3 +1,4 @@
+import RecordActions from '../../components/ui/RecordActions';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Upload,
@@ -13,20 +14,19 @@ import {
   Drawer,
   Spin,
   Form,
-  Table,
   Empty,
   message,
   Popconfirm,
 } from 'antd';
 import {
   CloudUploadOutlined,
+  MoreOutlined,
   DeleteOutlined,
   ExclamationCircleOutlined,
   EyeOutlined,
   FilePdfOutlined,
   FileTextOutlined,
   FileWordOutlined,
-  FolderOpenOutlined,
   FormOutlined,
   QuestionCircleOutlined,
   ReloadOutlined,
@@ -34,6 +34,8 @@ import {
   SearchOutlined,
   CheckCircleOutlined,
 } from '@ant-design/icons';
+import { useBlocker } from 'react-router-dom';
+import RecordTable from '../../components/ui/RecordTable';
 import api from '../../api/client';
 import { renderAsync } from 'docx-preview';
 import PageHeader from '../../components/PageHeader';
@@ -53,6 +55,11 @@ export default function ImportPage() {
   const [savingDraft, setSavingDraft] = useState(false);
   const [importResult, setImportResult] = useState(null);
   const [questions, setQuestions] = useState([]);
+  const [savedDraft, setSavedDraft] = useState(null);
+  const [draftFailed, setDraftFailed] = useState(false);
+  const [historyError, setHistoryError] = useState('');
+  const [metaError, setMetaError] = useState('');
+  const [leaveReview, setLeaveReview] = useState(false);
   const [editorText, setEditorText] = useState('');
   const [questionRanges, setQuestionRanges] = useState([]);
   const [activeQuestionIndex, setActiveQuestionIndex] = useState(-1);
@@ -74,6 +81,15 @@ export default function ImportPage() {
   const [examForm] = Form.useForm();
   const modalSubjectId = Form.useWatch('subject_id', examForm);
   const [saving, setSaving] = useState(false);
+
+  const dirty = Boolean(importResult && savedDraft && (savedDraft.questions !== questions || savedDraft.text !== editorText));
+  const blocker = useBlocker(dirty);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = event => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
 
   const docxContainerRef = useRef(null);
   const previewLoadedKeyRef = useRef(null);
@@ -97,6 +113,7 @@ export default function ImportPage() {
   }, [questionRanges]);
 
   const fetchMeta = useCallback(async () => {
+    setMetaError('');
     try {
       const [catRes, classRes, subRes] = await Promise.all([
         api.get('/teacher/categories'),
@@ -117,18 +134,19 @@ export default function ImportPage() {
           return next;
         });
       }
-    } catch (err) {
-      console.error(err);
+    } catch {
+      setMetaError('Không thể tải môn, lớp và chuyên đề.');
     }
   }, []);
 
   const fetchHistory = useCallback(async () => {
+    setHistoryError('');
     setHistoryLoading(true);
     try {
       const res = await api.get('/teacher/imports');
       setImportHistory(res.data.data || []);
-    } catch (err) {
-      console.error(err);
+    } catch {
+      setHistoryError('Không thể tải lịch sử bóc tách.');
     } finally {
       setHistoryLoading(false);
     }
@@ -224,6 +242,8 @@ export default function ImportPage() {
     questionsRef.current = [];
     questionRangesRef.current = [];
     setImportResult(null);
+    setSavedDraft(null);
+    setDraftFailed(false);
     setQuestions([]);
     setEditorText('');
     setQuestionRanges([]);
@@ -249,6 +269,8 @@ export default function ImportPage() {
       questionsRef.current = loadedQs;
       questionRangesRef.current = serialized.ranges;
       setImportResult(data);
+      setSavedDraft({ questions: loadedQs, text: serialized.text });
+      setDraftFailed(false);
       setQuestions(loadedQs);
       setEditorText(serialized.text);
       setQuestionRanges(serialized.ranges);
@@ -308,14 +330,21 @@ export default function ImportPage() {
 
   const handleSaveDraftProgress = async () => {
     if (!importResult?.import_id) return;
+    if (editorText.trim() && !questions.length) {
+      message.warning('Văn bản chưa có câu nhận diện được. Hãy sửa định dạng trước khi lưu nháp.');
+      return;
+    }
+    setDraftFailed(false);
     setSavingDraft(true);
     try {
       await api.put(`/teacher/imports/${importResult.import_id}/draft`, {
         questions,
       });
+      setSavedDraft({ questions, text: editorText });
       message.success('Đã lưu tiến độ bản nháp!');
       fetchHistory();
     } catch {
+      setDraftFailed(true);
       message.error('Không thể lưu bản nháp.');
     } finally {
       setSavingDraft(false);
@@ -523,6 +552,21 @@ export default function ImportPage() {
     }
   };
 
+  const renderHistoryActions = record => (
+    <RecordActions menu={{ items: [
+      ...(record.status === 'draft' ? [{
+        key: 'resume', label: 'Tiếp tục chỉnh sửa', onClick: () => handleReopenDraft(record.id),
+      }] : []),
+      { key: 'delete', label: 'Xóa bản ghi', danger: true,
+        onClick: () => Modal.confirm({
+          title: 'Xóa bản ghi “' + record.original_filename + '”?', okText: 'Xóa', cancelText: 'Hủy',
+          okButtonProps: { danger: true }, onOk: () => handleDeleteHistoryItem(record.id),
+        }) },
+    ] }}>
+      <Button icon={<MoreOutlined />} aria-label={'Thao tác với ' + record.original_filename} />
+    </RecordActions>
+  );
+
   const historyColumns = [
     {
       title: 'Tên file',
@@ -535,8 +579,8 @@ export default function ImportPage() {
               width: 32,
               height: 32,
               borderRadius: 8,
-              background: item.file_type === 'docx' ? '#e0edff' : '#fee2e2',
-              color: item.file_type === 'docx' ? '#2269eb' : '#dc2626',
+              background: item.file_type === 'docx' ? 'var(--brand-soft)' : 'var(--danger-soft)',
+              color: item.file_type === 'docx' ? 'var(--brand-primary)' : 'var(--danger)',
               fontSize: 11,
               fontWeight: 700,
               display: 'inline-flex',
@@ -555,7 +599,7 @@ export default function ImportPage() {
       title: 'Ngày tải lên',
       dataIndex: 'created_at',
       key: 'created_at',
-      width: 175,
+      width: 160,
       render: (t) => (
         <span style={{ color: 'var(--text-muted)', fontSize: 12.5 }}>
           {new Date(t).toLocaleString('vi-VN')}
@@ -566,7 +610,7 @@ export default function ImportPage() {
       title: 'Trạng thái',
       dataIndex: 'status',
       key: 'status',
-      width: 140,
+      width: 120,
       render: (status) => {
         if (status === 'completed') {
           return <span className="app-pill app-pill--green">Hoàn tất</span>;
@@ -580,7 +624,7 @@ export default function ImportPage() {
     {
       title: 'Số câu nhận dạng',
       key: 'parsed_count',
-      width: 170,
+      width: 140,
       render: (_, item) => (
         <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
           {item.status === 'completed'
@@ -592,42 +636,16 @@ export default function ImportPage() {
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 195,
-      align: 'right',
-      render: (_, item) => (
-        <Space size={6}>
-          {item.status === 'draft' && (
-            <Button
-              size="small"
-              className="pill-btn pill-btn--blue"
-              icon={<FolderOpenOutlined />}
-              onClick={() => handleReopenDraft(item.id)}
-            >
-              Mở lại bản nháp
-            </Button>
-          )}
-          <Popconfirm
-            title="Xóa bản ghi bóc tách này?"
-            onConfirm={() => handleDeleteHistoryItem(item.id)}
-            okText="Xóa"
-            cancelText="Hủy"
-          >
-            <Button
-              size="small"
-              className="pill-btn pill-btn--red"
-              icon={<DeleteOutlined />}
-              aria-label="Xóa bản ghi"
-            />
-          </Popconfirm>
-        </Space>
-      ),
+      width: 88,
+      align: 'center',
+      render: (_, record) => renderHistoryActions(record),
     },
   ];
 
   return (
     <div className={`teacher-page teacher-import${importResult ? ' is-reviewing' : ''}`}>
       <PageHeader
-        title={importResult ? 'Rà soát đề thi sau khi bóc tách' : 'Bóc tách Đề thi từ file Word/PDF'}
+        title={importResult ? 'Rà soát đề thi sau khi bóc tách' : 'Bóc tách Word/PDF'}
         subtitle={
           importResult
             ? 'Đối chiếu và chọn đáp án ở khung trái hoặc chỉnh sửa trực tiếp nội dung đề thi ở khung phải.'
@@ -637,6 +655,7 @@ export default function ImportPage() {
         onBack={
           importResult
             ? () => {
+                if (dirty) { setLeaveReview(true); return; }
                 resetReviewSession();
                 fetchHistory();
               }
@@ -649,13 +668,14 @@ export default function ImportPage() {
             </Button>
           ) : (
             <Space wrap>
-              <Button icon={<SaveOutlined />} loading={savingDraft} onClick={handleSaveDraftProgress}>
+              <span role="status">{savingDraft ? 'Đang lưu…' : draftFailed ? 'Lưu thất bại' : dirty ? 'Có thay đổi chưa lưu' : 'Đã lưu nháp'}</span>
+              <Button icon={<SaveOutlined />} loading={savingDraft} disabled={saving} onClick={handleSaveDraftProgress}>
                 Lưu bản nháp
               </Button>
               <Button
                 type="primary"
                 icon={<CheckCircleOutlined />}
-                disabled={totalErrors > 0 || questions.length === 0}
+                disabled={savingDraft || totalErrors > 0 || questions.length === 0}
                 loading={saving}
                 onClick={() => handleConfirmSave(null)}
               >
@@ -663,9 +683,9 @@ export default function ImportPage() {
               </Button>
               <Button
                 type="primary"
-                style={{ background: '#16a34a', borderColor: '#16a34a' }}
+                style={{ background: 'var(--success)', borderColor: 'var(--success)', color: 'var(--on-accent)' }}
                 icon={<FormOutlined />}
-                disabled={totalErrors > 0 || questions.length === 0}
+                disabled={savingDraft || totalErrors > 0 || questions.length === 0}
                 onClick={() => {
                   examForm.setFieldsValue({
                     title: importResult.original_filename.replace(/\.(docx|pdf)$/i, ''),
@@ -685,9 +705,19 @@ export default function ImportPage() {
         }
       />
 
+      <Modal title="Rời bản nháp đang sửa?" open={leaveReview || blocker.state === 'blocked'}
+        okText="Rời bản nháp" cancelText="Tiếp tục chỉnh sửa"
+        onCancel={() => { setLeaveReview(false); if (blocker.state === 'blocked') blocker.reset(); }}
+        onOk={() => {
+          setLeaveReview(false);
+          if (blocker.state === 'blocked') blocker.proceed();
+          else { resetReviewSession(); fetchHistory(); }
+        }}>
+        Những thay đổi kể từ lần lưu gần nhất sẽ bị mất.
+      </Modal>
+      {metaError && <Alert type="error" title={metaError} action={<Button onClick={fetchMeta}>Thử lại</Button>} />}
       {!importResult ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          <div className="teacher-upload-layout">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
           <Card className="app-card upload-dropzone" variant="borderless">
             <Upload.Dragger
               disabled={uploading}
@@ -697,7 +727,7 @@ export default function ImportPage() {
                 return false;
               }}
               showUploadList={false}
-              style={{ padding: '26px 16px' }}
+              className="record-upload-target"
             >
               <div className="upload-dropzone-icon">
                 <CloudUploadOutlined />
@@ -710,23 +740,9 @@ export default function ImportPage() {
                   margin: '0 0 8px',
                 }}
               >
-                Kéo thả hoặc bấm để tải lên file đề thi Word (.docx) hoặc PDF (.pdf)
+                Kéo thả tệp Word hoặc PDF vào đây hoặc bấm để chọn
               </h2>
-              <p
-                style={{
-                  fontSize: 13,
-                  color: 'var(--text-muted)',
-                  maxWidth: 620,
-                  margin: '0 auto 20px',
-                  lineHeight: 1.55,
-                }}
-              >
-                Hệ thống tự động nhận dạng Câu 1, A. B. C. D., dấu sao *A. hoặc gạch chân / chữ đỏ
-                làm đáp án đúng, hoặc bảng đáp án cuối bài.
-              </p>
-              <Button type="primary" size="large" loading={uploading} style={{ minWidth: 215 }}>
-                Chọn file từ máy tính
-              </Button>
+              <p className="kttn-exam-facts" style={{ justifyContent: 'center' }}>DOCX, PDF</p>
             </Upload.Dragger>
 
             <div style={{ marginTop: 14, textAlign: 'center' }}>
@@ -745,25 +761,15 @@ export default function ImportPage() {
                   }
                 }}
               >
-                Nạp file Word mẫu (de_thi_mau.docx)
+                Dùng tài liệu mẫu
               </Button>
             </div>
           </Card>
-          <aside className="teacher-import-art" aria-hidden="true">
-            <div className="teacher-document-art">
-              <span className="teacher-document-format">DOCX / PDF</span>
-              <i /><i /><i /><i />
-              <span className="teacher-document-check"><CheckCircleOutlined /></span>
-            </div>
-            <div className="teacher-art-book">KNOWLEDGE</div>
-            <div className="teacher-art-book teacher-art-book--second">PRACTICE</div>
-          </aside>
-          </div>
 
           <Card
-            className="app-card"
+            className="app-card kttn-import-history"
             variant="borderless"
-            title="Lịch sử bóc tách đề thi"
+            title="Lịch sử nhập"
             extra={
               <Button
                 size="small"
@@ -776,13 +782,21 @@ export default function ImportPage() {
             }
             styles={{ body: { padding: 0 } }}
           >
-            <Table
+            <RecordTable error={historyError} onRetry={fetchHistory} headingKey="original_filename"
+              mobileRender={(record, cell) => <>
+                <div className="record-heading"><h3>{record.original_filename}</h3>
+                  {renderHistoryActions(record)}
+                </div>
+                <div className="record-facts">{cell('status')}{cell('parsed_count')}</div>
+                <p className="record-secondary">{cell('created_at')}</p>
+              </>}
               className="app-table"
               dataSource={importHistory}
               columns={historyColumns}
               rowKey="id"
               loading={historyLoading}
-              scroll={{ x: 'max-content' }}
+              scroll={{ x: 640 }}
+              tableLayout="fixed"
               pagination={{ pageSize: 8, hideOnSinglePage: true }}
               locale={{
                 emptyText: (
@@ -871,7 +885,7 @@ export default function ImportPage() {
                   <Input
                     size="small"
                     placeholder="Tìm nội dung hoặc đáp án..."
-                    prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+                    prefix={<SearchOutlined style={{ color: 'var(--text-muted)' }} />}
                     value={reviewSearch}
                     onChange={(e) => setReviewSearch(e.target.value)}
                     allowClear

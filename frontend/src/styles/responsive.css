@@ -10,18 +10,6 @@
     padding: 18px 16px;
   }
 
-  .login-hero {
-    display: none;
-  }
-
-  .login-mobile-brand {
-    display: flex;
-    align-items: center;
-    margin-bottom: 18px;
-    padding-bottom: 16px;
-    border-bottom: 1px solid var(--border-subtle);
-  }
-
   .exam-room {
     padding: 12px 14px calc(88px + env(safe-area-inset-bottom));
   }
@@ -56,7 +44,7 @@
 
 @media (max-width: 767px) {
   .page-header-title {
-    font-size: 20px;
+    font-size: clamp(27px, 5.6vw, 34px);
   }
 
   .page-header-actions {
@@ -184,7 +172,7 @@
     display: none;
   }
 
-  .login-form-card {
+  .account-frame .login-form-card {
     padding: 24px 20px !important;
   }
 

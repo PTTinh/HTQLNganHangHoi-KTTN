@@ -2,14 +2,12 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Alert, Button, Form, Input, Popconfirm, message } from 'antd';
 import {
-  CalendarOutlined,
   CheckCircleFilled,
   ExclamationCircleFilled,
   IdcardOutlined,
   LaptopOutlined,
   LockOutlined,
   MailOutlined,
-  RightOutlined,
   SafetyCertificateOutlined,
   SafetyOutlined,
   UserOutlined,
@@ -17,7 +15,6 @@ import {
 import dayjs from 'dayjs';
 import api from '../../api/client';
 import { useAuthStore } from '../../stores/authStore';
-import PageHeader from '../../components/PageHeader';
 import InitialsAvatar from '../../components/ui/InitialsAvatar';
 import { NewPasswordFields } from './AccountSecurityFields';
 import ProfileEmailActions from './ProfileEmailActions';
@@ -50,12 +47,9 @@ function getPasswordStrength(password = '') {
 
 export default function ProfilePage() {
   const { user, updateUser } = useAuthStore();
-  const [searchParams] = useSearchParams();
-  const initialTab = searchParams.get('tab');
-
-  const [activeTab, setActiveTab] = useState(() => (
-    ['profile', 'email', 'security'].includes(initialTab) ? initialTab : 'profile'
-  ));
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const activeTab = TABS.some(tab => tab.key === requestedTab) ? requestedTab : 'profile';
   const [focusVerifyRequested, setFocusVerifyRequested] = useState(false);
 
   const [profileLoading, setProfileLoading] = useState(false);
@@ -97,7 +91,11 @@ export default function ProfilePage() {
   const profileDirty = Boolean(fullNameInput?.trim() && fullNameInput.trim() !== (user?.full_name || ''));
 
   const handleTabChange = (nextTab, requestVerifyFocus = false) => {
-    setActiveTab(nextTab);
+    if (nextTab !== activeTab) {
+      const params = new URLSearchParams(searchParams);
+      params.set('tab', nextTab);
+      setSearchParams(params);
+    }
     setFocusVerifyRequested(requestVerifyFocus);
   };
 
@@ -153,14 +151,7 @@ export default function ProfilePage() {
 
   return (
     <div className="profile-page">
-      <PageHeader
-        title="Hồ sơ cá nhân"
-        subtitle="Quản lý thông tin định danh, xác minh email và thiết lập bảo mật tài khoản."
-      />
-
-      {/* Identity Banner Card */}
       <section className="profile-hero" aria-label="Tổng quan tài khoản">
-        <div className="profile-hero-cover" aria-hidden="true" />
         <div className="profile-hero-body">
           <div className="profile-hero-main">
             <div className="profile-hero-identity">
@@ -168,72 +159,18 @@ export default function ProfilePage() {
                 <InitialsAvatar name={user?.full_name} seed={user?.id} />
               </div>
               <div className="profile-hero-text">
-                <div className="profile-hero-name-row">
-                  <h2 className="profile-hero-name">{user?.full_name}</h2>
-                  <span className={`app-pill ${roleMeta.cls}`}>{roleMeta.label}</span>
-                  <span className={`app-pill ${verified ? 'app-pill--green' : 'app-pill--amber'}`}>
-                    {verified ? <CheckCircleFilled /> : <ExclamationCircleFilled />}
-                    <span>{verified ? 'Email đã xác minh' : 'Email chưa xác minh'}</span>
+                <h1 className="profile-hero-name">{user?.full_name}</h1>
+                <div className="profile-hero-email">
+                  <MailOutlined aria-hidden="true" /><span>{user?.email}</span>
+                  <span className={verified ? 'app-pill app-pill--green' : 'app-pill app-pill--amber'}>
+                    {verified ? 'Đã xác minh' : 'Chưa xác minh'}
                   </span>
+                  <span>{roleMeta.label}</span>
                 </div>
-                <p className="profile-hero-email">
-                  <MailOutlined style={{ color: 'var(--text-muted)' }} />
-                  <span>{user?.email}</span>
-                </p>
               </div>
             </div>
           </div>
 
-          <div className="profile-hero-stats">
-            <div className="profile-stat-item">
-              <span className="profile-stat-label">
-                {user?.role === 'student' ? 'Mã học sinh / sinh viên' : 'Phân quyền'}
-              </span>
-              <span className="profile-stat-value">
-                {user?.role === 'student' ? (
-                  user?.student_code ? (
-                    <>
-                      <IdcardOutlined style={{ color: 'var(--brand-primary)' }} />
-                      <span>{user.student_code}</span>
-                      <span className={`app-pill ${user.student_code_verified ? 'app-pill--green' : 'app-pill--amber'}`}>
-                        {user.student_code_verified ? 'Đã đối chiếu' : 'Chờ xác thực'}
-                      </span>
-                    </>
-                  ) : (
-                    <span>Chưa cập nhật</span>
-                  )
-                ) : (
-                  <span>{roleMeta.label}</span>
-                )}
-              </span>
-            </div>
-
-            <div className="profile-stat-item">
-              <span className="profile-stat-label">Trạng thái tài khoản</span>
-              <span className="profile-stat-value">
-                <span className="app-pill app-pill--green">
-                  <span className="app-pill-dot" />
-                  <span>{user?.status === 'locked' ? 'Tạm khóa' : 'Đang hoạt động'}</span>
-                </span>
-              </span>
-            </div>
-
-            <div className="profile-stat-item">
-              <span className="profile-stat-label">Ngày tham gia</span>
-              <span className="profile-stat-value">
-                <CalendarOutlined style={{ color: 'var(--text-muted)' }} />
-                <span>{joinedLabel}</span>
-              </span>
-            </div>
-
-            <div className="profile-stat-item">
-              <span className="profile-stat-label">Phiên đăng nhập</span>
-              <span className="profile-stat-value">
-                <LaptopOutlined style={{ color: 'var(--text-muted)' }} />
-                <span>{activeSessionsCount} thiết bị</span>
-              </span>
-            </div>
-          </div>
         </div>
       </section>
 
@@ -256,11 +193,9 @@ export default function ProfilePage() {
         </div>
       )}
 
-      {/* 2-Column Account Settings Workspace */}
       <div className="profile-workspace">
         <aside>
           <nav className="profile-nav" aria-label="Danh mục cài đặt tài khoản" role="tablist">
-            <div className="profile-nav-group-label">Cài đặt tài khoản</div>
             {TABS.map((tab) => {
               const isActive = activeTab === tab.key;
               return (
@@ -273,14 +208,11 @@ export default function ProfilePage() {
                   onClick={() => handleTabChange(tab.key, false)}
                 >
                   <span className="profile-nav-item-label">
-                    {tab.icon}
                     <span>{tab.label}</span>
                   </span>
                   {tab.key === 'email' && !verified ? (
                     <span className="profile-nav-dot" aria-label="Chưa xác minh" />
-                  ) : (
-                    isActive && <RightOutlined style={{ fontSize: 11 }} aria-hidden="true" />
-                  )}
+                  ) : null}
                 </button>
               );
             })}
@@ -298,7 +230,7 @@ export default function ProfilePage() {
                     </span>
                     <div>
                       <h2 id="profile-basic-title" className="profile-setting-card-title">
-                        Thông tin hiển thị
+                        Thông tin cá nhân
                       </h2>
                       <p className="profile-setting-card-subtitle">
                         Tên hiển thị của bạn trên bảng điểm, lớp học và báo cáo bài thi.
@@ -357,11 +289,8 @@ export default function ProfilePage() {
                     </span>
                     <div>
                       <h2 id="profile-identity-title" className="profile-setting-card-title">
-                        Thông tin định danh tài khoản
+                        Thông tin tài khoản
                       </h2>
-                      <p className="profile-setting-card-subtitle">
-                        Thông số quản trị và xác thực gắn với tài khoản của bạn.
-                      </p>
                     </div>
                   </div>
                 </div>
@@ -376,7 +305,7 @@ export default function ProfilePage() {
                           {verified ? 'Đã xác minh' : 'Chưa xác minh'}
                         </span>
                         <Button type="link" size="small" style={{ paddingInline: 4 }} onClick={() => handleTabChange('email', !verified)}>
-                          {verified ? 'Quản lý email' : 'Xác minh ngay'}
+                          {verified ? 'Quản lý email' : 'Xác minh email'}
                         </Button>
                       </dd>
                     </div>

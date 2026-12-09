@@ -1,13 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Row, Col, Card, Table, Spin, Button, Empty } from 'antd';
+import { Card, Spin, Button, Empty } from 'antd';
 import {
-  ArrowRightOutlined,
-  BookOutlined,
-  CheckCircleOutlined,
-  PlusOutlined,
   ReloadOutlined,
-  TeamOutlined,
-  TrophyOutlined,
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -20,10 +14,9 @@ import {
   CartesianGrid,
   LabelList,
 } from 'recharts';
+import { chartTooltipProps } from '../../theme/chartStyle';
 import api from '../../api/client';
 import { useAuthStore } from '../../stores/authStore';
-import PageHeader from '../../components/PageHeader';
-import StatCard from '../../components/StatCard';
 import { requestAppFullscreen } from '../../utils/fullscreen';
 
 const FB_STATUS_META = {
@@ -43,8 +36,18 @@ export default function StudentDashboardPage() {
     setLoading(true);
     setError('');
     try {
-      const res = await api.get('/student/dashboard');
-      setData(res.data);
+      const [dashboard, examList] = await Promise.allSettled([
+        api.get('/student/dashboard'), api.get('/student/exams'),
+      ]);
+      if (dashboard.status === 'rejected') throw dashboard.reason;
+      const exams = examList.value?.data;
+      const assigned = Array.isArray(exams) ? exams : exams?.exams || [];
+      const resumed = assigned.filter(exam => exam.latest_attempt?.status === 'in_progress');
+      const running = new Set(resumed.map(exam => exam.id));
+      setData({ ...dashboard.value.data, resumed,
+        open_exams: [...resumed, ...(dashboard.value.data.open_exams || []).filter(exam => !running.has(exam.id))],
+      });
+      if (examList.status === 'rejected') setError('Không thể tải tiến độ các lượt thi.');
     } catch (err) {
       setError(err.response?.data?.message || 'Không thể tải dữ liệu bảng điều khiển học tập.');
     } finally {
@@ -90,87 +93,21 @@ export default function StudentDashboardPage() {
       ? Number(stats.average_score).toFixed(2)
       : '—';
 
-  const openExamColumns = [
-    {
-      title: 'Kỳ thi',
-      dataIndex: 'title',
-      key: 'title',
-      render: (t, r) => (
-        <div>
-          <div style={{ fontWeight: 700, color: 'var(--text-primary)', fontSize: 13.5 }}>{t}</div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-            {r.subject?.name || 'Môn học'} {r.exam_code ? `· ${r.exam_code}` : ''}
-          </div>
-        </div>
-      ),
-    },
-    {
-      title: 'Thời lượng',
-      dataIndex: 'duration_minutes',
-      key: 'duration_minutes',
-      width: 110,
-      render: (m) => <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>{m} phút</span>,
-    },
-    {
-      title: 'Hạn chót',
-      dataIndex: 'end_time',
-      key: 'end_time',
-      width: 120,
-      render: (t) => (
-        <span style={{ color: 'var(--text-secondary)' }}>
-          {t ? new Date(t).toLocaleDateString('vi-VN') : 'Không giới hạn'}
-        </span>
-      ),
-    },
-    {
-      title: 'Lượt',
-      key: 'attempts',
-      width: 85,
-      render: (_, r) => (
-        <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
-          {r.my_attempts_count ?? 0} / {r.max_attempts === 0 ? '∞' : r.max_attempts}
-        </span>
-      ),
-    },
-    {
-      title: '',
-      key: 'actions',
-      width: 110,
-      align: 'right',
-      render: (_, r) =>
-        r.can_take ? (
-          <button
-            type="button"
-            className="pill-btn pill-btn--blue"
-            onClick={() => {
-              void requestAppFullscreen();
-              navigate(`/student/exam-room/${r.id}`);
-            }}
-          >
-            Vào thi <ArrowRightOutlined />
-          </button>
-        ) : (
-          <span className="app-pill app-pill--slate">Hết lượt</span>
-        ),
-    },
-  ];
-
+  const featured = data?.resumed?.[0] || open_exams?.find(exam => exam.can_take);
+  const inProgress = featured?.latest_attempt?.status === 'in_progress';
   return (
     <div className="student-page student-dashboard">
-      <PageHeader
-        title={`Xin chào, ${user?.full_name || 'bạn'}!`}
-        subtitle="Hãy tiếp tục ôn luyện để chinh phục mục tiêu của bạn nhé!"
-        extra={
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-            <Button icon={<ReloadOutlined />} loading={loading} onClick={fetchDashboard}>
-              Làm mới
-            </Button>
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/student/practice')}>
-              Tự tạo đề từ file
-            </Button>
-          </div>
-        }
-      />
+      <section className="academic-hero kttn-dashboard-hero">
+        <div><p>Góc học tập của {user?.full_name || 'bạn'}</p>
+          <h1>Chào {user?.full_name?.trim().split(/\s+/).at(-1) || 'bạn'}, sẵn sàng cho bài hôm nay chưa?</h1>
+          <dl className="kttn-hero-stats">
+            {[[stats?.enrolled_classrooms || 0, 'lớp đã tham gia'], [stats?.completed_exams || 0, 'bài đã hoàn thành'],
+              [averageScore, 'điểm trung bình']].map(([value, label]) => (
+              <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+            ))}
+          </dl>
+        </div>
+      </section>
 
       {error ? (
         <div
@@ -191,53 +128,29 @@ export default function StudentDashboardPage() {
         </div>
       ) : null}
 
-      <Row gutter={[16, 16]}>
-        <Col xs={24} sm={12} xl={6}>
-          <StatCard
-            icon={<TeamOutlined />}
-            tone="blue"
-            value={stats?.enrolled_classrooms ?? 0}
-            label="Lớp học tham gia"
-            sub="Các lớp đã được duyệt"
-            onClick={() => navigate('/student/classrooms')}
-          />
-        </Col>
-        <Col xs={24} sm={12} xl={6}>
-          <StatCard
-            icon={<CheckCircleOutlined />}
-            tone="green"
-            value={stats?.completed_exams ?? 0}
-            label="Bài thi đã hoàn thành"
-            sub="Tổng số lượt đã nộp"
-            onClick={() => navigate('/student/exams')}
-          />
-        </Col>
-        <Col xs={24} sm={12} xl={6}>
-          <StatCard
-            icon={<TrophyOutlined />}
-            tone="amber"
-            value={averageScore}
-            label="Điểm trung bình tích lũy"
-            sub="Tính trên thang điểm 10"
-          />
-        </Col>
-        <Col xs={24} sm={12} xl={6}>
-          <StatCard
-            icon={<BookOutlined />}
-            tone="purple"
-            value={stats?.practice_decks ?? 0}
-            label="Bộ đề tự ôn tập"
-            sub="Lưu từ file cá nhân"
-            onClick={() => navigate('/student/practice')}
-          />
-        </Col>
-      </Row>
-
-      <div className="student-dashboard-grid">
+      <div className="kttn-student-dashboard">
+        <section className="app-card resume-exam-card">
+          <div className="kttn-exam-kicker"><strong>Kỳ thi nổi bật</strong>{inProgress && <span className="app-pill app-pill--amber">Đang làm dở</span>}</div>
+          {featured ? <>
+            <h2>{featured.title}</h2>
+            <p>{featured.classroom_name || featured.subject?.name} · {featured.duration_minutes} phút
+              {featured.end_time && ' · Hạn ' + new Date(featured.end_time).toLocaleString('vi-VN')}</p>
+            {inProgress && <p className="kttn-resume-hint">Bạn đang làm dở. Thời gian làm bài vẫn đang đếm.</p>}
+            <Button type="primary" onClick={() => {
+              void requestAppFullscreen();
+              navigate('/student/exam-room/' + featured.id, { state: { examTitle: featured.title } });
+            }}>{inProgress ? 'Tiếp tục' : 'Vào thi'}</Button>
+          </> : <p>Hiện không có kỳ thi đang mở.</p>}
+        </section>
+        <Card className="app-card kttn-study-links" title="Ôn tập">
+          <p>Luyện lại câu từng làm sai hoặc bộ đề tự soạn.</p>
+          <Button block onClick={() => navigate('/student/practice', { state: { activeTab: 'mistakes' } })}>Luyện lại câu sai</Button>
+          <Button block onClick={() => navigate('/student/practice', { state: { activeTab: 'decks' } })}>Bộ đề của tôi</Button>
+        </Card>
       <Card
         className="app-card student-dashboard-progress"
         variant="borderless"
-        title="Tiến độ điểm số qua các kỳ thi"
+        title="Điểm các bài gần đây"
         extra={
           score_progression?.length ? (
             <span className="app-pill app-pill--blue">
@@ -246,7 +159,7 @@ export default function StudentDashboardPage() {
             </span>
           ) : null
         }
-        style={{ marginTop: 18 }}
+
       >
         {score_progression && score_progression.length > 0 ? (
           <ResponsiveContainer width="100%" height={218}>
@@ -256,48 +169,44 @@ export default function StudentDashboardPage() {
             >
               <defs>
                 <linearGradient id="studentScoreAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#2269eb" stopOpacity={0.22} />
-                  <stop offset="100%" stopColor="#2269eb" stopOpacity={0.01} />
+                  <stop offset="0%" stopColor="var(--brand-primary)" stopOpacity={0.22} />
+                  <stop offset="100%" stopColor="var(--brand-primary)" stopOpacity={0.01} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-color)" />
               <XAxis
                 dataKey="exam_title"
                 axisLine={false}
                 tickLine={false}
-                tick={{ fill: '#526581', fontSize: 11.5 }}
+                tick={{ fill: 'var(--text-muted)', fontSize: 11.5 }}
               />
               <YAxis
                 domain={[0, 10]}
                 ticks={[0, 2, 4, 6, 8, 10]}
                 axisLine={false}
                 tickLine={false}
-                tick={{ fill: '#526581', fontSize: 11.5 }}
+                tick={{ fill: 'var(--text-muted)', fontSize: 11.5 }}
               />
               <Tooltip
-                contentStyle={{
-                  borderRadius: 10,
-                  border: '1px solid #e2e8f0',
-                  boxShadow: '0 8px 20px rgba(16, 34, 61, 0.08)',
-                }}
+                {...chartTooltipProps}
                 formatter={(value) => [`${Number(value).toFixed(2)} / 10 điểm`, 'Điểm số']}
                 labelFormatter={(label) => `Đề thi: ${label}`}
               />
               <Area
                 type="monotone"
                 dataKey="score"
-                stroke="#2269eb"
+                stroke="var(--brand-primary)"
                 strokeWidth={2.5}
                 fill="url(#studentScoreAreaGrad)"
-                dot={{ r: 4.5, fill: '#2269eb', stroke: '#ffffff', strokeWidth: 2 }}
-                activeDot={{ r: 6.5, fill: '#2269eb' }}
+                dot={{ r: 4.5, fill: 'var(--brand-primary)', stroke: 'var(--bg-surface)', strokeWidth: 2 }}
+                activeDot={{ r: 6.5, fill: 'var(--brand-primary)' }}
               >
                 <LabelList
                   dataKey="score"
                   position="top"
                   offset={10}
                   formatter={(v) => (v != null ? Number(v).toFixed(1) : '')}
-                  style={{ fill: '#2269eb', fontSize: 11.5, fontWeight: 700 }}
+                  style={{ fill: 'var(--brand-primary)', fontSize: 11.5, fontWeight: 700 }}
                 />
               </Area>
             </AreaChart>
@@ -311,48 +220,11 @@ export default function StudentDashboardPage() {
         )}
       </Card>
 
-      <Row className="student-dashboard-detail" gutter={[16, 16]}>
-        <Col xs={24} lg={15} className="student-dashboard-exams">
-          <Card
-            className="app-card"
-            variant="borderless"
-            title="Các bài thi đang mở / sắp tới"
-            extra={
-              <Button
-                type="link"
-                style={{ padding: 0, fontWeight: 600 }}
-                onClick={() => navigate('/student/exams')}
-              >
-                Xem tất cả <ArrowRightOutlined />
-              </Button>
-            }
-            style={{ height: '100%' }}
-            styles={{ body: { padding: 0 } }}
-          >
-            <Table
-              className="app-table"
-              dataSource={open_exams || []}
-              columns={openExamColumns}
-              rowKey="id"
-              pagination={false}
-              scroll={{ x: 'max-content' }}
-              locale={{
-                emptyText: (
-                  <Empty
-                    image={Empty.PRESENTED_IMAGE_SIMPLE}
-                    description="Hiện không có bài thi nào đang mở."
-                  />
-                ),
-              }}
-            />
-          </Card>
-        </Col>
 
-        <Col xs={24} lg={9} className="student-dashboard-feedback">
           <Card
             className="app-card"
             variant="borderless"
-            title="Danh sách thắc mắc"
+            title="Phản hồi của giáo viên"
             style={{ height: '100%' }}
           >
             {recent_feedbacks && recent_feedbacks.length > 0 ? (
@@ -363,7 +235,7 @@ export default function StudentDashboardPage() {
                     <div
                       key={item.id}
                       style={{
-                        borderBottom: '1px solid #eef2f7',
+                        borderBottom: '1px solid var(--border-subtle)',
                         paddingBottom: 14,
                       }}
                     >
@@ -408,7 +280,7 @@ export default function StudentDashboardPage() {
 
                       {item.teacher_reply ? (
                         <div className="explanation-box">
-                          <div style={{ fontWeight: 700, color: '#2269eb', marginBottom: 3, fontSize: 12.5 }}>
+                          <div style={{ fontWeight: 700, color: 'var(--brand-primary)', marginBottom: 3, fontSize: 12.5 }}>
                             Giáo viên phản hồi
                           </div>
                           <div style={{ color: 'var(--text-secondary)', fontSize: 13, lineHeight: 1.55 }}>
@@ -428,8 +300,18 @@ export default function StudentDashboardPage() {
               />
             )}
           </Card>
-        </Col>
-      </Row>
+
+        <Card className="app-card kttn-recent-results" title="Lịch sử gần đây"
+          extra={<Button type="link" onClick={() => navigate('/student/exams')}>Tất cả kỳ thi</Button>}>
+          {score_progression?.length ? [...score_progression].reverse().slice(0, 5).map(item => (
+            <article key={item.attempt_id} className="kttn-history-item">
+              <div><strong>{item.exam_title}</strong><div className="kttn-exam-facts">{item.date}</div></div>
+              <span>{Number(item.raw_score ?? item.score).toLocaleString('vi-VN')} điểm</span>
+              <Button onClick={() => navigate('/student/exam-result/' + item.attempt_id)}>Xem</Button>
+            </article>
+          )) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có kết quả được công bố" />}
+        </Card>
+
       </div>
     </div>
   );

@@ -4,7 +4,6 @@ import {
   ArrowRightOutlined,
   BookOutlined,
   CalendarOutlined,
-  CheckCircleOutlined,
   FileSearchOutlined,
   ReadOutlined,
   ReloadOutlined,
@@ -14,13 +13,16 @@ import { useNavigate } from 'react-router-dom';
 import {
   ResponsiveContainer,
   BarChart,
+  Pie,
+  PieChart,
+  Cell,
   Bar,
   XAxis,
   YAxis,
   Tooltip,
-  Legend,
   CartesianGrid,
 } from 'recharts';
+import { chartTooltipProps } from '../../theme/chartStyle';
 import api from '../../api/client';
 import PageHeader from '../../components/PageHeader';
 import StatCard from '../../components/StatCard';
@@ -33,48 +35,13 @@ const ATTEMPT_STATUS_MAP = {
   violated: { label: 'Đình chỉ vi phạm', cls: 'app-pill--red' },
 };
 
-function StatProgressRow({ label, rightText, rightColor, percent, barColor }) {
+function LiveExamStatus({ finished }) {
   return (
-    <div className="admin-status-row">
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: 8,
-          marginBottom: 7,
-          fontSize: 13.5,
-        }}
-      >
-        <span style={{ color: 'var(--text-primary)', fontWeight: 500 }}>{label}</span>
-        <span style={{ fontWeight: 700, color: rightColor }}>{rightText}</span>
-      </div>
-      <div
-        role="progressbar"
-        aria-label={label}
-        aria-valuenow={Math.min(100, Math.max(0, percent))}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuetext={rightText}
-        style={{
-          width: '100%',
-          height: 8,
-          borderRadius: 999,
-          background: '#eef2f7',
-          overflow: 'hidden',
-        }}
-      >
-        <div
-          style={{
-            width: `${Math.min(100, Math.max(0, percent))}%`,
-            height: '100%',
-            borderRadius: 999,
-            background: barColor,
-            transition: 'width 0.35s ease',
-          }}
-        />
-      </div>
+    <div className="admin-live-exam-status">
+      <span className="app-pill app-pill--green">
+        <span className="app-pill-dot" /> Đang diễn ra
+      </span>
+      <span>Đã kết thúc: {finished ?? 0} lượt</span>
     </div>
   );
 }
@@ -123,16 +90,8 @@ export default function AdminDashboardPage() {
     recent_attempts,
     attempt_trends,
     live_exams,
-    status_distribution,
   } = data || {};
-
-  const totalFinishedAttempts =
-    (status_distribution?.submitted || 0) +
-    (status_distribution?.auto_submitted || 0) +
-    (status_distribution?.violated || 0);
-
-  const calcPct = (val) =>
-    totalFinishedAttempts > 0 ? Math.round(((val || 0) / totalFinishedAttempts) * 100) : 0;
+  const hasLiveExams = Boolean(live_exams?.length);
 
   const liveExamColumns = [
     {
@@ -162,12 +121,7 @@ export default function AdminDashboardPage() {
       key: 'finished_count',
       width: 155,
       align: 'right',
-      render: (_, r) => (
-        <span className="app-pill app-pill--green">
-          <span className="app-pill-dot" />
-          Đang diễn ra ({r.finished_count || 0})
-        </span>
-      ),
+      render: (_, r) => <LiveExamStatus finished={r.finished_count} />,
     },
   ];
 
@@ -236,20 +190,13 @@ export default function AdminDashboardPage() {
     <div className="admin-page admin-dashboard">
       <PageHeader
         title="Tổng quan hệ thống"
-        subtitle="Thống kê ca thi thời gian thực, lưu lượng làm bài và chỉ số vận hành toàn trường."
+        subtitle="Tình hình tài khoản, lớp học và lượt thi toàn trường."
         extra={
-          <>
-            <Button icon={<ReloadOutlined />} loading={loading} onClick={fetchStats}>
-              Làm mới
-            </Button>
-            <Button type="primary" icon={<FileSearchOutlined />} onClick={() => navigate('/admin/system')}>
-              Kiểm duyệt &amp; Nhật ký
-            </Button>
-          </>
+          <Button icon={<ReloadOutlined />} loading={loading} onClick={fetchStats}>Tải lại</Button>
         }
       />
 
-      {error && (
+      {error && data && (
         <div role="alert" className="soft-banner soft-banner--red" style={{ marginBottom: 18 }}>
           <span>{error}</span>
           <Button size="small" onClick={fetchStats}>
@@ -258,62 +205,41 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
-      {stats?.pending_public_questions > 0 && (
-        <div className="soft-banner soft-banner--blue" style={{ marginBottom: 20 }}>
-          <div className="soft-banner-content">
-            <span className="soft-banner-icon" style={{ color: 'var(--brand-primary)' }}>
-              <CheckCircleOutlined />
-            </span>
-            <div>
-              <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
-                Hiện có {stats.pending_public_questions} câu hỏi do giáo viên đề xuất đang chờ Ban quản trị kiểm duyệt
-              </div>
-              <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                Kiểm tra nội dung và phê duyệt lên Ngân hàng câu hỏi chung toàn trường.
-              </div>
-            </div>
-          </div>
-          <Button type="primary" onClick={() => navigate('/admin/system')}>
-            Duyệt ngay <ArrowRightOutlined />
-          </Button>
-        </div>
-      )}
-
-      <Row className="admin-summary-grid" gutter={[16, 16]}>
-        <Col xs={24} sm={12} xl={6}>
+      <Row className="admin-summary-grid kttn-kpis" gutter={[16, 16]}>
+        <Col xs={24} sm={12} lg={6}>
           <StatCard
             icon={<TeamOutlined />}
             tone="blue"
             value={(users?.total || 0).toLocaleString('vi-VN')}
-            label="Tổng người dùng"
+            label="Tài khoản"
             sub={`GV: ${users?.teacher || 0} · HS: ${users?.student || 0} · Khóa: ${users?.locked || 0}`}
             onClick={() => navigate('/admin/users')}
           />
         </Col>
 
-        <Col xs={24} sm={12} xl={6}>
+        <Col xs={24} sm={12} lg={6}>
           <StatCard
             icon={<ReadOutlined />}
             tone="green"
-            value={`${stats?.classrooms || 0} / ${stats?.subjects || 0} môn`}
-            label="Môn học & Lớp học"
+            value={stats?.classrooms || 0}
+            label="Lớp học đang mở"
             sub="Lớp đang hoạt động trên hệ thống"
             onClick={() => navigate('/admin/subjects')}
           />
         </Col>
 
-        <Col xs={24} sm={12} xl={6}>
+        <Col xs={24} sm={12} lg={6}>
           <StatCard
             icon={<BookOutlined />}
             tone="purple"
-            value={(stats?.questions || 0).toLocaleString('vi-VN')}
-            label="Ngân hàng câu hỏi"
+            value={stats?.pending_public_questions || 0}
+            label="Câu hỏi chờ duyệt"
             sub={`Kho chung: ${(stats?.public_questions || 0).toLocaleString('vi-VN')} · Chờ duyệt: ${stats?.pending_public_questions || 0}`}
             onClick={() => navigate('/teacher/questions')}
           />
         </Col>
 
-        <Col xs={24} sm={12} xl={6}>
+        <Col xs={24} sm={12} lg={6}>
           <StatCard
             icon={<CalendarOutlined />}
             tone="amber"
@@ -325,32 +251,33 @@ export default function AdminDashboardPage() {
         </Col>
       </Row>
 
+      <nav className="app-card kttn-shortcuts" aria-label="Lối tắt quản lý">
+        <strong>Lối tắt quản lý</strong>
+        {[['Quản lý người dùng', '/admin/users'], ['Kiểm duyệt kho chung', '/admin/system'], ['Danh mục môn học', '/admin/subjects'], ['Danh sách kỳ thi', '/teacher/exams']].map(([label, path]) =>
+          <Button key={path} onClick={() => navigate(path)}>{label}</Button>
+        )}
+      </nav>
+
       <Row gutter={[16, 16]} style={{ marginTop: 18 }}>
         <Col xs={24} lg={15}>
           <Card
             className="app-card"
             variant="borderless"
-            title={<span><span className="admin-section-icon"><CalendarOutlined /></span>Số lượt thi trong 7 ngày gần nhất</span>}
+            title="Lượt thi theo ngày"
             extra={<span className="admin-period-label">7 ngày gần nhất</span>}
             style={{ height: '100%' }}
           >
             {attempt_trends && attempt_trends.length > 0 ? (
               <ResponsiveContainer width="100%" height={220}>
                 <BarChart data={attempt_trends} margin={{ top: 10, right: 16, left: -14, bottom: 0 }} barSize={32}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                  <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 11.5 }} />
-                  <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 11.5 }} />
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-color)" />
+                  <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: 'var(--text-muted)', fontSize: 11.5 }} />
+                  <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: 'var(--text-muted)', fontSize: 11.5 }} />
                   <Tooltip
-                    contentStyle={{
-                      borderRadius: 10,
-                      border: '1px solid #e2e8f0',
-                      boxShadow: '0 8px 20px rgba(16, 34, 61, 0.08)',
-                    }}
+                    {...chartTooltipProps}
                   />
-                  <Legend iconType="circle" wrapperStyle={{ fontSize: 12, paddingTop: 10 }} />
-                  <Bar dataKey="submitted" name="Nộp bài đúng giờ" fill="#2269eb" stackId="a" />
-                  <Bar dataKey="auto_submitted" name="Hết giờ tự nộp" fill="#10b981" stackId="a" />
-                  <Bar dataKey="violated" name="Bị đình chỉ" fill="#ef4444" stackId="a" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey={row => (row.submitted || 0) + (row.auto_submitted || 0) + (row.violated || 0)}
+                    name="Lượt đã kết thúc" fill="var(--brand-primary)" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             ) : (
@@ -363,36 +290,22 @@ export default function AdminDashboardPage() {
           <Card
             className="app-card"
             variant="borderless"
-            title={<span><span className="admin-section-icon"><CheckCircleOutlined /></span>Tình trạng làm bài</span>}
+            title="Phân bố tài khoản"
             style={{ height: '100%' }}
           >
-            <div style={{ paddingTop: 4 }}>
-              <StatProgressRow
-                label="Nộp bài đúng giờ"
-                rightText={`${calcPct(status_distribution?.submitted)}%`}
-                rightColor="#10b981"
-                percent={calcPct(status_distribution?.submitted)}
-                barColor="#10b981"
-              />
-              <StatProgressRow
-                label="Hết giờ tự động nộp"
-                rightText={`${calcPct(status_distribution?.auto_submitted)}%`}
-                rightColor="#2269eb"
-                percent={calcPct(status_distribution?.auto_submitted)}
-                barColor="#2269eb"
-              />
-              <StatProgressRow
-                label="Bị đình chỉ do gian lận"
-                rightText={`${calcPct(status_distribution?.violated)}%`}
-                rightColor="#ef4444"
-                percent={calcPct(status_distribution?.violated)}
-                barColor="#ef4444"
-              />
-              <div className="admin-live-summary">
-                <span className="app-pill app-pill--amber"><span className="app-pill-dot" />Đang trong phòng thi</span>
-                <strong>{status_distribution?.in_progress || 0}<small> lượt</small></strong>
-              </div>
-            </div>
+            {users?.total > 0 ? <ResponsiveContainer width="100%" height={200}>
+              <PieChart>
+                <Pie data={[{ name: 'Học sinh', count: users.student }, { name: 'Giáo viên', count: users.teacher }, { name: 'Quản trị viên', count: users.admin }]}
+                  dataKey="count" innerRadius="65%" outerRadius="95%">
+                  <Cell fill="var(--brand-primary)" /><Cell fill="var(--success)" /><Cell fill="var(--text-primary)" />
+                </Pie>
+                <Tooltip {...chartTooltipProps} />
+              </PieChart>
+            </ResponsiveContainer> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có tài khoản" />}
+            <dl className="kttn-dashboard-counts">
+              {[['Học sinh', users?.student], ['Giáo viên', users?.teacher], ['Quản trị viên', users?.admin], ['Đang khóa', users?.locked]]
+                .map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{(value ?? 0).toLocaleString('vi-VN')}</dd></div>)}
+            </dl>
           </Card>
         </Col>
       </Row>
@@ -402,16 +315,7 @@ export default function AdminDashboardPage() {
           <Card
             className="app-card"
             variant="borderless"
-            style={{ height: '100%' }}
-            title={
-              <span style={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-                <span><span className="admin-section-icon"><CalendarOutlined /></span>Các ca thi đang mở</span>
-                {!!live_exams?.length && <span className="app-pill app-pill--red">
-                  <span className="app-pill-dot" />
-                  LIVE
-                </span>}
-              </span>
-            }
+            title={<span><span className="admin-section-icon"><CalendarOutlined /></span>Các ca thi đang mở</span>}
             extra={
               <Button type="link" size="small" onClick={() => navigate('/teacher/exams')}>
                 Xem tất cả <ArrowRightOutlined />
@@ -419,46 +323,39 @@ export default function AdminDashboardPage() {
             }
             styles={{ body: { padding: 0 } }}
           >
-            {isMobile ? (
-              live_exams && live_exams.length > 0 ? (
-                <div className="mobile-data-list">
-                  {live_exams.map((r) => (
-                    <div key={r.id} className="mobile-data-item">
-                      <div className="mobile-data-item-title">{r.title}</div>
-                      <div className="mobile-data-item-meta">
-                        <span style={{ fontWeight: 600, color: 'var(--brand-primary)' }}>{r.exam_code}</span> ·{' '}
-                        {r.subject?.name || 'Môn học'} · {r.teacher?.full_name || 'Giáo viên'}
-                      </div>
-                      <div className="mobile-data-item-footer">
-                        <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                          Đang làm: <strong style={{ color: 'var(--text-primary)' }}>{r.in_progress_count || 0}</strong>
-                        </span>
-                        <span className="app-pill app-pill--green">
-                          <span className="app-pill-dot" />
-                          Đang diễn ra ({r.finished_count || 0})
-                        </span>
-                      </div>
+            {!data && error ? (
+              <div className="admin-live-exams-notice" role="alert">
+                <span>{error}</span>
+                <Button size="small" onClick={fetchStats}>Thử lại</Button>
+              </div>
+            ) : !hasLiveExams ? (
+              <p className="admin-live-exams-notice">Hiện không có kỳ thi nào trong khung giờ mở.</p>
+            ) : isMobile ? (
+              <div className="mobile-data-list">
+                {live_exams.map((r) => (
+                  <div key={r.id} className="mobile-data-item">
+                    <div className="mobile-data-item-title">{r.title}</div>
+                    <div className="mobile-data-item-meta">
+                      <span style={{ fontWeight: 600, color: 'var(--brand-primary)' }}>{r.exam_code}</span> ·{' '}
+                      {r.subject?.name || 'Môn học'} · {r.teacher?.full_name || 'Giáo viên'}
                     </div>
-                  ))}
-                </div>
-              ) : (
-                <div style={{ padding: 20 }}>
-                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Hiện không có ca thi nào đang mở" />
-                </div>
-              )
+                    <div className="mobile-data-item-footer">
+                      <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                        Đang làm: <strong style={{ color: 'var(--text-primary)' }}>{r.in_progress_count ?? 0}</strong>
+                      </span>
+                      <LiveExamStatus finished={r.finished_count} />
+                    </div>
+                  </div>
+                ))}
+              </div>
             ) : (
               <Table
                 className="app-table"
-                dataSource={live_exams || []}
+                dataSource={live_exams}
                 columns={liveExamColumns}
                 rowKey="id"
                 pagination={false}
                 scroll={{ x: 520 }}
-                locale={{
-                  emptyText: (
-                    <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Hiện không có ca thi nào đang mở" />
-                  ),
-                }}
               />
             )}
           </Card>

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   Form,
@@ -28,6 +28,7 @@ import {
 import api from '../../api/client';
 import MathContent from '../../components/MathContent';
 import PageHeader from '../../components/PageHeader';
+import { checkExamStructure, saveExam } from '../../utils/examStructure';
 import DateTimeField from '../../components/DateTimeField';
 
 const STEP_LABELS = [
@@ -48,6 +49,14 @@ export default function ExamCreateEditPage() {
   const navigate = useNavigate();
   const isEdit = Boolean(id);
 
+  const [metaError, setMetaError] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [questionsError, setQuestionsError] = useState(false);
+  const [partialSaveError, setPartialSaveError] = useState('');
+  const busy = useRef(false);
+  const createdId = useRef(null);
+  const revision = useRef(0);
+  const [examMeta, setExamMeta] = useState(null);
   const [currentStep, setCurrentStep] = useState(0);
   const [subjects, setSubjects] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -89,6 +98,7 @@ export default function ExamCreateEditPage() {
   const [checkingMatrix, setCheckingMatrix] = useState(false);
 
   const fetchMeta = useCallback(async () => {
+    setMetaError(false);
     try {
       const [subRes, catRes, classRes] = await Promise.all([
         api.get('/subjects', { params: { all: true } }),
@@ -98,8 +108,8 @@ export default function ExamCreateEditPage() {
       setSubjects(subRes.data || []);
       setCategories(catRes.data || []);
       setClassrooms(classRes.data || []);
-    } catch (err) {
-      console.error(err);
+    } catch {
+      setMetaError(true);
     }
   }, []);
 
@@ -112,9 +122,11 @@ export default function ExamCreateEditPage() {
 
   const loadExam = useCallback(async () => {
     setInitializing(true);
+    setLoadFailed(false);
     try {
       const res = await api.get(`/teacher/exams/${id}`);
       const ex = res.data;
+      setExamMeta({ code: ex.exam_code, status: ex.status });
       setAttemptsCount(ex.attempts_count || 0);
       form.setFieldsValue({
         title: ex.title,
@@ -152,7 +164,7 @@ export default function ExamCreateEditPage() {
         );
       }
     } catch {
-      message.error('Không thể tải thông tin kỳ thi.');
+      setLoadFailed(true);
     } finally {
       setInitializing(false);
     }
@@ -169,14 +181,15 @@ export default function ExamCreateEditPage() {
   }, [isEdit, fetchMeta, loadExam]);
 
   const loadAvailableQuestions = async (subjectId) => {
+    setQuestionsError(false);
     setLoadingQuestions(true);
     try {
       const res = await api.get('/teacher/questions', {
         params: { per_page: 100, subject_id: subjectId },
       });
       setAvailableQuestions(res.data.data || []);
-    } catch (err) {
-      console.error(err);
+    } catch {
+      setQuestionsError(true);
     } finally {
       setLoadingQuestions(false);
     }
@@ -198,6 +211,7 @@ export default function ExamCreateEditPage() {
   };
 
   const handleAddMatrixRow = () => {
+    revision.current++;
     setMatrixCheckResult(null);
     setMatrixRows([
       ...matrixRows,
@@ -212,36 +226,39 @@ export default function ExamCreateEditPage() {
 
   const handleRemoveMatrixRow = (index) => {
     setStructureErrors({});
+    revision.current++;
     setMatrixCheckResult(null);
     setMatrixRows(matrixRows.filter((_, i) => i !== index));
   };
 
   const handleMatrixChange = (index, field, value) => {
     setStructureErrors({});
+    revision.current++;
     setMatrixCheckResult(null);
     const updated = [...matrixRows];
     updated[index] = { ...updated[index], [field]: value };
     setMatrixRows(updated);
   };
 
-  const handleCheckMatrix = async () => {
-    setStructureErrors({});
-    setMatrixCheckResult(null);
+  const validateStructure = async () => {
+    const version = revision.current;
     setCheckingMatrix(true);
-    try {
-      const res = await api.post('/teacher/exams/matrix/check', { matrices: matrixRows, subject_id: watchedSubjectId });
-      setMatrixCheckResult(res.data);
-      if (res.data.is_valid) {
-        message.success('Cấu hình ma trận hợp lệ! Kho câu hỏi đủ đáp ứng.');
-      } else {
-        message.warning('Có dòng ma trận không đủ câu hỏi trong ngân hàng.');
-      }
-    } catch (err) {
-      setStructureErrors(err.response?.data?.errors || {});
-      message.error(err.response?.data?.message || 'Lỗi kiểm tra ma trận.');
-    } finally {
-      setCheckingMatrix(false);
-    }
+    const { errors, result } = await checkExamStructure(api, {
+      type: examType, ids: selectedQuestionIds, invalidPositions, rows: matrixRows,
+      categories: subjectCategories, subjectId: watchedSubjectId,
+    });
+    setCheckingMatrix(false);
+    if (version !== revision.current) return false;
+    setStructureErrors(errors);
+    setMatrixCheckResult(result || null);
+    if (!Object.keys(errors).length) return true;
+    setCurrentStep(1);
+    requestAnimationFrame(() => document.querySelector('.structure-error')?.focus());
+    return false;
+  };
+
+  const advanceStructure = async () => {
+    if (await validateStructure()) setCurrentStep(2);
   };
 
   const matrixTotals = useMemo(() => {
@@ -276,74 +293,30 @@ export default function ExamCreateEditPage() {
   }, [subjectClassrooms, watchedClassroomIds]);
 
   const handleFinish = async () => {
-    try {
-      await form.validateFields();
-    } catch {
-      setCurrentStep(0);
-      return;
-    }
-
-    const values = form.getFieldsValue();
-    if (!structureLocked && values.exam_type === 'fixed' && invalidPositions.length) {
-      setCurrentStep(1);
-      return;
-    }
-    if (!structureLocked && values.exam_type === 'matrix') {
-      const errors = {};
-      matrixRows.forEach((row, index) => {
-        if (!subjectCategories.some((c) => c.value === row.category_id)) {
-          errors[`matrices.${index}.category_id`] = ['Chọn chuyên đề thuộc môn học của đề thi.'];
-        }
-      });
-      if (Object.keys(errors).length) {
-        setStructureErrors(errors);
-        setCurrentStep(1);
-        return;
-      }
-    }
+    if (busy.current || checkingMatrix || metaError || loadFailed) return;
+    busy.current = true;
     setLoading(true);
-
     try {
-      let examId = id || savedExamId;
-
-      if (!examId) {
-        const createRes = await api.post('/teacher/exams', values);
-        examId = createRes.data.exam.id;
-        setSavedExamId(examId);
-      } else {
-        const payload = structureLocked
-          ? {
-              title: values.title,
-              description: values.description,
-              end_time: values.end_time,
-              review_mode: values.review_mode,
-              grading_method: values.grading_method,
-            }
-          : values;
-        await api.put(`/teacher/exams/${examId}`, payload);
-      }
-
-      if (structureLocked) {
-        message.success('Đã cập nhật thông tin kỳ thi.');
-        navigate('/teacher/exams');
+      try {
+        await form.validateFields();
+      } catch (err) {
+        setCurrentStep(0);
+        requestAnimationFrame(() => {
+          const first = err.errorFields?.[0]?.name;
+          if (first) form.scrollToField(first, { focus: true });
+        });
         return;
       }
-
-      if (values.exam_type === 'fixed') {
-        const scorePerQ = values.total_score_scale / (selectedQuestionIds.length || 1);
-        const questionsPayload = selectedQuestionIds.map((qId, idx) => ({
-          question_id: qId,
-          score: scorePerQ,
-          order_index: idx + 1,
-        }));
-        await api.put(`/teacher/exams/${examId}/questions`, { questions: questionsPayload });
-      } else {
-        await api.put(`/teacher/exams/${examId}/matrix`, { matrices: matrixRows });
-      }
-
+      const saved = await saveExam(api, {
+        id: id || savedExamId, values: form.getFieldsValue(), locked: structureLocked,
+        validateStructure, ids: selectedQuestionIds, rows: matrixRows,
+        onCreated: newId => { createdId.current = newId; setSavedExamId(newId); },
+      });
+      if (!saved) return;
       message.success(isEdit ? 'Cập nhật kỳ thi thành công!' : 'Tạo kỳ thi thành công!');
       navigate('/teacher/exams');
     } catch (err) {
+      if (createdId.current && !isEdit) setPartialSaveError('Đã tạo kỳ thi, cấu trúc chưa được lưu. Kiểm tra rồi lưu lại để tiếp tục với cùng kỳ thi.');
       const errors = err.response?.data?.errors || {};
       const rejectedIds = Object.keys(errors).flatMap((key) => {
         const match = /^questions\.(\d+)\.question_id$/.exec(key);
@@ -356,10 +329,15 @@ export default function ExamCreateEditPage() {
       }
       message.error(err.response?.data?.message || 'Có lỗi xảy ra.');
     } finally {
+      busy.current = false;
       setLoading(false);
     }
   };
 
+  if (loadFailed || metaError) {
+    return <Alert type="error" showIcon title={loadFailed ? 'Không thể tải kỳ thi để chỉnh sửa.' : 'Không thể tải danh mục môn, lớp và chuyên đề.'}
+      action={<Button onClick={loadFailed ? loadExam : fetchMeta}>Thử lại</Button>} />;
+  }
   if (initializing) {
     return (
       <div style={{ textAlign: 'center', padding: 80 }}>
@@ -371,8 +349,8 @@ export default function ExamCreateEditPage() {
   return (
     <div className="teacher-page teacher-exam-builder">
       <PageHeader
-        title={isEdit ? 'Chỉnh sửa Kỳ thi' : 'Tạo mới Kỳ thi'}
-        subtitle="Thiết lập thông tin chung, cấu hình câu hỏi hoặc ma trận đề và giao bài cho lớp học."
+        title={isEdit ? 'Chỉnh sửa kỳ thi' : 'Tạo kỳ thi'}
+        subtitle={examMeta ? [examMeta.code && "Mã phòng " + examMeta.code, { draft: "Bản nháp", published: "Đang phát hành", closed: "Đã đóng" }[examMeta.status]].filter(Boolean).join(" · ") : "Ba bước gồm thiết lập chung, chọn câu hỏi và giao cho lớp."}
         backText="Quay lại danh sách đề thi"
         onBack={() => navigate('/teacher/exams')}
         extra={
@@ -387,6 +365,7 @@ export default function ExamCreateEditPage() {
         }
       />
 
+      {partialSaveError && <Alert type="warning" showIcon title={partialSaveError} />}
       {structureLocked && (
         <div className="soft-banner soft-banner--blue" style={{ marginBottom: 16 }}>
           <span>
@@ -396,7 +375,6 @@ export default function ExamCreateEditPage() {
         </div>
       )}
 
-      {/* Horizontal Stepper Bar matching Canva Page 13 */}
       <div
         className="app-card exam-stepper"
         style={{
@@ -415,23 +393,20 @@ export default function ExamCreateEditPage() {
               disabled={isDisabled}
               aria-current={isActive ? 'step' : undefined}
               onClick={() => {
-                if (isDisabled) return;
-                if (idx > 0 && currentStep === 0) {
-                  if (idx === 1) handleNextFromStep0();
-                  else setCurrentStep(idx);
-                } else {
-                  setCurrentStep(idx);
-                }
+                if (isDisabled || checkingMatrix || busy.current) return;
+                if (currentStep === 0 && idx > 0) void handleNextFromStep0();
+                else if (currentStep === 1 && idx === 2) void advanceStructure();
+                else setCurrentStep(idx);
               }}
               style={{
                 border: 'none',
                 borderRadius: 10,
-                background: isActive ? '#eef4ff' : 'transparent',
+                background: isActive ? 'var(--brand-soft)' : 'transparent',
                 padding: '10px 14px',
                 fontSize: 13.5,
                 fontWeight: isActive ? 700 : 600,
                 color: isDisabled
-                  ? '#94a3b8'
+                  ? 'var(--text-muted)'
                   : isActive
                   ? 'var(--brand-primary)'
                   : isCompleted
@@ -460,9 +435,9 @@ export default function ExamCreateEditPage() {
                   background: isActive
                     ? 'var(--brand-primary)'
                     : isCompleted
-                    ? '#dcfce7'
-                    : '#e2e8f0',
-                  color: isActive ? '#ffffff' : isCompleted ? '#15803d' : '#475569',
+                    ? 'var(--success-soft)'
+                    : 'var(--border-color)',
+                  color: isActive ? 'var(--on-accent)' : isCompleted ? 'var(--success)' : 'var(--text-secondary)',
                 }}
               >
                 {isCompleted ? <CheckOutlined /> : idx + 1}
@@ -522,6 +497,7 @@ export default function ExamCreateEditPage() {
                       setInvalidQuestionIds([]);
                       setAvailableQuestions([]);
                       setMatrixRows((rows) => rows.map((row) => ({ ...row, category_id: null })));
+                      revision.current++;
                       setMatrixCheckResult(null);
                       setStructureErrors({});
                       const allowedIds = new Set(
@@ -719,7 +695,7 @@ export default function ExamCreateEditPage() {
                 <div
                   style={{
                     padding: '12px 14px',
-                    background: '#f8fafc',
+                    background: 'var(--bg-subtle)',
                     borderRadius: 10,
                     border: '1px solid var(--border-color)',
                   }}
@@ -787,7 +763,12 @@ export default function ExamCreateEditPage() {
       </section>
 
       {/* Step 1: Questions or Matrix */}
-      <section className="teacher-builder-column teacher-builder-questions" aria-label="Cấu hình câu hỏi và ma trận" style={{ display: currentStep === 1 ? 'block' : 'none' }}>
+      <section inert={loading || checkingMatrix} className="teacher-builder-column teacher-builder-questions" aria-label="Cấu hình câu hỏi và ma trận" style={{ display: currentStep === 1 ? 'block' : 'none' }}>
+        {questionsError && examType === 'fixed' && <Alert type="error" title="Không thể tải kho câu hỏi."
+          action={<Button onClick={() => loadAvailableQuestions(watchedSubjectId)}>Thử lại</Button>} />}
+        {(structureErrors.questions || structureErrors.matrices) && (
+          <div className="structure-error" tabIndex={-1} role="alert">{(structureErrors.questions || structureErrors.matrices).join(' ')}</div>
+        )}
         {examType === 'fixed' ? (
           <Card
             className="app-card"
@@ -815,7 +796,7 @@ export default function ExamCreateEditPage() {
               </span>
               <Input
                 placeholder="Lọc nhanh theo nội dung hoặc chương..."
-                prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+                prefix={<SearchOutlined style={{ color: 'var(--text-muted)' }} />}
                 value={questionSearch}
                 onChange={(e) => setQuestionSearch(e.target.value)}
                 style={{ width: 280 }}
@@ -893,7 +874,7 @@ export default function ExamCreateEditPage() {
                   type="primary"
                   ghost
                   loading={checkingMatrix}
-                  onClick={handleCheckMatrix}
+                  onClick={validateStructure}
                 >
                   Kiểm tra số lượng khả dụng
                 </Button>
@@ -926,11 +907,16 @@ export default function ExamCreateEditPage() {
                 style={{
                   marginBottom: 12,
                   padding: 12,
-                  background: '#f8fafc',
+                  background: 'var(--bg-subtle)',
                   borderRadius: 10,
                   border: '1px solid var(--border-color)',
                 }}
               >
+                {Object.entries(structureErrors).filter(([key]) => key.startsWith(`matrices.${idx}.`)).map(([key, errors]) => (
+                  <Col span={24} key={key}><div className="structure-error" tabIndex={-1} role="alert" id={`matrix-error-${key}`}>
+                    Dòng {idx + 1}. {errors.join(' ')}
+                  </div></Col>
+                ))}
                 <Col xs={24} md={9}>
                   <label
                     style={{
@@ -947,15 +933,12 @@ export default function ExamCreateEditPage() {
                     style={{ width: '100%' }}
                     placeholder="Chọn chương"
                     aria-label={`Chuyên đề dòng ma trận ${idx + 1}`}
-                    aria-describedby={structureErrors[`matrices.${idx}.category_id`] ? `matrix-error-${idx}` : undefined}
+                    aria-describedby={structureErrors[`matrices.${idx}.category_id`] ? `matrix-error-matrices.${idx}.category_id` : undefined}
                     status={structureErrors[`matrices.${idx}.category_id`] ? 'error' : undefined}
                     value={subjectCategories.some((c) => c.value === row.category_id) ? row.category_id : undefined}
                     onChange={(val) => handleMatrixChange(idx, 'category_id', val)}
                     options={subjectCategories}
                   />
-                  {structureErrors[`matrices.${idx}.category_id`] && (
-                    <div role="alert" id={`matrix-error-${idx}`}>{structureErrors[`matrices.${idx}.category_id`].join(' ')}</div>
-                  )}
                 </Col>
                 <Col xs={12} md={6}>
                   <label
@@ -971,6 +954,9 @@ export default function ExamCreateEditPage() {
                   </label>
                   <Select
                     style={{ width: '100%' }}
+                    aria-label={`Mức độ Bloom dòng ma trận ${idx + 1}`}
+                    aria-describedby={structureErrors[`matrices.${idx}.difficulty`] ? `matrix-error-matrices.${idx}.difficulty` : undefined}
+                    status={structureErrors[`matrices.${idx}.difficulty`] ? 'error' : undefined}
                     value={row.difficulty}
                     onChange={(val) => handleMatrixChange(idx, 'difficulty', val)}
                     options={[
@@ -981,7 +967,7 @@ export default function ExamCreateEditPage() {
                     ]}
                   />
                 </Col>
-                <Col xs={6} md={3}>
+                <Col xs={12} md={3}>
                   <label
                     style={{
                       display: 'block',
@@ -997,11 +983,14 @@ export default function ExamCreateEditPage() {
                     min={1}
                     max={100}
                     style={{ width: '100%' }}
+                    aria-label={`Số câu dòng ma trận ${idx + 1}`}
+                    aria-describedby={structureErrors[`matrices.${idx}.question_count`] ? `matrix-error-matrices.${idx}.question_count` : undefined}
+                    status={structureErrors[`matrices.${idx}.question_count`] ? 'error' : undefined}
                     value={row.question_count}
                     onChange={(val) => handleMatrixChange(idx, 'question_count', val)}
                   />
                 </Col>
-                <Col xs={6} md={4}>
+                <Col xs={12} md={4}>
                   <label
                     style={{
                       display: 'block',
@@ -1014,9 +1003,12 @@ export default function ExamCreateEditPage() {
                     Điểm / câu:
                   </label>
                   <InputNumber
-                    min={0.1}
+                    min={0.01}
                     step={0.1}
                     style={{ width: '100%' }}
+                    aria-label={`Điểm mỗi câu dòng ma trận ${idx + 1}`}
+                    aria-describedby={structureErrors[`matrices.${idx}.score_per_question`] ? `matrix-error-matrices.${idx}.score_per_question` : undefined}
+                    status={structureErrors[`matrices.${idx}.score_per_question`] ? 'error' : undefined}
                     value={row.score_per_question}
                     onChange={(val) => handleMatrixChange(idx, 'score_per_question', val)}
                   />
@@ -1027,7 +1019,7 @@ export default function ExamCreateEditPage() {
                       danger
                       icon={<DeleteOutlined />}
                       onClick={() => handleRemoveMatrixRow(idx)}
-                      aria-label="Xóa dòng ma trận"
+                      aria-label={`Xóa dòng ma trận ${idx + 1}`}
                     />
                   )}
                 </Col>
@@ -1069,7 +1061,8 @@ export default function ExamCreateEditPage() {
             size="large"
             icon={<ArrowRightOutlined />}
             iconPlacement="end"
-            onClick={() => setCurrentStep(2)}
+            loading={checkingMatrix}
+            onClick={advanceStructure}
           >
             Tiếp tục: Giao bài cho lớp
           </Button>

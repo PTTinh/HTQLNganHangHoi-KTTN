@@ -8,70 +8,11 @@
   background: var(--bg-canvas);
 }
 
-.login-shell {
-  flex: 1 0 auto;
-  min-height: 100dvh;
-  display: flex;
-  background: var(--bg-canvas);
-}
-
-.login-hero {
-  flex: 0 0 56.5%;
-  position: relative;
-  overflow: hidden;
-  padding: 38px 48px;
-  background:
-    radial-gradient(circle at 18% 20%, rgba(34, 105, 235, 0.24) 0%, transparent 45%),
-    radial-gradient(circle at 82% 78%, rgba(56, 189, 248, 0.16) 0%, transparent 48%),
-    linear-gradient(155deg, #091833 0%, #0e2449 52%, #132d59 100%);
-  color: #ffffff;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-
-.login-dot-grid {
-  background-image: radial-gradient(rgba(148, 163, 184, 0.22) 1.5px, transparent 1.5px);
-  background-size: 28px 28px;
-}
-
-.login-hero-feature {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 8px 0;
-  border-radius: 12px;
-  background: transparent;
-}
-
-.login-hero-feature-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: rgba(34, 105, 235, 0.28);
-  border: 1px solid rgba(96, 165, 250, 0.45);
-  color: #93c5fd;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 18px;
-  flex-shrink: 0;
-}
-
-.login-panel {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 36px 24px;
-}
-
 .login-form-card {
   width: 100%;
   min-width: 0;
   max-width: 456px;
-  background: #ffffff;
+  background: var(--bg-surface);
   border: 1px solid var(--border-color);
   border-radius: 16px;
   padding: 36px 34px;
@@ -129,7 +70,7 @@
   padding-block: 6px;
   padding-inline: 10px;
   text-align: center;
-  background: #f8fafc;
+  background: var(--bg-subtle);
   color: var(--text-secondary);
 }
 
@@ -223,30 +164,419 @@
   color: var(--brand-primary) !important;
 }
 
-.login-mobile-brand {
-  display: none;
-}
-
-.login-workspace { position: absolute; width: 76%; height: auto; right: -12%; bottom: 15px; opacity: .74; pointer-events: none; }
-.login-hero-copy { position: relative; z-index: 1; margin: auto 0; padding: 36px 0 70px; }
-.login-hero-title { font-size: clamp(28px, 2.7vw, 40px); font-weight: 700; line-height: 1.45; letter-spacing: -.025em; margin: 0 0 28px; color: white; }
-.login-hero-features { display: flex; flex-direction: column; gap: 18px; max-width: 460px; }
-.login-hero-feature > div { max-width: 340px; }
-.login-hero-feature-icon { width: 46px; height: 46px; }
-@media (min-width: 1024px) and (max-width: 1200px) {
-  .login-hero { padding: 32px; }
-  .login-workspace { opacity: .35; }
-}
-@media (max-width: 1023px) {
-  .login-shell { min-height: auto; }
-}
 @media (max-width: 767px) {
-  .login-panel { padding: 24px 16px; }
-  .login-form-card { box-shadow: var(--shadow-card); padding: 24px clamp(16px, 5vw, 28px); }
-  .login-form-card .ant-input, .login-form-card input { font-size: 16px; }
+  .login-form-card .ant-input, .login-form-card input,
   .account-dialog .ant-input { font-size: 16px; }
 }
 @media (max-width: 420px) {
   .auth-role-picker.ant-radio-group { grid-template-columns: 1fr; }
 }
 
+.login-form-card :is(h1, h2) { font-family: var(--font-display); font-weight: 600; }
+.register-brand { margin-bottom: 18px; }
+
+.login-form-card { max-width: 440px; border-radius: 15px; padding: 28px; box-shadow: var(--shadow-card); }
+.login-form-card h1 { margin: 12px 0 16px; font: 600 30px/1.2 var(--font-display); }
+.login-form-card .ant-form-item { margin-bottom: 12px; }
+.login-form-card .ant-form-item-label > label { font-weight: 600; }
+.login-form-card :is(.ant-input, .ant-input-affix-wrapper) { min-height: 43px; }
+.login-form-card .ant-input-affix-wrapper .ant-input { min-height: 0; }
+.login-form-card .ant-btn-primary { min-height: 48px; }
+.login-form-card .auth-switch-row { margin-top: 14px; padding-top: 0; border-top: 0; }
+.login-form-card .auth-switch-link { text-decoration: underline; font-weight: 500; }
+.password-visibility { color: var(--brand-primary); font: 600 13px/1 'Be Vietnam Pro', sans-serif; }
+.password-hint { margin-block: -3px 15px; color: var(--text-muted); font-size: 12px; }
+.password-bars { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 5px; }
+.password-bars span { height: 5px; border-radius: 5px; background: var(--border-color); }
+.password-bars .is-filled { background: var(--brand-primary); }
+.account-frame { width: min(440px, 100%); margin: auto; display: grid; gap: 16px; justify-items: center; padding-block: 28px 12px; }
+.account-recovery { padding-inline: 16px; }
+.account-frame .login-form-card { width: 100%; }
+.account-frame .brand-logo { margin-bottom: 2px; }
+.account-frame h1 { margin-top: 0; }
+.account-centered h1, .account-centered .account-recovery-intro { text-align: center; }
+.account-mail-icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 14px; background: var(--brand-soft); color: var(--brand-primary); margin: 0 auto 12px; font-size: 22px; }
+.account-mail-icon.is-sent { background: var(--success-soft); color: var(--success); }
+.account-mail-help { padding-left: 20px; color: var(--text-muted); }
+.account-centered .account-recovery-actions { flex-direction: column; align-items: stretch; }
+.account-centered .ant-form-item:has(.otp-code-input) { text-align: center; }
+.account-centered .ant-form-item:has(.otp-code-input) label { justify-content: center; width: 100%; }
+.otp-code-input.ant-otp { display: grid; grid-template-columns: repeat(6, minmax(0, 46px)); justify-content: center; gap: 8px; max-width: 100%; margin-inline: auto; }
+.otp-code-input.ant-otp input { padding-inline: 0; height: 52px; }
+.request-new-link { display: flex; min-height: 44px; justify-content: center; align-items: center; border: 1px solid var(--border-color); border-radius: var(--radius-control); }
+@media (min-width: 1600px) {
+  .account-frame, .account-frame .login-form-card { width: min(550px, 100%); max-width: 550px; }
+  .account-frame .login-form-card { padding: 34px; }
+}
+@media (max-width: 767px) {
+  .login-form-card { padding: 22px; }
+}
+
+.account-role-copy { display: grid; white-space: normal; gap: 2px; line-height: 1.45; }
+.account-role-copy small { color: var(--text-muted); }
+
+@media (min-width: 901px) {
+  html:has(.academic-login) { scrollbar-gutter: stable; }
+
+  /* The cover sticks to the document. Lock that scrollport while a policy dialog is mounted. */
+  html:has(.academic-login):has(.system-policy-modal) { overflow-y: hidden; }
+  html:has(.academic-login):has(.system-policy-modal) body {
+    overflow-y: clip;
+    width: auto;
+  }
+}
+
+.login-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 56.7%) minmax(0, 1fr);
+  grid-template-areas: 'cover form';
+  min-height: 100dvh;
+}
+
+.login-hero {
+  --hero-curve: shape(from 0 0, line to 100% 0,
+    curve to 92% 28% with 95% 12% / 92% 19%,
+    curve to 98.5% 57% with 91.5% 39% / 98.5% 46%,
+    curve to 84.4% 100% with 99% 77% / 84% 90%,
+    line to 0 100%, close);
+  grid-area: cover;
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: 100dvh;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: clamp(16px, 3dvh, 32px);
+  padding: clamp(22px, 5.6dvh, 68px) 17% clamp(25px, 8dvh, 92px) clamp(30px, 4vw, 72px);
+  color: #fffdf6;
+}
+
+.login-hero::before,
+.login-hero::after {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  content: '';
+  border-radius: 0 11% 20% 0 / 0 47% 32% 0;
+  clip-path: var(--hero-curve);
+}
+
+.login-hero::before {
+  background-color: var(--brand-primary);
+}
+
+.login-hero::after {
+  inset-inline-end: 2px;
+  background:
+    linear-gradient(to bottom, #0d24384a, transparent 30%, transparent 48%, #10283ec7 69%, #10283e 92%),
+    url('../assets/login-open-book.webp') 23% calc(50% - clamp(25px, 5.8dvh, 56px)) / cover no-repeat #10283e;
+}
+
+@supports (clip-path: shape(from 0 0, line to 100% 100%, close)) {
+  .login-hero::before,
+  .login-hero::after { border-radius: 0; }
+}
+
+.login-hero .brand-logo { gap: clamp(10px, 1.25vw, 22px); }
+.login-hero .brand-logo-mark { width: clamp(52px, 5.3vw, 92px); height: auto; }
+.login-hero .brand-logo-name { font-size: clamp(17px, 1.94vw, 34px); line-height: 1.16; }
+.login-hero .brand-logo-type { padding-inline-start: clamp(5px, .6vw, 12px); border-inline-start: 1px solid #ffffff38; }
+
+.login-hero-title {
+  margin: 0 0 clamp(12px, 1.35vw, 24px);
+  color: inherit;
+  font: 600 clamp(34px, min(4.65vw, 9dvh), 82px)/1.04 var(--font-display);
+  letter-spacing: -.025em;
+}
+
+.login-hero-copy p {
+  margin: 0;
+  font-size: clamp(15px, min(1.7vw, 3.3dvh), 30px);
+  line-height: 1.45;
+}
+
+.login-hero-copy p span { display: block; }
+
+.login-panel {
+  grid-area: form;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: clamp(26px, 4.9dvh, 52px) clamp(22px, 4.1vw, 78px) clamp(24px, 4.8dvh, 50px);
+}
+
+.academic-login .login-form-card {
+  position: relative;
+  max-width: 640px;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.login-theme-control {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+}
+
+.academic-login .color-mode-control.ant-btn {
+  width: clamp(45px, 4.15vw, 72px);
+  height: clamp(44px, 3.85vw, 66px);
+  padding: 0;
+  border: 1px solid var(--brand-primary);
+  border-radius: clamp(11px, 1vw, 18px);
+  background: transparent;
+  color: var(--brand-primary);
+}
+
+.academic-login .color-mode-control.ant-btn:hover { background: var(--brand-soft); }
+.academic-login .color-mode-control .anticon { font-size: clamp(22px, 2vw, 35px); }
+
+.academic-login .login-form-card h1 {
+  margin: 0 0 10px;
+  width: fit-content;
+  font-size: clamp(40px, 4.25vw, 74px);
+  line-height: 1.04;
+  letter-spacing: -.024em;
+}
+
+.academic-login .auth-form-pane { padding-top: clamp(37px, 5.6dvh, 56px); }
+
+.login-intro {
+  margin: 0 0 clamp(23px, 2vw, 36px);
+  color: var(--text-secondary);
+  font-size: clamp(16px, 1.53vw, 27px);
+  line-height: 1.42;
+}
+
+.login-entry-form .ant-form-item { margin-bottom: clamp(21px, 1.65vw, 32px); }
+.auth-entry-form .ant-form-item-label { padding-bottom: clamp(8px, .64vw, 12px); }
+
+.academic-login .auth-entry-form :is(.ant-form-item-label > label, .ant-checkbox-wrapper, .login-forgot-link) {
+  font-size: clamp(16px, 1.48vw, 25px);
+}
+
+.academic-login .auth-entry-form :is(.ant-form-item-label > label, .ant-checkbox-wrapper) {
+  color: var(--text-primary);
+}
+
+.auth-entry-form .ant-form-item-label > label { white-space: normal; }
+
+.academic-login .login-entry-form .login-forgot-link {
+  color: var(--brand-primary);
+}
+
+.academic-login .auth-entry-form .ant-input-affix-wrapper {
+  min-height: clamp(49px, 3.84vw, 66px);
+  padding: 0 clamp(10px, 1.12vw, 20px);
+  border-color: var(--border-control);
+  border-radius: clamp(11px, .94vw, 17px);
+  background: var(--bg-surface);
+}
+
+.academic-login .auth-entry-form .ant-input-affix-wrapper:is(:hover, :focus-within) { border-color: var(--brand-primary); }
+.academic-login .auth-entry-form .ant-input { font-size: clamp(16px, 1.42vw, 25px); }
+.auth-entry-form .ant-input-prefix,
+.auth-entry-form .ant-input-suffix {
+  color: var(--text-primary);
+  font-size: clamp(19px, 2vw, 34px);
+}
+
+.auth-entry-form .ant-input-prefix {
+  align-self: center;
+  height: 1.2em;
+  margin-inline-end: clamp(11px, 1.1vw, 20px);
+  padding-inline-end: clamp(10px, 1.3vw, 24px);
+  border-inline-end: 1px solid var(--border-control);
+}
+
+.auth-entry-form .ant-input-suffix::before {
+  content: '';
+  height: 1.1em;
+  border-inline-start: 1px solid var(--border-control);
+}
+
+.login-password-field { position: relative; }
+.login-forgot-link {
+  position: absolute;
+  inset-block-start: -4px;
+  inset-inline-end: 0;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  font-weight: 600;
+}
+.login-forgot-link:hover { text-decoration: underline; }
+
+.academic-login .ant-input-password-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+}
+.academic-login .auth-entry-form .ant-input-password-icon { color: var(--text-primary); }
+.academic-login .auth-entry-form .ant-input-password-icon:hover { color: var(--brand-primary); }
+
+.academic-login .ant-checkbox-wrapper { min-height: 44px; align-items: center; }
+.auth-entry-form .ant-checkbox {
+  --auth-check-size: clamp(23px, 2.2vw, 37px);
+  width: var(--auth-check-size);
+  height: var(--auth-check-size);
+  border-radius: 8px;
+}
+.auth-entry-form .ant-checkbox::after {
+  border-color: var(--on-accent);
+  top: calc(var(--auth-check-size) / 2 - 1px);
+  inset-inline-start: calc(var(--auth-check-size) / 4 - 1px);
+  width: 36%;
+  height: 58%;
+}
+.login-options { margin-bottom: clamp(22px, 2.2vw, 36px); }
+
+.academic-login .auth-entry-form .ant-btn-primary {
+  min-height: clamp(52px, 4.35vw, 74px);
+  border-radius: clamp(11px, 1vw, 18px);
+  font-size: clamp(19px, 1.8vw, 32px);
+  font-weight: 700;
+}
+.auth-entry-form .ant-btn-primary .anticon { font-size: 1.25em; }
+
+.academic-login .auth-switch-row {
+  margin-top: clamp(18px, 1.5vw, 26px);
+  color: var(--text-primary);
+  font-size: clamp(15px, 1.48vw, 25px);
+}
+
+.academic-login .account-footer {
+  width: min(100%, 640px);
+  margin-top: clamp(26px, 2.75vw, 48px);
+  padding-top: clamp(10px, 1vw, 18px);
+  border-top: 1px solid var(--border-control);
+  font-size: clamp(14px, 1.28vw, 22px);
+}
+.academic-login .account-footer nav { gap: 0 12px; justify-content: space-around; text-align: center; }
+.academic-login .account-footer button { color: var(--text-primary); text-align: center; text-underline-offset: 3px; }
+
+html:has(.academic-login) {
+  --auth-enter-offset: -14px;
+  --auth-exit-offset: 8px;
+}
+
+html:has(.academic-login[data-auth-mode='register']) {
+  --auth-enter-offset: 14px;
+  --auth-exit-offset: -8px;
+}
+
+.auth-form-pane {
+  view-transition-name: account-form;
+}
+
+@supports not (view-transition-name: account-form) {
+  .auth-form-pane { animation: account-form-in 220ms cubic-bezier(.22, 1, .36, 1) both; }
+}
+
+html:has(.academic-login)::view-transition-old(root) { display: none; }
+html:has(.academic-login)::view-transition-new(root) { animation: none; }
+
+::view-transition-group(account-form) {
+  animation-duration: 320ms;
+  animation-timing-function: cubic-bezier(.22, 1, .36, 1);
+}
+
+::view-transition-old(account-form) {
+  mix-blend-mode: normal;
+  animation: account-form-out 130ms ease-in both;
+}
+
+::view-transition-new(account-form) {
+  mix-blend-mode: normal;
+  animation: account-form-in 240ms cubic-bezier(.22, 1, .36, 1) 80ms both;
+}
+
+@keyframes account-form-out {
+  to { opacity: 0; transform: translateX(var(--auth-exit-offset)); }
+}
+
+@keyframes account-form-in {
+  from { opacity: 0; transform: translateX(var(--auth-enter-offset)); }
+}
+
+.registration-optional { color: var(--text-muted); font-weight: 400; }
+.academic-login .registration-form .ant-form-item { margin-bottom: clamp(12px, 1vw, 18px); }
+.academic-login .registration-password .ant-form-item { margin-bottom: 8px; }
+.registration-password .password-hint { margin-block: 0 8px; }
+.registration-form .auth-role-picker .ant-radio-wrapper { padding: 10px; }
+.registration-form .auth-policy-links button { min-height: 44px; }
+.registration-form .auth-registration-policies { gap: 0; margin-bottom: 8px; }
+.academic-login .registration-form .auth-terms-field { margin-bottom: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-form-pane,
+  ::view-transition-group(account-form),
+  ::view-transition-old(account-form),
+  ::view-transition-new(account-form) {
+    animation-duration: 0s;
+    animation-delay: 0s;
+  }
+}
+
+@media (max-width: 900px) {
+  .login-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas: 'cover' 'form';
+  }
+
+  .login-hero {
+    --hero-curve: shape(from 0 0, line to 100% 0, line to 100% 89%,
+      curve to 68% 100% with 89% 97% / 77% 100%,
+      curve to 0 85% with 42% 100% / 25% 76%, close);
+    position: relative;
+    height: clamp(205px, 64.5vw, 382px);
+    padding: clamp(24px, 8.6vw, 48px) clamp(18px, 5.8vw, 40px);
+  }
+
+  .login-hero::before,
+  .login-hero::after { border-radius: 0 0 55% 8% / 0 0 15% 2%; }
+  .login-hero::after {
+    inset-inline-end: 0;
+    inset-block-end: 2px;
+    background:
+      linear-gradient(to bottom, #10283e55, transparent 47%),
+      url('../assets/login-open-book.webp') center 36% / cover no-repeat #122b42;
+  }
+
+  @supports (clip-path: shape(from 0 0, line to 100% 100%, close)) {
+    .login-hero::before,
+    .login-hero::after { border-radius: 0; }
+  }
+
+  .login-hero .brand-logo-mark { width: clamp(39px, 10.1vw, 64px); }
+  .login-hero .brand-logo-name { font-size: clamp(14px, 3.8vw, 22px); }
+  .login-hero-copy { display: none; }
+
+  .login-panel { padding: clamp(13px, 3.2vw, 24px) clamp(18px, 5.8vw, 40px) 32px; }
+  .academic-login .auth-form-pane { padding-top: 0; }
+  .academic-login .login-form-card h1 {
+    max-width: calc(100% - 54px);
+    font-size: clamp(34px, 9.7vw, 54px);
+    margin-bottom: 12px;
+  }
+  .login-intro { margin-bottom: 25px; font-size: clamp(16px, 4.3vw, 20px); }
+  .login-entry-form .ant-form-item { margin-bottom: 22px; }
+  .academic-login .auth-switch-row { margin-top: 18px; }
+}
+
+@media (max-width: 900px) and (orientation: landscape) and (max-height: 500px) {
+  .login-hero { height: 165px; padding-top: 22px; }
+}

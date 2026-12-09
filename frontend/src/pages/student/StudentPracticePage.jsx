@@ -9,6 +9,7 @@ import {
   Select,
   Space,
   Table,
+  List,
   Tabs,
   Upload,
   message,
@@ -24,11 +25,12 @@ import {
   ReloadOutlined,
   SearchOutlined,
   ThunderboltOutlined,
-  TrophyOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
 import api from '../../api/client';
 import MathContent from '../../components/MathContent';
+import { useAuthStore } from '../../stores/authStore';
+import { practiceDraftKey } from '../../utils/practiceRoomUtils';
 import PageHeader from '../../components/PageHeader';
 import PracticeDeckEditor from '../../components/practice/PracticeDeckEditor';
 import { normalizeDraftQuestions } from '../../utils/practiceDeckUtils';
@@ -37,6 +39,7 @@ import { serializePracticeExam } from '../../utils/practiceExamText';
 export default function StudentPracticePage() {
   const location = useLocation();
   const navigate = useNavigate();
+  const userId = useAuthStore(state => state.user?.id);
   const [activeTab, setActiveTab] = useState(() =>
     location.state?.activeTab === 'mistakes' ? 'mistakes' : 'decks',
   );
@@ -226,17 +229,6 @@ export default function StudentPracticePage() {
     });
   };
 
-  const handleStartMistakesPractice = () => {
-    if (mistakes.length === 0) {
-      message.info('Bạn chưa có câu hỏi sai nào trong sổ tay.');
-      return;
-    }
-
-    navigate('/student/practice-room/mistakes', {
-      state: { mistakes, fromTab: 'mistakes' },
-    });
-  };
-
   const filteredDecks = useMemo(() => {
     const q = deckSearch.trim().toLowerCase();
     if (!q) return decks;
@@ -265,77 +257,32 @@ export default function StudentPracticePage() {
     });
   }, [mistakes, mistakeSearch, subjectFilter]);
 
-  const deckColumns = [
-    {
-      title: 'Tên bộ đề ôn tập',
-      dataIndex: 'title',
-      key: 'title',
-      render: (t, r) => (
-        <div>
-          <div style={{ fontWeight: 700, color: 'var(--text-primary)', fontSize: 13.5 }}>{t}</div>
-          {r.original_filename ? (
-            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-              Nguồn: {r.original_filename}
-            </div>
-          ) : null}
-        </div>
-      ),
-    },
-    {
-      title: 'Số câu hỏi',
-      dataIndex: 'question_count',
-      key: 'question_count',
-      width: 120,
-      render: (c) => <span className="app-pill app-pill--blue">{c} câu</span>,
-    },
-    {
-      title: 'Đã luyện',
-      dataIndex: 'attempts_count',
-      key: 'attempts_count',
-      width: 110,
-      render: (c) => <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>{c || 0} lần</span>,
-    },
-    {
-      title: 'Điểm cao nhất',
-      dataIndex: 'best_score',
-      key: 'best_score',
-      width: 150,
-      render: (s) => {
-        if (s == null) return <span style={{ color: '#94a3b8' }}>—</span>;
-        const pillClass = s >= 8 ? 'app-pill--green' : s >= 5 ? 'app-pill--blue' : 'app-pill--amber';
-        return (
-          <span className={`app-pill ${pillClass}`} style={{ fontWeight: 700 }}>
-            <TrophyOutlined /> {Number(s).toFixed(2)} / 10
-          </span>
-        );
-      },
-    },
-    {
-      title: 'Lần gần nhất',
-      dataIndex: 'last_score',
-      key: 'last_score',
-      width: 130,
-      render: (s) =>
-        s != null ? (
-          <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{Number(s).toFixed(2)} đ</span>
-        ) : (
-          <span style={{ color: '#94a3b8' }}>—</span>
-        ),
-    },
-    {
-      title: 'Thao tác',
-      key: 'actions',
-      width: 270,
-      align: 'right',
-      render: (_, r) => (
+  const filteredPractice = subjectFilter !== 'all' || Boolean(mistakeSearch.trim());
+  const handleStartMistakesPractice = () => {
+    if (!filteredMistakes.length) return;
+    navigate('/student/practice-room/mistakes', {
+      state: { fromTab: 'mistakes', mistakeIds: filteredPractice ? filteredMistakes.map(q => q.question_id) : [] },
+    });
+  };
+
+  const renderDeckActions = (r) => {
+    let continuing = false;
+    try {
+      const draft = JSON.parse(sessionStorage.getItem(practiceDraftKey(userId, r.id)));
+      continuing = Boolean(draft && (draft.currentIndex > 0 || Object.keys(draft.answers || {}).length || Object.keys(draft.flags || {}).length));
+    } catch {
+      // The room validates drafts again against the current question set.
+    }
+    return (
         <Space size={6}>
           <Button
             size="small"
             className="pill-btn pill-btn--blue"
             icon={<PlayCircleOutlined />}
+            disabled={!r.question_count}
             onClick={() => handleStartPractice(r)}
           >
-            Luyện tập
+            {continuing ? 'Tiếp tục' : 'Luyện'}
           </Button>
           <Button
             size="small"
@@ -364,9 +311,8 @@ export default function StudentPracticePage() {
             </Button>
           </Popconfirm>
         </Space>
-      ),
-    },
-  ];
+    );
+  };
 
   const mistakeColumns = [
     {
@@ -376,7 +322,7 @@ export default function StudentPracticePage() {
       render: (content, r, idx) => (
         <div style={{ padding: '4px 0', minWidth: 280 }}>
           <div style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: 10 }}>
-            <span style={{ color: '#2269eb', fontWeight: 700, marginRight: 6 }}>Câu {idx + 1}:</span>
+            <span style={{ color: 'var(--brand-primary)', fontWeight: 700, marginRight: 6 }}>Câu {idx + 1}:</span>
             <MathContent content={content} />
           </div>
 
@@ -392,7 +338,7 @@ export default function StudentPracticePage() {
                   <MathContent content={o.content} />
                 </div>
                 {o.is_correct ? (
-                  <span style={{ fontSize: 11.5, color: '#059669', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                  <span style={{ fontSize: 11.5, color: 'var(--success)', fontWeight: 700, whiteSpace: 'nowrap' }}>
                     <CheckCircleOutlined /> Đúng
                   </span>
                 ) : null}
@@ -402,7 +348,7 @@ export default function StudentPracticePage() {
 
           {r.explanation ? (
             <div className="explanation-box">
-              <div style={{ fontWeight: 700, color: '#2269eb', fontSize: 12.5, marginBottom: 2 }}>
+              <div style={{ fontWeight: 700, color: 'var(--brand-primary)', fontSize: 12.5, marginBottom: 2 }}>
                 Lời giải chi tiết:
               </div>
               <MathContent content={r.explanation} />
@@ -430,7 +376,7 @@ export default function StudentPracticePage() {
   return (
     <div className="student-page student-practice">
       <PageHeader
-        title="Trung Tâm Tự Ôn Tập & Sổ Tay Câu Sai"
+        title="Tự ôn tập & Sổ tay câu sai"
         subtitle="Tải lên đề thi cá nhân để tự luyện hoặc làm lại các câu hỏi từng trả lời sai."
         extra={
           <Space wrap>
@@ -444,14 +390,14 @@ export default function StudentPracticePage() {
             >
               Làm mới
             </Button>
-            {activeTab === 'mistakes' && mistakes.length > 0 ? (
+            {activeTab === 'mistakes' && filteredMistakes.length > 0 ? (
               <Button
                 type="primary"
                 icon={<ThunderboltOutlined />}
                 onClick={handleStartMistakesPractice}
-                style={{ background: '#7c3aed', borderColor: '#7c3aed' }}
+                style={{ background: 'var(--purple)', borderColor: 'var(--purple)', color: 'var(--on-accent)' }}
               >
-                Làm lại tất cả câu sai ({mistakes.length})
+                {filteredPractice ? 'Luyện các câu đang lọc' : 'Làm lại tất cả câu sai'} ({filteredMistakes.length})
               </Button>
             ) : null}
           </Space>
@@ -468,7 +414,7 @@ export default function StudentPracticePage() {
             label: (
               <Space size={6}>
                 <FileWordOutlined />
-                <span>Tự tạo Đề từ File & Bộ đề của tôi ({decks.length})</span>
+                <span>Tự tạo đề từ file & Bộ đề của tôi</span>
               </Space>
             ),
             children: (
@@ -488,7 +434,7 @@ export default function StudentPracticePage() {
                     title={
                       editorState?.mode === 'edit'
                         ? 'Chỉnh sửa bộ đề ôn tập'
-                        : 'Tạo bộ đề ôn tập từ tài liệu'
+                        : 'Tạo bộ đề từ file'
                     }
                   >
                     {!editorState ? (
@@ -589,11 +535,11 @@ export default function StudentPracticePage() {
 
                 <Card
                   className="app-card student-practice-saved"
-                  title="Danh sách các bộ đề ôn tập đã lưu"
+                  title="Bộ đề của tôi"
                   extra={
                     <Input
                       allowClear
-                      prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+                      prefix={<SearchOutlined style={{ color: 'var(--text-muted)' }} />}
                       aria-label="Tìm bộ đề ôn tập"
                       placeholder="Tìm bộ đề..."
                       value={deckSearch}
@@ -603,26 +549,17 @@ export default function StudentPracticePage() {
                   }
                   styles={{ body: { padding: 0 } }}
                 >
-                  <Table
-                    className="app-table"
-                    dataSource={filteredDecks}
-                    columns={deckColumns}
-                    rowKey="id"
-                    loading={loadingDecks}
-                    scroll={{ x: 'max-content' }}
+                  <List
+                    dataSource={filteredDecks} loading={loadingDecks}
                     pagination={{ pageSize: 8, showSizeChanger: false, hideOnSinglePage: true }}
-                    locale={{
-                      emptyText: (
-                        <Empty
-                          image={Empty.PRESENTED_IMAGE_SIMPLE}
-                          description={
-                            decks.length === 0
-                              ? 'Bạn chưa tạo bộ đề ôn tập nào. Hãy tải file Word/PDF lên ở phía trên.'
-                              : 'Không tìm thấy bộ đề phù hợp.'
-                          }
-                        />
-                      ),
-                    }}
+                    locale={{ emptyText: decks.length ? 'Không tìm thấy bộ đề phù hợp.' : 'Bạn chưa tạo bộ đề ôn tập nào.' }}
+                    renderItem={deck => <li className="kttn-list-record">
+                      <header><h3>{deck.title}</h3><div className="kttn-exam-facts">{deck.original_filename || (deck.question_count ? 'Bộ đề cá nhân' : 'Chưa có câu hỏi')}</div></header>
+                      <div className="kttn-exam-facts"><span>{deck.question_count} câu</span><span>Đã luyện {deck.attempts_count || 0} lần</span>
+                        {deck.best_score != null && <span>Cao nhất {Number(deck.best_score).toLocaleString('vi-VN')}</span>}
+                      </div>
+                      <div className="kttn-exam-actions">{renderDeckActions(deck)}</div>
+                    </li>}
                   />
                 </Card>
               </div>
@@ -633,7 +570,7 @@ export default function StudentPracticePage() {
             label: (
               <Space size={6}>
                 <BookOutlined />
-                <span>Sổ tay Câu hỏi sai ({mistakes.length})</span>
+                <span>Sổ tay câu sai</span>
               </Space>
             ),
             children: (
@@ -665,12 +602,12 @@ export default function StudentPracticePage() {
                 ) : null}
 
                 <Card className="app-card" styles={{ body: { padding: 0 } }}>
-                  <div style={{ padding: '14px 18px', borderBottom: '1px solid #eef2f7' }}>
+                  <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--border-subtle)' }}>
                     <div className="app-toolbar" style={{ marginBottom: 0 }}>
                       <div className="app-toolbar-filters">
                         <Input
                           allowClear
-                          prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+                          prefix={<SearchOutlined style={{ color: 'var(--text-muted)' }} />}
                           aria-label="Tìm câu hỏi sai"
                           placeholder="Tìm nội dung câu hỏi..."
                           value={mistakeSearch}
@@ -685,14 +622,14 @@ export default function StudentPracticePage() {
                           style={{ width: 200 }}
                         />
                       </div>
-                      {mistakes.length > 0 ? (
+                      {filteredMistakes.length > 0 ? (
                         <Button
                           type="primary"
                           icon={<ThunderboltOutlined />}
                           onClick={handleStartMistakesPractice}
-                          style={{ background: '#7c3aed', borderColor: '#7c3aed' }}
+                          style={{ background: 'var(--purple)', borderColor: 'var(--purple)', color: 'var(--on-accent)' }}
                         >
-                          Làm lại tất cả ({mistakes.length})
+                          {filteredPractice ? 'Luyện các câu đang lọc' : 'Làm lại tất cả'} ({filteredMistakes.length})
                         </Button>
                       ) : null}
                     </div>

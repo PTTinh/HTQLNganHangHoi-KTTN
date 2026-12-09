@@ -1,3 +1,4 @@
+import RecordActions from '../../components/ui/RecordActions';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Row,
@@ -5,6 +6,9 @@ import {
   Card,
   Tree,
   Table,
+  Checkbox,
+  Pagination,
+  Spin,
   Button,
   Input,
   Select,
@@ -22,16 +26,15 @@ import {
 } from 'antd';
 import {
   PlusOutlined,
+  DownOutlined,
   SearchOutlined,
   CheckOutlined,
   CloudUploadOutlined,
-  CopyOutlined,
   DeleteOutlined,
   TagsOutlined,
   EditOutlined,
   MoreOutlined,
   ReloadOutlined,
-  UndoOutlined,
   ExclamationCircleOutlined,
 } from '@ant-design/icons';
 import api from '../../api/client';
@@ -56,6 +59,11 @@ const FEEDBACK_STATUS_META = {
 
 export default function QuestionBankPage() {
   const { user } = useAuthStore();
+  const [mobileQuestion, setMobileQuestion] = useState(null);
+  const questionTriggerRef = useRef(null);
+  const [selectingQuestions, setSelectingQuestions] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [mainTab, setMainTab] = useState('questions');
 
   // Categories
@@ -95,7 +103,7 @@ export default function QuestionBankPage() {
   const previewContent = Form.useWatch('content', qForm);
   const previewExplain = Form.useWatch('explanation', qForm);
   const [savingQuestion, setSavingQuestion] = useState(false);
-  const { xl: dockQuestionEditor } = Grid.useBreakpoint();
+  const { xl: dockQuestionEditor, lg: desktopQuestions } = Grid.useBreakpoint();
 
   // Feedbacks
   const [feedbacks, setFeedbacks] = useState([]);
@@ -526,14 +534,13 @@ export default function QuestionBankPage() {
 
   const renderQuestionDetails = (question) => (
     <div className="teacher-question-details">
-      <h3>Nội dung đầy đủ</h3>
       <div className="teacher-question-details-content"><MathContent content={question.content} /></div>
       {question.category?.name && <p className="teacher-question-category">Chương mục: {question.category.name}</p>}
       <div className="option-grid-2">
         {(question.options || []).map((option) => (
           <div key={option.id} className={`option-mini-box ${option.is_correct ? 'is-correct' : ''}`}>
             <div style={{ minWidth: 0, flex: 1 }}>
-              <strong>{option.label}. </strong><MathContent content={option.content} />
+              <span className="question-option-label">{option.label}.</span><MathContent content={option.content} />
             </div>
             {option.is_correct && <span className="teacher-correct-label"><CheckOutlined aria-hidden="true" /> Đáp án đúng</span>}
           </div>
@@ -545,80 +552,22 @@ export default function QuestionBankPage() {
     </div>
   );
 
-  const columns = [
-    {
-      title: 'STT',
-      key: 'index',
-      width: 40,
-      render: (_, __, index) => ((pagination.current || 1) - 1) * (pagination.pageSize || 20) + index + 1,
-    },
-    {
-      title: 'Nội dung câu hỏi',
-      dataIndex: 'content',
-      key: 'content',
-      width: 280,
-      render: (content) => <div className="teacher-question-preview"><MathContent content={content} /></div>,
-    },
-    {
-      title: 'Bloom',
-      dataIndex: 'difficulty',
-      key: 'difficulty',
-      width: 105,
-      render: (difficulty) => {
-        const meta = DIFFICULTY_META[difficulty] || { label: difficulty, cls: 'app-pill--slate' };
-        return <span className={`app-pill ${meta.cls}`}>{meta.label}</span>;
-      },
-    },
-    {
-      title: 'Phạm vi',
-      dataIndex: 'visibility',
-      key: 'visibility',
-      width: 115,
-      render: (visibility, question) => visibility === 'public' ? (
-        <span className="app-pill app-pill--purple">Kho chung</span>
-      ) : visibility === 'pending_public' ? (
-        <span className="app-pill app-pill--amber">Chờ duyệt</span>
-      ) : (
-        <span className="app-pill app-pill--slate" title={question.creator?.full_name}>
-          {question.created_by === user?.id ? 'Kho của tôi' : 'Kho cá nhân'}
-        </span>
-      ),
-    },
-    {
-      title: 'Thẻ',
-      dataIndex: 'tags',
-      key: 'tags',
-      width: 115,
-      render: (tags) => tags?.length ? (
-        <div className="teacher-question-tags">{tags.map((tag) => <span key={tag} className="app-pill app-pill--slate">#{tag}</span>)}</div>
-      ) : <span className="teacher-question-no-tags">—</span>,
-    },
-    {
-      title: 'Thao tác',
-      key: 'actions',
-      width: 152,
-      align: 'right',
-      render: (_, question) => (
-        <Space size={4} className="teacher-question-actions">
-          <Button type="text" size="small" icon={<CopyOutlined />} title="Nhân bản câu hỏi" aria-label="Nhân bản câu hỏi" onClick={() => handleDuplicateQuestion(question.id)} />
-          {canModifyQuestion(question) && question.visibility === 'private' && (
-            <Button type="text" size="small" className="teacher-action-public" icon={<CloudUploadOutlined />} title="Đề xuất lên kho chung" aria-label="Đề xuất lên kho chung" onClick={() => handleRequestPublic(question.id, false)} />
-          )}
-          {canModifyQuestion(question) && question.visibility === 'pending_public' && (
-            <Button type="text" size="small" className="teacher-action-withdraw" icon={<UndoOutlined />} title="Rút đề xuất" aria-label="Rút đề xuất" onClick={() => handleRequestPublic(question.id, true)} />
-          )}
-          {canModifyQuestion(question) && (
-            <>
-              <Button type="text" size="small" icon={<EditOutlined />} title="Sửa câu hỏi" aria-label="Sửa câu hỏi" onClick={() => handleOpenEditQuestion(question)} />
-              <Popconfirm title="Xóa câu hỏi này khỏi ngân hàng?" onConfirm={() => handleDeleteQuestion(question.id)} okText="Xóa" cancelText="Hủy">
-                <Button type="text" size="small" danger icon={<DeleteOutlined />} title="Xóa câu hỏi" aria-label="Xóa câu hỏi" />
-              </Popconfirm>
-            </>
-          )}
-        </Space>
-      ),
-    },
-  ];
+  const renderQuestionActions = question => (
+    <Space wrap className="record-actions">
+      {canModifyQuestion(question) && <Button onClick={() => { setMobileQuestion(null); handleOpenEditQuestion(question); }}>Sửa câu hỏi</Button>}
+      <RecordActions trigger={['click']} menu={{ items: [
+        { key: 'duplicate', label: 'Nhân bản câu hỏi', onClick: () => handleDuplicateQuestion(question.id) },
+        ...(canModifyQuestion(question) && question.visibility !== 'public' ? [{
+          key: 'visibility', label: question.visibility === 'pending_public' ? 'Rút đề xuất' : 'Đề xuất lên kho chung',
+          onClick: () => handleRequestPublic(question.id, question.visibility === 'pending_public'),
+        }] : []),
+        ...(canModifyQuestion(question) ? [{ key: 'delete', label: 'Xóa câu hỏi', danger: true,
+          onClick: () => Modal.confirm({ title: 'Xóa câu hỏi Q' + question.id + '?', okText: 'Xóa', cancelText: 'Hủy',
+            okButtonProps: { danger: true }, onOk: () => { setMobileQuestion(null); return handleDeleteQuestion(question.id); } }),
+        }] : []),
+      ] }}><Button icon={<MoreOutlined />}>Thao tác</Button></RecordActions>
+    </Space>
+  );
 
   const feedbackColumns = [
     {
@@ -746,6 +695,8 @@ export default function QuestionBankPage() {
       {mainTab === 'questions' ? (
         <Row className="teacher-question-workspace" gutter={[16, 16]}>
           <Col xs={24} lg={6}>
+            <Button className="mobile-filter-toggle" aria-expanded={categoriesOpen} onClick={() => setCategoriesOpen(!categoriesOpen)}>Danh mục chương mục</Button>
+            <div className={'question-category-panel' + (categoriesOpen ? ' is-open' : '')}>
             <Card
               className="app-card"
               variant="borderless"
@@ -774,7 +725,7 @@ export default function QuestionBankPage() {
                 <Input
                   aria-label="Tìm chương, bài"
                   placeholder="Tìm chương, bài..."
-                  prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+                  prefix={<SearchOutlined style={{ color: 'var(--text-muted)' }} />}
                   value={treeSearch}
                   onChange={(e) => setTreeSearch(e.target.value)}
                   allowClear
@@ -789,7 +740,7 @@ export default function QuestionBankPage() {
                     border: `1px solid ${
                       selectedCatId === null ? 'var(--brand-border)' : 'var(--border-color)'
                     }`,
-                    background: selectedCatId === null ? 'var(--brand-soft)' : '#ffffff',
+                    background: selectedCatId === null ? 'var(--brand-soft)' : 'var(--bg-surface)',
                     color: selectedCatId === null ? 'var(--brand-primary)' : 'var(--text-secondary)',
                     fontWeight: 600,
                     fontSize: 13,
@@ -817,6 +768,7 @@ export default function QuestionBankPage() {
                 />
               )}
             </Card>
+            </div>
           </Col>
 
           <Col xs={24} lg={18}>
@@ -861,13 +813,16 @@ export default function QuestionBankPage() {
                   <Col xs={24} sm={10}>
                     <Input
                       placeholder="Tìm nội dung câu hỏi..."
-                      prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+                      prefix={<SearchOutlined style={{ color: 'var(--text-muted)' }} />}
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
                       allowClear
                     />
                   </Col>
-                  <Col xs={12} sm={7}>
+                  <Col xs={24} className="mobile-filter-toggle">
+                    <Button aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>Bộ lọc ({Number(Boolean(difficultyFilter)) + Number(scopeFilter !== 'all') + Number(Boolean(tagFilter))})</Button>
+                  </Col>
+                  <Col xs={12} sm={7} className={'question-filter-field' + (filtersOpen ? ' is-open' : '')}>
                     <Select
                       placeholder="Mức độ Bloom"
                       value={difficultyFilter || undefined}
@@ -883,7 +838,7 @@ export default function QuestionBankPage() {
                       ]}
                     />
                   </Col>
-                  <Col xs={12} sm={7}>
+                  <Col xs={12} sm={7} className={'question-filter-field' + (filtersOpen ? ' is-open' : '')}>
                     <Select
                       value={scopeFilter}
                       onChange={setScopeFilter}
@@ -897,9 +852,9 @@ export default function QuestionBankPage() {
                   </Col>
                 </Row>
 
-                <Input
+                <Input className={'question-filter-field' + (filtersOpen ? ' is-open' : '')}
                   placeholder="Lọc theo thẻ (Tag)..."
-                  prefix={<TagsOutlined style={{ color: '#94a3b8' }} />}
+                  prefix={<TagsOutlined style={{ color: 'var(--text-muted)' }} />}
                   value={tagFilter}
                   onChange={(e) => setTagFilter(e.target.value)}
                   allowClear
@@ -960,38 +915,52 @@ export default function QuestionBankPage() {
                 )}
               </div>
 
-              <Table
-                className="app-table teacher-question-table"
-                size="small"
-                tableLayout="fixed"
-                scroll={{ x: 900 }}
-                expandable={{ expandedRowRender: renderQuestionDetails, columnWidth: 36 }}
-                dataSource={questions}
-                columns={columns}
-                rowKey="id"
-                loading={loadingQuestions}
-                rowSelection={{
-                  selectedRowKeys,
-                  onChange: setSelectedRowKeys,
-                  getCheckboxProps: (r) => ({
-                    disabled: !canModifyQuestion(r),
-                  }),
-                }}
-                locale={{
-                  emptyText: (
-                    <Empty
-                      image={Empty.PRESENTED_IMAGE_SIMPLE}
-                      description="Không tìm thấy câu hỏi nào phù hợp"
-                    />
-                  ),
-                }}
-                pagination={{
-                  ...pagination,
-                  showSizeChanger: false,
-                  onChange: (p) => fetchQuestions(p),
-                  showTotal: (total) => `Tổng số ${total} câu hỏi`,
-                }}
-              />
+              {!desktopQuestions && <div className="record-selection-toolbar">
+                <Button onClick={() => { setSelectingQuestions(!selectingQuestions); setSelectedRowKeys([]); }}>
+                  {selectingQuestions ? 'Xong' : 'Chọn nhiều'}
+                </Button>
+                {selectingQuestions && <span>Đã chọn {selectedRowKeys.length}</span>}
+              </div>}
+              <Spin spinning={loadingQuestions}>
+                <div className="kttn-question-list">
+                  {questions.map(question => {
+                    const difficulty = DIFFICULTY_META[question.difficulty];
+                    const visibility = question.visibility === 'public' ? ['Kho chung', 'green']
+                      : question.visibility === 'pending_public' ? ['Chờ duyệt kho chung', 'amber'] : ['Cá nhân', 'slate'];
+                    return <article key={question.id} className="app-card kttn-question-record">
+                      {(desktopQuestions || selectingQuestions) && <Checkbox aria-label={'Chọn câu hỏi ' + question.id} disabled={!canModifyQuestion(question)}
+                        checked={selectedRowKeys.includes(question.id)}
+                        onChange={event => setSelectedRowKeys(selected => event.target.checked
+                          ? [...selected, question.id] : selected.filter(id => id !== question.id))} />}
+                      {desktopQuestions ? <details>
+                        <summary>
+                          <div className="kttn-question-meta"><strong>Q{question.id}</strong>
+                            {difficulty && <span className="app-pill app-pill--slate">{difficulty.label}</span>}
+                            <span className={'app-pill app-pill--' + visibility[1]}>{visibility[0]}</span>
+                            <span>{question.category?.name}</span><DownOutlined className="kttn-question-arrow" />
+                          </div>
+                          <div className="teacher-question-preview"><MathContent content={question.content} /></div>
+                        </summary>
+                        {renderQuestionDetails(question)}
+                        {question.tags?.length > 0 && <p className="kttn-exam-facts">{question.tags.map(tag => <span key={tag}>#{tag}</span>)}</p>}
+                        {renderQuestionActions(question)}
+                      </details> : <div className="question-mobile-content">
+                        <button type="button" className="question-open" onClick={event => {
+                          questionTriggerRef.current = event.currentTarget;
+                          setMobileQuestion(question);
+                        }} aria-label={'Xem chi tiết câu hỏi Q' + question.id}>
+                          <MathContent content={question.content} />
+                        </button>
+                        <div className="record-facts record-secondary">Q{question.id} · {difficulty?.label} · {visibility[0]}</div>
+                        <p className="record-secondary">{question.category?.name}</p>
+                        {renderQuestionActions(question)}
+                      </div>}
+                    </article>;
+                  })}
+                </div>
+                {!loadingQuestions && !questions.length && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không tìm thấy câu hỏi nào phù hợp" />}
+              </Spin>
+              {pagination.total > pagination.pageSize && <Pagination className="kttn-pagination" {...pagination} showSizeChanger={false} onChange={fetchQuestions} />}
             </Card>
           </Col>
         </Row>
@@ -1036,6 +1005,11 @@ export default function QuestionBankPage() {
         </div>
       )}
 
+      <Drawer title={mobileQuestion ? 'Câu hỏi Q' + mobileQuestion.id : 'Chi tiết câu hỏi'}
+        open={Boolean(mobileQuestion)} size="100%" onClose={() => setMobileQuestion(null)}
+        afterOpenChange={open => { if (!open) questionTriggerRef.current?.focus(); }}>
+        {mobileQuestion && <>{renderQuestionDetails(mobileQuestion)}{renderQuestionActions(mobileQuestion)}</>}
+      </Drawer>
       <Modal
         title={
           editingCategory ? 'Sửa danh mục' : parentCatId ? 'Thêm danh mục con' : 'Thêm chương gốc mới'
@@ -1231,7 +1205,7 @@ export default function QuestionBankPage() {
               style={{
                 marginBottom: 14,
                 padding: 12,
-                background: '#f8fafc',
+                background: 'var(--bg-subtle)',
                 border: '1px solid var(--border-color)',
                 borderRadius: 10,
               }}

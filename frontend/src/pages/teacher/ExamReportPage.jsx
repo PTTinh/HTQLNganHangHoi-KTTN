@@ -1,11 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Tabs,
   Card,
   Row,
   Col,
-  Table,
   Button,
   Input,
   Space,
@@ -19,18 +18,13 @@ import {
   Spin,
 } from 'antd';
 import {
-  ArrowDownOutlined,
-  BarChartOutlined,
-  CalculatorOutlined,
   CheckCircleOutlined,
   ClockCircleOutlined,
   DownloadOutlined,
   ExclamationCircleOutlined,
   EyeOutlined,
-  LineChartOutlined,
   ReloadOutlined,
   SearchOutlined,
-  TeamOutlined,
   TrophyOutlined,
 } from '@ant-design/icons';
 import {
@@ -43,8 +37,10 @@ import {
   ResponsiveContainer,
   LabelList,
 } from 'recharts';
+import { chartTooltipProps } from '../../theme/chartStyle';
 import api from '../../api/client';
 import MathContent from '../../components/MathContent';
+import RecordTable from '../../components/ui/RecordTable';
 import PageHeader from '../../components/PageHeader';
 import StatCard from '../../components/StatCard';
 import useDebouncedValue from '../../hooks/useDebouncedValue';
@@ -60,6 +56,9 @@ const ATTEMPT_STATUS_META = {
 export default function ExamReportPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const activeTab = ['1', '2', '3', '4'].includes(requestedTab) ? requestedTab : '1';
 
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
@@ -67,9 +66,11 @@ export default function ExamReportPage() {
   const [actionAttemptId, setActionAttemptId] = useState(null);
 
   const [overview, setOverview] = useState(null);
+  const [updatedAt, setUpdatedAt] = useState(null);
   const [distribution, setDistribution] = useState([]);
   const [itemAnalysis, setItemAnalysis] = useState([]);
   const [attempts, setAttempts] = useState([]);
+  const [attemptsError, setAttemptsError] = useState('');
   const [attemptsLoading, setAttemptsLoading] = useState(false);
   const [attemptsPagination, setAttemptsPagination] = useState({ current: 1, pageSize: 20, total: 0 });
   const [attemptSearch, setAttemptSearch] = useState('');
@@ -89,6 +90,7 @@ export default function ExamReportPage() {
       statusVal = attemptStatusFilter,
     ) => {
       const requestId = ++attemptsRequestRef.current;
+      setAttemptsError('');
       setAttemptsLoading(true);
       try {
         const res = await api.get(`/teacher/exams/${id}/attempts`, {
@@ -108,7 +110,7 @@ export default function ExamReportPage() {
         });
       } catch (err) {
         if (requestId === attemptsRequestRef.current) {
-          message.error(err.response?.data?.message || 'Không thể tải danh sách lượt thi.');
+          setAttemptsError(err.response?.data?.message || 'Không thể tải danh sách lượt thi.');
         }
       } finally {
         if (requestId === attemptsRequestRef.current) setAttemptsLoading(false);
@@ -131,6 +133,7 @@ export default function ExamReportPage() {
       setDistribution(distRes.data || []);
       setItemAnalysis(itemRes.data || []);
       setLiveMonitor(liveRes.data || []);
+      setUpdatedAt(new Date());
     } catch (err) {
       const msg = err.response?.data?.message || 'Không thể tải dữ liệu thống kê kỳ thi.';
       setErrorMsg(msg);
@@ -396,7 +399,7 @@ export default function ExamReportPage() {
           <Progress
             percent={Math.round(p * 100)}
             size="small"
-            strokeColor={p > 0.85 ? '#16a34a' : p < 0.25 ? '#dc2626' : '#2269eb'}
+            strokeColor={p > 0.85 ? 'var(--success)' : p < 0.25 ? 'var(--danger)' : 'var(--brand-primary)'}
           />
         </div>
       ),
@@ -436,7 +439,7 @@ export default function ExamReportPage() {
               <span style={{ color: 'var(--text-secondary)' }}>
                 {opt.percentage}% ({opt.chosen_count} HS)
               </span>
-              {opt.is_correct && <CheckCircleOutlined style={{ color: '#16a34a' }} />}
+              {opt.is_correct && <CheckCircleOutlined style={{ color: 'var(--success)' }} />}
             </div>
           ))}
         </div>
@@ -450,7 +453,7 @@ export default function ExamReportPage() {
         <div>
           <ul style={{ paddingLeft: 16, margin: '0 0 8px 0', fontSize: 12 }}>
             {(r.recommendations || []).map((rec, idx) => (
-              <li key={idx} style={{ color: rec.includes('tốt') ? '#16a34a' : '#dc2626' }}>
+              <li key={idx} style={{ color: rec.includes('tốt') ? 'var(--success)' : 'var(--danger)' }}>
                 {rec}
               </li>
             ))}
@@ -478,10 +481,9 @@ export default function ExamReportPage() {
   return (
     <div className="teacher-page teacher-exam-report">
       <PageHeader
-        title={`Báo cáo Thống kê: ${exam?.title || ''}`}
-        subtitle={`Môn: ${exam?.subject?.name || '—'} · Mã phòng: ${
-          exam?.exam_code || '—'
-        } · Thang điểm: ${exam?.total_score_scale || 10}`}
+        title={exam?.title || 'Báo cáo & Giám sát'}
+        subtitle={[exam?.exam_code && 'Mã phòng ' + exam.exam_code, exam?.classrooms?.map(item => item.name).join(', '),
+          exam?.start_time && new Date(exam.start_time).toLocaleString('vi-VN'), exam?.end_time && new Date(exam.end_time).toLocaleString('vi-VN')].filter(Boolean).join(' · ')}
         backText="Quay lại danh sách kỳ thi"
         onBack={() => navigate('/teacher/exams')}
         extra={
@@ -510,78 +512,24 @@ export default function ExamReportPage() {
 
       <Tabs
         className="app-tabs"
-        defaultActiveKey="1"
+        activeKey={activeTab}
+        onChange={key => { const params = new URLSearchParams(searchParams); params.set('tab', key); setSearchParams(params); }}
         items={[
           {
             key: '1',
             label: 'Tổng quan & Phổ điểm',
             children: (
               <div>
-                <Row gutter={[14, 14]}>
-                  <Col xs={12} sm={8} xl={4}>
-                    <StatCard
-                      icon={<TeamOutlined />}
-                      tone="blue"
-                      value={`${stats?.completed_count || 0} / ${
-                        stats?.total_assigned_students || 0
-                      }`}
-                      label="Số thí sinh đã thi"
-                    />
-                  </Col>
-                  <Col xs={12} sm={8} xl={4}>
-                    <StatCard
-                      icon={<LineChartOutlined />}
-                      tone="blue"
-                      value={Number(stats?.avg_score || 0).toFixed(2)}
-                      label="Điểm trung bình"
-                    />
-                  </Col>
-                  <Col xs={12} sm={8} xl={4}>
-                    <StatCard
-                      icon={<TrophyOutlined />}
-                      tone="amber"
-                      value={Number(stats?.max_score || 0).toFixed(2)}
-                      label="Điểm cao nhất"
-                    />
-                  </Col>
-                  <Col xs={12} sm={8} xl={4}>
-                    <StatCard
-                      icon={<ArrowDownOutlined />}
-                      tone="red"
-                      value={Number(stats?.min_score || 0).toFixed(2)}
-                      label="Điểm thấp nhất"
-                    />
-                  </Col>
-                  <Col xs={12} sm={8} xl={4}>
-                    <StatCard
-                      icon={<CalculatorOutlined />}
-                      tone="purple"
-                      value={Number(stats?.median_score || 0).toFixed(2)}
-                      label="Trung vị"
-                    />
-                  </Col>
-                  <Col xs={12} sm={8} xl={4}>
-                    <StatCard
-                      icon={<BarChartOutlined />}
-                      tone="green"
-                      value={Number(stats?.std_deviation || 0).toFixed(2)}
-                      label="Độ lệch chuẩn"
-                    />
-                  </Col>
+                <Row className="kttn-kpis" gutter={[14, 14]}>
+                  <Col xs={12} lg={6}><StatCard value={(stats?.completed_count || 0) + '/' + (stats?.total_assigned_students || 0)} label="Đã nộp" sub={liveMonitor.length + ' đang làm'} /></Col>
+                  <Col xs={12} lg={6}><StatCard value={Number(stats?.avg_score || 0).toFixed(2)} label="Điểm trung bình" sub={'Trung vị ' + Number(stats?.median_score || 0).toFixed(2)} /></Col>
+                  <Col xs={12} lg={6}><StatCard value={Number(stats?.max_score || 0).toFixed(2) + ' / ' + Number(stats?.min_score || 0).toFixed(2)}
+                    label="Cao nhất / Thấp nhất" sub={'Thang ' + (exam?.total_score_scale || 10)} /></Col>
+                  <Col xs={12} lg={6}><StatCard value={Number(stats?.std_deviation || 0).toFixed(2)} label="Độ lệch chuẩn" /></Col>
                 </Row>
 
-                <Card
-                  className="app-card"
-                  variant="borderless"
-                  title="Phân phối điểm số"
-                  classNames={{ body: 'teacher-distribution-layout' }}
-                  extra={
-                    <span className="app-pill app-pill--blue">
-                      {stats?.completed_count || 0} bài đã chấm
-                    </span>
-                  }
-                  style={{ marginTop: 18 }}
-                >
+                <div className="teacher-distribution-layout kttn-report-grid">
+                  <Card className="app-card" title="Phổ điểm" extra={<span>Số học sinh theo khoảng điểm</span>}>
                   {distribution && distribution.length > 0 ? (
                     <div role="img" aria-label="Biểu đồ phân bố số thí sinh theo khoảng điểm" style={{ height: 280, width: '100%', minWidth: 0 }}>
                       <ResponsiveContainer width="100%" height="100%">
@@ -590,36 +538,32 @@ export default function ExamReportPage() {
                           margin={{ top: 22, right: 20, left: -14, bottom: 5 }}
                           barSize={42}
                         >
-                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-color)" />
                           <XAxis
                             dataKey="range"
                             axisLine={false}
                             tickLine={false}
-                            tick={{ fill: '#526581', fontSize: 11.5 }}
+                            tick={{ fill: 'var(--text-muted)', fontSize: 11.5 }}
                           />
                           <YAxis
                             allowDecimals={false}
                             axisLine={false}
                             tickLine={false}
-                            tick={{ fill: '#526581', fontSize: 11.5 }}
+                            tick={{ fill: 'var(--text-muted)', fontSize: 11.5 }}
                           />
                           <Tooltip
-                            contentStyle={{
-                              borderRadius: 10,
-                              border: '1px solid #e2e8f0',
-                              boxShadow: '0 8px 20px rgba(16, 34, 61, 0.08)',
-                            }}
+                            {...chartTooltipProps}
                           />
                           <Bar
                             dataKey="count"
-                            fill="#2269eb"
+                            fill="var(--brand-primary)"
                             name="Số thí sinh"
                             radius={[6, 6, 0, 0]}
                           >
                             <LabelList
                               dataKey="count"
                               position="top"
-                              style={{ fill: '#2269eb', fontSize: 11, fontWeight: 700 }}
+                              style={{ fill: 'var(--brand-primary)', fontSize: 11, fontWeight: 700 }}
                             />
                           </Bar>
                         </BarChart>
@@ -633,17 +577,19 @@ export default function ExamReportPage() {
                       />
                     </div>
                   )}
-                  <aside className="teacher-score-summary">
-                    <h3>Tổng quan kết quả</h3>
-                    <dl>
-                      <div><dt>Bài đã chấm</dt><dd>{stats?.completed_count || 0}</dd></div>
-                      <div><dt>Điểm trung bình</dt><dd>{Number(stats?.avg_score || 0).toFixed(2)}</dd></div>
-                      <div><dt>Điểm cao nhất</dt><dd>{Number(stats?.max_score || 0).toFixed(2)}</dd></div>
-                      <div><dt>Điểm thấp nhất</dt><dd>{Number(stats?.min_score || 0).toFixed(2)}</dd></div>
-                    </dl>
-                    <p>Chọn các thẻ phía trên để phân tích câu hỏi, xem bảng điểm và giám sát phòng thi.</p>
-                  </aside>
-                </Card>
+                  {distribution.length > 0 && <details className="score-distribution-data">
+                    <summary>Xem số liệu phổ điểm</summary>
+                    <table><thead><tr><th>Khoảng điểm</th><th>Số thí sinh</th></tr></thead>
+                      <tbody>{distribution.map(row => <tr key={row.range}><th scope="row">{row.range}</th><td>{row.count}</td></tr>)}</tbody>
+                    </table>
+                  </details>}
+                  </Card>
+                  <Card className="app-card" title="Theo lớp">
+                    {exam?.classrooms?.length ? <ul className="kttn-report-classes">
+                      {exam.classrooms.map(classroom => <li key={classroom.id}>{classroom.name}</li>)}
+                    </ul> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có lớp được giao" />}
+                  </Card>
+                </div>
               </div>
             ),
           },
@@ -674,7 +620,7 @@ export default function ExamReportPage() {
                   title="Bảng phân tích từng câu hỏi"
                   styles={{ body: { padding: 0 } }}
                 >
-                  <Table
+                  <RecordTable
                     className="app-table"
                     dataSource={itemAnalysis}
                     columns={itemColumns}
@@ -708,7 +654,7 @@ export default function ExamReportPage() {
                       allowClear
                       aria-label="Tìm kiếm thí sinh theo tên, MSSV hoặc email"
                       placeholder="Tìm tên, MSSV, email..."
-                      prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+                      prefix={<SearchOutlined style={{ color: 'var(--text-muted)' }} />}
                       value={attemptSearch}
                       onChange={(e) => setAttemptSearch(e.target.value)}
                       style={{ width: 220 }}
@@ -732,7 +678,9 @@ export default function ExamReportPage() {
                 }
                 styles={{ body: { padding: 0 } }}
               >
-                <Table
+                <RecordTable
+                  error={attemptsError}
+                  onRetry={() => fetchAttempts(attemptsPagination.current, attemptsPagination.pageSize)}
                   className="app-table"
                   dataSource={attempts}
                   columns={attemptColumns}
@@ -769,13 +717,14 @@ export default function ExamReportPage() {
                 variant="borderless"
                 title={`Thí sinh đang làm bài (${liveMonitor.length})`}
                 extra={
+                  <Space wrap>{updatedAt && <time dateTime={updatedAt.toISOString()}>Cập nhật lúc {updatedAt.toLocaleTimeString('vi-VN')}</time>}
                   <Button icon={<ReloadOutlined />} loading={loading} onClick={fetchData}>
                     Làm mới
-                  </Button>
+                  </Button></Space>
                 }
                 styles={{ body: { padding: 0 } }}
               >
-                <Table
+                <RecordTable
                   className="app-table"
                   dataSource={liveMonitor}
                   rowKey="attempt_id"
@@ -826,7 +775,7 @@ export default function ExamReportPage() {
                                 : 0
                             }
                             size="small"
-                            strokeColor="#2269eb"
+                            strokeColor="var(--brand-primary)"
                           />
                         </div>
                       ),
@@ -1003,7 +952,7 @@ export default function ExamReportPage() {
                 className="app-card"
                 style={{
                   marginBottom: 12,
-                  borderColor: q.is_correct ? '#86efac' : '#fecaca',
+                  borderColor: q.is_correct ? 'var(--success-border)' : 'var(--danger-border)',
                 }}
               >
                 <div

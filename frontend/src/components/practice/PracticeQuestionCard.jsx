@@ -69,7 +69,7 @@ export default function PracticeQuestionCard({
               type={isFlagged ? 'primary' : 'default'}
               style={
                 isFlagged
-                  ? { background: '#d97706', borderColor: '#d97706', color: '#ffffff', fontWeight: 600 }
+                  ? { background: 'var(--warning-soft)', borderColor: 'var(--warning)', color: 'var(--warning)', fontWeight: 600 }
                   : { fontWeight: 600 }
               }
               onClick={(e) => {
@@ -124,8 +124,8 @@ export default function PracticeQuestionCard({
               <div
                 key={opt.id || opt.label}
                 className={optionClasses.join(' ')}
-                onClick={() => {
-                  if (!submitted) {
+                onClick={event => {
+                  if (!submitted && !event.target.closest('label, input')) {
                     onSelectOption?.(opt.label);
                     onFocusQuestion?.();
                   }
@@ -135,7 +135,7 @@ export default function PracticeQuestionCard({
                   name={`practice-q-${question.question_idx}`}
                   checked={isSelected}
                   disabled={submitted}
-                  aria-label={`Phương án ${opt.label}`}
+                  aria-labelledby={`practice-label-${question.question_idx}-${opt.label} practice-option-${question.question_idx}-${opt.label}`}
                   onChange={() => {
                     if (!submitted) {
                       onSelectOption?.(opt.label);
@@ -143,10 +143,10 @@ export default function PracticeQuestionCard({
                     }
                   }}
                 />
-                <span style={{ fontWeight: 700, fontSize: 15, color: 'var(--text-primary)', minWidth: 22 }}>
+                <span id={`practice-label-${question.question_idx}-${opt.label}`} style={{ fontWeight: 700, fontSize: 15, color: 'var(--text-primary)', minWidth: 22 }}>
                   {opt.label}.
                 </span>
-                <div className="exam-option-content" style={{ fontSize: 15 }}>
+                <div id={`practice-option-${question.question_idx}-${opt.label}`} className="exam-option-content">
                   <MathContent content={opt.content} />
                 </div>
                 {isEvaluated ? (
@@ -169,7 +169,7 @@ export default function PracticeQuestionCard({
 
         {isEvaluated && (question.explanation || evalItem.explanation) ? (
           <div className="explanation-box" style={{ marginTop: 16 }}>
-            <div style={{ fontWeight: 700, color: '#2269eb', fontSize: 13, marginBottom: 4 }}>
+            <div style={{ fontWeight: 700, color: 'var(--brand-primary)', fontSize: 13, marginBottom: 4 }}>
               Lời giải chi tiết:
             </div>
             <MathContent content={question.explanation || evalItem.explanation} />

@@ -1,3 +1,4 @@
+import { loginPath } from '../utils/returnPath';
 import axios from 'axios';
 import { useAuthStore } from '../stores/authStore';
 
@@ -14,7 +15,7 @@ const api = axios.create({
 // Request interceptor to attach bearer token
 api.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('auth_token');
+    const token = useAuthStore.getState().token;
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -32,7 +33,7 @@ api.interceptors.response.use(
     if (status === 401 || isLockedAccount) {
       useAuthStore.getState().logout();
       if (!PUBLIC_AUTH_PATHS.includes(window.location.pathname)) {
-        window.location.href = '/login';
+        window.location.replace(loginPath(window.location));
       }
     }
     return Promise.reject(error);

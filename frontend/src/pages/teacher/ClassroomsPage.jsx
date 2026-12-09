@@ -31,6 +31,7 @@ import {
   UserAddOutlined,
 } from '@ant-design/icons';
 import api from '../../api/client';
+import RecordTable from '../../components/ui/RecordTable';
 import PageHeader from '../../components/PageHeader';
 import StatCard from '../../components/StatCard';
 import { getAvatarColor, getInitials } from '../../utils/ui';
@@ -66,6 +67,7 @@ export default function ClassroomsPage() {
 
   // Gradebook state
   const [gradebook, setGradebook] = useState(null);
+  const [gradebookError, setGradebookError] = useState('');
   const [gradebookLoading, setGradebookLoading] = useState(false);
 
   // Add students modal
@@ -140,12 +142,13 @@ export default function ClassroomsPage() {
   );
 
   const fetchGradebook = async (classroomId) => {
+    setGradebookError('');
     setGradebookLoading(true);
     try {
       const res = await api.get(`/teacher/classrooms/${classroomId}/gradebook`);
       setGradebook(res.data);
     } catch {
-      message.error('Không thể tải dữ liệu sổ điểm của lớp.');
+      setGradebookError('Không thể tải dữ liệu sổ điểm của lớp.');
     } finally {
       setGradebookLoading(false);
     }
@@ -408,7 +411,7 @@ export default function ClassroomsPage() {
             icon={<TeamOutlined />}
             onClick={() => handleOpenDrawer(r, 'members')}
           >
-            Thành viên
+            Mở lớp
           </Button>
         </Space>
       ),
@@ -552,7 +555,7 @@ export default function ClassroomsPage() {
         render: (_, row) => {
           const item = row.scores[exam.id];
           if (!item || item.score === null) {
-            return <span style={{ color: '#94a3b8' }}>—</span>;
+            return <span style={{ color: 'var(--text-muted)' }}>—</span>;
           }
           return (
             <div>
@@ -605,7 +608,7 @@ export default function ClassroomsPage() {
   return (
     <div className="teacher-page teacher-classrooms">
       <PageHeader
-        title="Quản lý Lớp học & Sổ điểm"
+        title="Lớp học & Sổ điểm"
         subtitle="Tạo và quản lý lớp học, theo dõi thành viên và kết quả học tập."
         extra={
           <Space wrap>
@@ -613,7 +616,7 @@ export default function ClassroomsPage() {
               Làm mới
             </Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setIsCreateOpen(true)}>
-              Tạo lớp học mới
+              Tạo lớp học
             </Button>
           </Space>
         }
@@ -631,27 +634,31 @@ export default function ClassroomsPage() {
         </div>
       )}
 
-      <div className="app-toolbar teacher-filterbar" style={{ marginBottom: 16 }}>
+      <div className="app-card kttn-filter-card kttn-exam-filter teacher-filterbar" style={{ marginBottom: 16 }}>
+        <div><label htmlFor="teacher-class-search">Tìm lớp</label>
         <Input
+          id="teacher-class-search"
           aria-label="Tìm kiếm lớp học, mã lớp, môn học"
           placeholder="Tìm kiếm lớp học, mã lớp, môn học..."
-          prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+          prefix={<SearchOutlined style={{ color: 'var(--text-muted)' }} />}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          style={{ width: 290 }}
           allowClear
         />
-        <Select
+        </div>
+        <div><label htmlFor="teacher-class-year">Học kỳ / năm</label>
+        <Select id="teacher-class-year"
           placeholder="Tất cả học kỳ / năm học"
           value={yearFilter || undefined}
           onChange={(v) => setYearFilter(v || '')}
-          style={{ width: 220 }}
+          style={{ minWidth: 180 }}
           allowClear
           options={[
             { label: 'Tất cả học kỳ / năm học', value: '' },
             ...academicYears.map((y) => ({ label: y, value: y })),
           ]}
         />
+        </div>
       </div>
 
       <Card
@@ -663,8 +670,17 @@ export default function ClassroomsPage() {
         }
         styles={{ body: { padding: 0 } }}
       >
-        <Table
+        <RecordTable
           className="app-table"
+          headingKey="name"
+          mobileRender={(record, cell) => <>
+            <div className="record-heading"><h3><button className="record-title-button" onClick={() => handleOpenDrawer(record)}>{record.name}</button></h3>
+              <Button type="primary" onClick={() => handleOpenDrawer(record, 'gradebook')}>Sổ điểm</Button></div>
+            <p className="record-secondary">{record.subject?.name} · {record.academic_year}</p>
+            <p>{record.total_students || 0} học sinh · {record.exams_count || 0} kỳ thi</p>
+            {record.pending_students > 0 && <p className="app-pill app-pill--amber">{record.pending_students} yêu cầu chờ duyệt</p>}
+            <div className="record-facts">{cell('class_code')}</div>
+          </>}
           dataSource={filteredClassrooms}
           columns={columns}
           rowKey="id"
@@ -687,7 +703,7 @@ export default function ClassroomsPage() {
       </Card>
 
       <Modal
-        title="Tạo lớp học mới"
+        title="Tạo lớp học"
         open={isCreateOpen}
         onCancel={() => setIsCreateOpen(false)}
         footer={null}
@@ -845,7 +861,7 @@ export default function ClassroomsPage() {
                         <Input
                           aria-label="Tìm kiếm học sinh theo tên, email hoặc MSSV"
           placeholder="Tìm kiếm học sinh theo tên, email hoặc MSSV..."
-                          prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+                          prefix={<SearchOutlined style={{ color: 'var(--text-muted)' }} />}
                           value={memberSearch}
                           onChange={(e) => setMemberSearch(e.target.value)}
                           style={{ width: 300 }}
@@ -930,7 +946,7 @@ export default function ClassroomsPage() {
                         </Button>
                       </div>
 
-                      <Table
+                      <RecordTable error={gradebookError} onRetry={() => fetchGradebook(selectedClass.id)} headingKey="full_name" collapsible
                         className="app-table"
                         dataSource={gradebook?.rows || []}
                         columns={buildGradebookColumns()}

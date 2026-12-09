@@ -1,33 +1,27 @@
+import RecordActions from '../../components/ui/RecordActions';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Card,
-  Table,
+  Pagination,
+  Spin,
   Button,
   Space,
   Input,
   message,
   Modal,
-  Dropdown,
   Drawer,
   Descriptions,
   Empty,
+  Select,
 } from 'antd';
 import {
-  BarChartOutlined,
-  CheckOutlined,
-  CloseCircleOutlined,
-  CopyOutlined,
-  DeleteOutlined,
-  EditOutlined,
-  ExclamationCircleOutlined,
-  EyeOutlined,
-  LockOutlined,
   MoreOutlined,
+  CheckOutlined,
+  ExclamationCircleOutlined,
+  LockOutlined,
   PlusOutlined,
   ReloadOutlined,
   SearchOutlined,
-  SendOutlined,
 } from '@ant-design/icons';
 import api from '../../api/client';
 import MathContent from '../../components/MathContent';
@@ -35,7 +29,7 @@ import PageHeader from '../../components/PageHeader';
 import useDebouncedValue from '../../hooks/useDebouncedValue';
 
 const STATUS_META = {
-  published: { label: 'Đang mở', cls: 'app-pill--green' },
+  published: { label: 'Đang phát hành', cls: 'app-pill--green' },
   draft: { label: 'Bản nháp', cls: 'app-pill--slate' },
   closed: { label: 'Đã đóng', cls: 'app-pill--red' },
 };
@@ -56,17 +50,21 @@ const FILTER_OPTIONS = [
 
 export default function ExamsPage() {
   const [exams, setExams] = useState([]);
+  const [examCounts, setExamCounts] = useState(null);
   const [pagination, setPagination] = useState({ current: 1, pageSize: 10, total: 0 });
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search);
-  const latestRequestRef = useRef(0);
+  const examRequest = useRef(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState('');
   const [previewExam, setPreviewExam] = useState(null);
   const [previewLoadingId, setPreviewLoadingId] = useState(null);
   const [mutatingId, setMutatingId] = useState(null);
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const reports = params.get('tab') === 'reports';
 
   const handlePreview = async (id) => {
     setPreviewLoadingId(id);
@@ -82,11 +80,14 @@ export default function ExamsPage() {
 
   const fetchExams = useCallback(
     async (page = 1) => {
-      const requestId = ++latestRequestRef.current;
+      examRequest.current?.abort();
+      const request = new AbortController();
+      examRequest.current = request;
       setLoading(true);
       setErrorMsg('');
       try {
         const res = await api.get('/teacher/exams', {
+          signal: request.signal,
           params: {
             page,
             per_page: 10,
@@ -94,17 +95,18 @@ export default function ExamsPage() {
             status: statusFilter || undefined,
           },
         });
-        if (requestId !== latestRequestRef.current) return;
-        setExams(res.data.data || []);
+        if (request.signal.aborted) return;
+        const now = Date.now();
+        setExams((res.data.data || []).map(exam => ({ ...exam, scheduled: exam.status === 'published' && Date.parse(exam.start_time) > now })));
         setPagination({ current: res.data.current_page, pageSize: 10, total: res.data.total });
       } catch (err) {
-        if (requestId === latestRequestRef.current) {
+        if (!request.signal.aborted) {
           const msg = err.response?.data?.message || 'Không thể tải danh sách đề thi.';
           setErrorMsg(msg);
           message.error(msg);
         }
       } finally {
-        if (requestId === latestRequestRef.current) setLoading(false);
+        if (!request.signal.aborted) setLoading(false);
       }
     },
     [debouncedSearch, statusFilter]
@@ -114,7 +116,7 @@ export default function ExamsPage() {
     const load = setTimeout(() => {
       fetchExams();
     }, 0);
-    return () => clearTimeout(load);
+    return () => { clearTimeout(load); examRequest.current?.abort(); };
   }, [fetchExams]);
 
   const handlePublish = async (id) => {
@@ -123,6 +125,7 @@ export default function ExamsPage() {
       await api.post(`/teacher/exams/${id}/publish`);
       message.success('Đã phát hành đề thi!');
       fetchExams(pagination.current);
+      void refreshCounts();
     } catch (err) {
       message.error(err.response?.data?.message || 'Không thể phát hành đề thi.');
     } finally {
@@ -136,6 +139,7 @@ export default function ExamsPage() {
       await api.post(`/teacher/exams/${id}/close`);
       message.success('Đã đóng đề thi!');
       fetchExams(pagination.current);
+      void refreshCounts();
     } catch {
       message.error('Thao tác thất bại.');
     } finally {
@@ -149,6 +153,7 @@ export default function ExamsPage() {
       await api.delete(`/teacher/exams/${id}`);
       message.success('Đã xóa kỳ thi.');
       fetchExams(pagination.current);
+      void refreshCounts();
     } catch (err) {
       message.error(err.response?.data?.message || 'Không thể xóa kỳ thi.');
     } finally {
@@ -162,6 +167,7 @@ export default function ExamsPage() {
       const res = await api.post(`/teacher/exams/${id}/duplicate`);
       message.success(res.data.message);
       fetchExams(pagination.current);
+      void refreshCounts();
     } catch (err) {
       message.error(err.response?.data?.message || 'Không thể nhân bản đề thi.');
     } finally {
@@ -169,198 +175,29 @@ export default function ExamsPage() {
     }
   };
 
-  const columns = [
-    {
-      title: 'Tên kỳ thi',
-      dataIndex: 'title',
-      key: 'title',
-      render: (title, r) => (
-        <div>
-          <div style={{ fontWeight: 700, color: 'var(--text-primary)', fontSize: 14 }}>
-            {title}
-          </div>
-          <div
-            style={{
-              fontSize: 12,
-              color: 'var(--text-muted)',
-              marginTop: 4,
-              display: 'flex',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: 6,
-            }}
-          >
-            {r.subject?.name && <span>Môn: {r.subject.name}</span>}
-            <span>·</span>
-            <span className="classroom-code-pill" style={{ padding: '2px 7px', fontSize: 11.5 }}>
-              {r.exam_code}
-            </span>
-            {r.has_password && (
-              <span className="app-pill app-pill--amber">
-                <LockOutlined /> Có mật khẩu
-              </span>
-            )}
-            {r.teacher?.full_name && <span>· {r.teacher.full_name}</span>}
-          </div>
-        </div>
-      ),
-    },
-    {
-      title: 'Hình thức',
-      dataIndex: 'exam_type',
-      key: 'exam_type',
-      width: 120,
-      render: (type) => (
-        <span className={`app-pill ${type === 'fixed' ? 'app-pill--blue' : 'app-pill--purple'}`}>
-          {type === 'fixed' ? 'Cố định' : 'Ma trận'}
-        </span>
-      ),
-    },
-    {
-      title: 'Thời gian',
-      key: 'time',
-      width: 175,
-      render: (_, r) => (
-        <div>
-          <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
-            {r.duration_minutes} phút
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-            {new Date(r.start_time).toLocaleDateString('vi-VN')} –{' '}
-            {new Date(r.end_time).toLocaleDateString('vi-VN')}
-          </div>
-        </div>
-      ),
-    },
-    {
-      title: 'Lượt thi',
-      dataIndex: 'attempts_count',
-      key: 'attempts',
-      width: 95,
-      render: (c) => (
-        <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{c || 0}</span>
-      ),
-    },
-    {
-      title: 'Trạng thái',
-      dataIndex: 'status',
-      key: 'status',
-      width: 120,
-      render: (st) => {
-        const s = STATUS_META[st] || { label: st, cls: 'app-pill--slate' };
-        return <span className={`app-pill ${s.cls}`}>{s.label}</span>;
-      },
-    },
-    {
-      title: 'Thao tác',
-      key: 'actions',
-      width: 96,
-      align: 'center',
-      render: (_, r) => {
-        const isBusy = mutatingId === r.id;
-        const isPreviewLoading = previewLoadingId === r.id;
-        const items = [
-          {
-            key: 'preview',
-            label: 'Xem thử đề thi',
-            icon: <EyeOutlined />,
-            disabled: isPreviewLoading,
-            onClick: () => handlePreview(r.id),
-          },
-          {
-            key: 'report',
-            label: 'Thống kê & Báo cáo',
-            icon: <BarChartOutlined />,
-            onClick: () => navigate(`/teacher/exams/${r.id}/report`),
-          },
-          {
-            key: 'edit',
-            label: 'Chỉnh sửa',
-            icon: <EditOutlined />,
-            onClick: () => navigate(`/teacher/exams/${r.id}/edit`),
-          },
-          {
-            key: 'duplicate',
-            label: 'Nhân bản đề thi',
-            icon: <CopyOutlined />,
-            disabled: isBusy,
-            onClick: () => handleDuplicate(r.id),
-          },
-          { type: 'divider' },
-          ...(r.status === 'draft' || r.status === 'closed'
-            ? [
-                {
-                  key: 'publish',
-                  label: 'Phát hành đề thi',
-                  icon: <SendOutlined />,
-                  disabled: isBusy,
-                  onClick: () => handlePublish(r.id),
-                },
-              ]
-            : []),
-          ...(r.status === 'published'
-            ? [
-                {
-                  key: 'close',
-                  label: 'Đóng đề thi',
-                  icon: <CloseCircleOutlined />,
-                  disabled: isBusy,
-                  onClick: () => handleClose(r.id),
-                },
-              ]
-            : []),
-          ...(r.attempts_count === 0
-            ? [
-                { type: 'divider' },
-                {
-                  key: 'delete',
-                  label: 'Xóa kỳ thi',
-                  icon: <DeleteOutlined />,
-                  danger: true,
-                  disabled: isBusy,
-                  onClick: () =>
-                    Modal.confirm({
-                      title: 'Xóa đề thi này?',
-                      content: `Kỳ thi "${r.title}" sẽ bị xóa vĩnh viễn.`,
-                      okText: 'Xóa',
-                      okButtonProps: { danger: true },
-                      cancelText: 'Hủy',
-                      onOk: () => handleDelete(r.id),
-                    }),
-                },
-              ]
-            : []),
-        ];
+  const refreshCounts = useCallback(async () => {
+    const counts = await Promise.allSettled(['published', 'draft', 'closed'].map(status =>
+      api.get('/teacher/exams', { params: { status, per_page: 1 } })
+    ));
+    setExamCounts(counts.map(result => result.status === 'fulfilled' ? result.value.data.total : null));
+  }, []);
 
-        return (
-          <Dropdown
-            trigger={['click']}
-            placement="bottomRight"
-            menu={{ items, className: 'table-action-menu' }}
-          >
-            <Button
-              className="table-action-trigger"
-              icon={<MoreOutlined />}
-              loading={isBusy || isPreviewLoading}
-              aria-label={`Thao tác với ${r.title}`}
-            />
-          </Dropdown>
-        );
-      },
-    },
-  ];
+  useEffect(() => {
+    const timer = setTimeout(() => { void refreshCounts(); }, 0);
+    return () => clearTimeout(timer);
+  }, [refreshCounts]);
 
   return (
     <div className={`teacher-page teacher-exams${previewExam ? ' has-sidepanel' : ''}`}>
       <PageHeader
-        title="Quản lý Đề thi & Kỳ thi"
-        subtitle="Tạo, chỉnh sửa và quản lý các kỳ thi trắc nghiệm trực tuyến."
+        title={reports ? "Báo cáo & Giám sát" : "Quản lý đề thi"}
+        subtitle={reports ? "Chọn kỳ thi để xem báo cáo hoặc giám sát." : "Phát hành, đóng, xem thử và theo dõi kỳ thi."}
         extra={
           <Space wrap>
             <Button
               icon={<ReloadOutlined />}
               loading={loading}
-              onClick={() => fetchExams(pagination.current)}
+              onClick={() => { void fetchExams(pagination.current); void refreshCounts(); }}
             >
               Làm mới
             </Button>
@@ -369,7 +206,7 @@ export default function ExamsPage() {
               icon={<PlusOutlined />}
               onClick={() => navigate('/teacher/exams/create')}
             >
-              Tạo kỳ thi mới
+              Tạo kỳ thi
             </Button>
           </Space>
         }
@@ -387,64 +224,77 @@ export default function ExamsPage() {
         </div>
       )}
 
-      <div
-        className="app-toolbar"
-        style={{ justifyContent: 'space-between', marginBottom: 16 }}
-      >
-        <Input
-          aria-label="Tìm kiếm theo tên kỳ thi, mã phòng"
-          placeholder="Tìm kiếm theo tên kỳ thi, mã phòng..."
-          prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          style={{ width: 300 }}
-          allowClear
-        />
-
-        <div className="filter-pills" role="group" aria-label="Lọc theo trạng thái kỳ thi">
-          {FILTER_OPTIONS.map((opt) => (
-            <button
-              key={opt.key || 'all'}
-              type="button"
-              className={`filter-pill-btn ${statusFilter === opt.key ? 'is-active' : ''}`}
-              aria-pressed={statusFilter === opt.key}
-              onClick={() => setStatusFilter(opt.key)}
-            >
-              {opt.label}
-            </button>
-          ))}
+      {!reports && <dl className="kttn-exam-totals">
+        {[
+          ['Tổng số kỳ thi', examCounts?.every(value => Number.isFinite(value)) ? examCounts.reduce((sum, value) => sum + value, 0) : null],
+          ['Đã phát hành', examCounts?.[0]], ['Bản nháp', examCounts?.[1]], ['Đã đóng', examCounts?.[2]],
+        ].map(([label, value]) => <div key={label} className="app-card"><dt>{label}</dt><dd>{value ?? '—'}</dd></div>)}
+      </dl>}
+      <section className="app-card kttn-list-card" aria-label="Danh sách kỳ thi">
+        <div className="kttn-filter-card kttn-exam-filter">
+          <div><label htmlFor="teacher-exam-search">Tìm kỳ thi</label>
+            <Input id="teacher-exam-search" placeholder="Tên kỳ thi hoặc mã phòng" prefix={<SearchOutlined />}
+              value={search} onChange={event => setSearch(event.target.value)} allowClear />
+          </div>
+          <Button className="mobile-filter-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>Bộ lọc ({Number(Boolean(statusFilter))})</Button>
+          <div className={'record-filter-fields' + (filtersOpen ? ' is-open' : '')}><div><label htmlFor="teacher-exam-status">Trạng thái</label>
+            <Select id="teacher-exam-status" value={statusFilter} onChange={setStatusFilter}
+              options={FILTER_OPTIONS.map(({ key, label }) => ({ value: key, label: key ? label : 'Tất cả trạng thái' }))} />
+          </div>
+          <Button onClick={() => setStatusFilter('')}>Xóa bộ lọc</Button>
+          </div>
         </div>
-      </div>
-
-      <Card
-        className="app-card"
-        variant="borderless"
-        title={`Danh sách đề thi · ${pagination.total} kỳ thi`}
-        styles={{ body: { padding: 0 } }}
-      >
-        <Table
-          className="app-table"
-          dataSource={exams}
-          columns={columns}
-          rowKey="id"
-          loading={loading}
-          scroll={{ x: 'max-content' }}
-          locale={{
-            emptyText: (
-              <Empty
-                image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description="Không có đề thi nào phù hợp"
-              />
-            ),
-          }}
-          pagination={{
-            ...pagination,
-            showSizeChanger: false,
-            onChange: (page) => fetchExams(page),
-            showTotal: (total) => `Tổng cộng ${total} kỳ thi`,
-          }}
-        />
-      </Card>
+        <Spin spinning={loading}>
+          {exams.map(exam => {
+            const status = exam.scheduled ? { label: 'Đã lên lịch', cls: 'app-pill--blue' } : STATUS_META[exam.status];
+            const date = value => value ? new Date(value).toLocaleString('vi-VN', { hour12: false, dateStyle: 'short', timeStyle: 'short' }) : '—';
+            return <article className="kttn-list-record" key={exam.id}>
+              <header><div className="kttn-list-heading"><h2>{exam.title}</h2>
+                {status && <span className={'app-pill ' + status.cls}><span className="app-pill-dot" />{status.label}</span>}
+              </div>
+              <div className="kttn-exam-facts">
+                <span>Mã phòng <code>{exam.exam_code}</code></span><span>{exam.subject?.name}</span>
+                <span>{exam.classrooms?.map(classroom => classroom.name).join(', ') || (exam.classrooms_count ? exam.classrooms_count + ' lớp được giao' : 'Chưa giao lớp')}</span>
+                <span>{date(exam.start_time)} → {date(exam.end_time)}</span>
+                <span>{exam.duration_minutes} phút · {exam.exam_type === 'fixed' ? (exam.exam_questions_count ?? 0) + ' câu · Đề cố định' : 'Ma trận'}</span>
+                {exam.has_password && <span><LockOutlined /> Có mật khẩu</span>}
+                <span>Lượt làm {exam.attempts_count ?? 0}</span>
+              </div></header>
+              <div className="record-heading record-exam-actions">
+                <Button type="primary" onClick={() => {
+                  if (exam.status === 'draft' || exam.scheduled) navigate('/teacher/exams/' + exam.id + '/edit');
+                  else navigate('/teacher/exams/' + exam.id + '/report' + (exam.status === 'published' ? '?tab=4' : ''));
+                }}>
+                  {exam.status === 'draft' ? 'Tiếp tục soạn' : exam.scheduled ? 'Xem cấu hình' : exam.status === 'published' ? 'Giám sát' : 'Xem báo cáo'}
+                </Button>
+                <RecordActions trigger={['click']} menu={{ items: [
+                  { key: 'preview', label: 'Xem thử', disabled: previewLoadingId === exam.id, onClick: () => handlePreview(exam.id) },
+                  { key: 'edit', label: 'Chỉnh sửa', onClick: () => navigate('/teacher/exams/' + exam.id + '/edit') },
+                  { key: 'duplicate', label: 'Nhân bản đề thi', disabled: mutatingId === exam.id, onClick: () => handleDuplicate(exam.id) },
+                  { key: 'report', label: 'Xem báo cáo', onClick: () => navigate('/teacher/exams/' + exam.id + '/report') },
+                  { type: 'divider' },
+                  { key: 'status', label: exam.status === 'published' ? 'Đóng kỳ thi' : 'Phát hành kỳ thi',
+                    disabled: mutatingId === exam.id,
+                    onClick: () => Modal.confirm({
+                      title: (exam.status === 'published' ? 'Đóng' : 'Phát hành') + ' kỳ thi “' + exam.title + '”?',
+                      okText: exam.status === 'published' ? 'Đóng kỳ thi' : 'Phát hành', cancelText: 'Hủy',
+                      onOk: () => exam.status === 'published' ? handleClose(exam.id) : handlePublish(exam.id),
+                    }) },
+                  ...(exam.attempts_count === 0 ? [{ key: 'delete', label: 'Xóa kỳ thi', danger: true,
+                    disabled: mutatingId === exam.id, onClick: () => Modal.confirm({
+                      title: 'Xóa kỳ thi “' + exam.title + '”?', okText: 'Xóa', cancelText: 'Hủy',
+                      okButtonProps: { danger: true }, onOk: () => handleDelete(exam.id),
+                    }) }] : []),
+                ] }}>
+                  <Button icon={<MoreOutlined />} aria-label={'Thao tác với ' + exam.title}>Thao tác</Button>
+                </RecordActions>
+              </div>
+            </article>;
+          })}
+          {!loading && !errorMsg && !exams.length && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có đề thi nào phù hợp" />}
+        </Spin>
+        {pagination.total > pagination.pageSize && <Pagination className="kttn-pagination" {...pagination} showSizeChanger={false} onChange={fetchExams} />}
+      </section>
 
       <Drawer
         rootClassName="teacher-docked-panel exam-preview-panel"
@@ -503,7 +353,7 @@ export default function ExamsPage() {
                     marginBottom: 14,
                     border: '1px solid var(--border-color)',
                     borderRadius: 12,
-                    background: '#f8fafc',
+                    background: 'var(--bg-subtle)',
                   }}
                 >
                   <div

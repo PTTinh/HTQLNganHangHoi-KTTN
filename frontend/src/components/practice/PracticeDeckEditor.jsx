@@ -283,7 +283,7 @@ export default function PracticeDeckEditor({
       <Row gutter={[16, 12]} style={{ marginBottom: 16 }}>
         <Col xs={24} md={14}>
           <label htmlFor="practice-deck-title" className="student-field-label">
-            Tiêu đề bộ đề ôn tập <span style={{ color: '#dc2626' }}>*</span>
+            Tiêu đề bộ đề ôn tập <span style={{ color: 'var(--danger)' }}>*</span>
           </label>
           <Input
             id="practice-deck-title"
@@ -293,7 +293,7 @@ export default function PracticeDeckEditor({
             onChange={(e) => onTitleChange(e.target.value)}
           />
           {titleError ? (
-            <div style={{ color: '#dc2626', fontSize: 12, marginTop: 4 }}>{titleError}</div>
+            <div style={{ color: 'var(--danger)', fontSize: 12, marginTop: 4 }}>{titleError}</div>
           ) : null}
         </Col>
         <Col xs={24} md={10}>

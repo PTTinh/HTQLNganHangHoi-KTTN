@@ -1,12 +1,12 @@
+import { VisiblePassword } from '../auth/AccountSecurityFields';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   Alert,
   Button,
   Card,
   Col,
   Drawer,
-  Input,
   Modal,
   Radio,
   Row,
@@ -24,12 +24,12 @@ import {
   ExclamationCircleOutlined,
   FlagOutlined,
   FullscreenOutlined,
-  LockOutlined,
   SendOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
 import api from '../../api/client';
-import { ExamCapSvg } from '../../components/BrandLogo';
+import { BrandMark } from '../../components/BrandLogo';
+import ColorModeControl from '../../components/ColorModeControl';
 import MathContent from '../../components/MathContent';
 import QuestionPalette from '../../components/QuestionPalette';
 import {
@@ -42,6 +42,7 @@ import {
 export default function ExamRoomPage() {
   const { examId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const localDraftKey = `exam_draft_${examId}`;
 
   const [loading, setLoading] = useState(true);
@@ -84,6 +85,7 @@ export default function ExamRoomPage() {
 
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const paletteTrigger = useRef(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const fullscreenSupported = isFullscreenSupported();
   const [fullscreen, setFullscreen] = useState(() => Boolean(getFullscreenElement()));
@@ -605,7 +607,7 @@ export default function ExamRoomPage() {
       if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.repeat) return;
       if (
         event.target instanceof Element
-        && event.target.closest('input:not([type="radio"]), textarea, select, [contenteditable="true"], [role="dialog"]')
+        && event.target.closest('input:not([type="radio"]), textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [aria-haspopup="menu"]')
       ) {
         return;
       }
@@ -771,12 +773,9 @@ export default function ExamRoomPage() {
     return (
       <div className="exam-room" style={{ minHeight: '100vh' }}>
         <Modal
-          title={
-            <Space>
-              <LockOutlined style={{ color: '#d97706' }} />
-              <span>Nhập mật khẩu phòng thi</span>
-            </Space>
-          }
+          centered
+          className="kttn-exam-password"
+          title="Nhập mật khẩu kỳ thi"
           open={true}
           onOk={() => {
             if (accessPassword.trim()) {
@@ -787,23 +786,20 @@ export default function ExamRoomPage() {
           onCancel={() => navigate('/student/exams')}
           confirmLoading={passwordSubmitting}
           okText="Vào phòng thi"
-          cancelText="Quay lại"
-          width={480}
+          cancelText="Hủy"
+          width={520}
         >
           <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginBottom: 14 }}>
-            Kỳ thi này được bảo vệ bằng mật khẩu. Vui lòng nhập mật khẩu do giáo viên cung cấp.
+            {location.state?.examTitle ? `Kỳ thi “${location.state.examTitle}”` : 'Kỳ thi này'} được bảo vệ bằng mật khẩu. Vui lòng nhập mật khẩu do giáo viên cung cấp.
           </div>
           {passwordError ? (
-            <div className="soft-banner soft-banner--red" style={{ marginBottom: 12, padding: '8px 12px', fontSize: 13 }}>
+            <div role="alert" id="exam-password-error" className="soft-banner soft-banner--red" style={{ marginBottom: 12, padding: '8px 12px', fontSize: 13 }}>
               {passwordError}
             </div>
           ) : null}
-          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 6 }}>
-            Mật khẩu phòng thi
-          </div>
-          <Input.Password
+          <label htmlFor="exam-password">Mật khẩu</label>
+          <VisiblePassword id="exam-password" aria-describedby={passwordError ? "exam-password-error" : undefined}
             size="large"
-            placeholder="Nhập mật khẩu do giáo viên cung cấp..."
             value={accessPassword}
             onChange={(e) => {
               setAccessPassword(e.target.value);
@@ -822,6 +818,7 @@ export default function ExamRoomPage() {
   }
 
   const currentQ = paper?.questions?.[currentQIndex];
+  const needsReview = Object.keys(draftConflicts).length > 0 && syncStatus === 'synced';
   const currentDraftConflict = draftConflicts[currentQ?.question_id];
   const firstDraftConflictIndex = paper?.questions?.findIndex((q) => draftConflicts[q.question_id]) ?? -1;
   const totalQ = paper?.questions?.length || 0;
@@ -860,7 +857,7 @@ export default function ExamRoomPage() {
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-            <ExamCapSvg size={32} />
+            <BrandMark size={36} />
             <div style={{ minWidth: 0 }}>
               <div
                 className="exam-title"
@@ -877,17 +874,18 @@ export default function ExamRoomPage() {
           </div>
 
           <Space className="exam-topbar-actions" size={10} wrap>
+            <ColorModeControl />
             <span
               role="status"
               className={`app-pill ${
-                syncStatus === 'synced'
+                needsReview ? 'app-pill--amber' : syncStatus === 'synced'
                   ? 'app-pill--green'
                   : syncStatus === 'saving'
                     ? 'app-pill--amber'
                     : 'app-pill--red'
               }`}
             >
-              {syncStatus === 'synced' ? (
+              {needsReview ? <><ExclamationCircleOutlined /> Cần đối chiếu đáp án</> : syncStatus === 'synced' ? (
                 <>
                   <CheckCircleOutlined /> Đã lưu
                 </>
@@ -914,14 +912,14 @@ export default function ExamRoomPage() {
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 8,
-                background: isCriticalTime ? '#fef2f2' : '#eef4ff',
-                color: isCriticalTime ? '#dc2626' : '#2269eb',
+                background: isCriticalTime ? 'var(--danger-soft)' : 'var(--brand-soft)',
+                color: isCriticalTime ? 'var(--danger)' : 'var(--brand-primary)',
                 padding: '6px 14px',
                 borderRadius: 10,
                 fontWeight: 800,
                 fontSize: 18,
                 fontVariantNumeric: 'tabular-nums',
-                border: `1px solid ${isCriticalTime ? '#fecaca' : '#bfdbfe'}`,
+                border: `1px solid ${isCriticalTime ? 'var(--danger-border)' : 'var(--brand-border)'}`,
               }}
             >
               <ClockCircleOutlined />
@@ -991,7 +989,7 @@ export default function ExamRoomPage() {
                   alignItems: 'center',
                   gap: 10,
                   paddingBottom: 16,
-                  borderBottom: '1px solid #eef2f7',
+                  borderBottom: '1px solid var(--border-subtle)',
                   marginBottom: 20,
                 }}
               >
@@ -1010,7 +1008,7 @@ export default function ExamRoomPage() {
                   type={flags[currentQ.question_id] ? 'primary' : 'default'}
                   style={
                     flags[currentQ.question_id]
-                      ? { background: '#d97706', borderColor: '#d97706', color: '#ffffff', fontWeight: 600 }
+                      ? { background: 'var(--warning-soft)', borderColor: 'var(--warning)', color: 'var(--warning)', fontWeight: 600 }
                       : { fontWeight: 600 }
                   }
                   onClick={() => handleToggleFlag(currentQ.question_id)}
@@ -1039,25 +1037,27 @@ export default function ExamRoomPage() {
                 />
               )}
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div role="radiogroup" aria-label={`Đáp án câu ${currentQ.question_order}`} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {currentQ.options.map((opt) => {
                   const isSelected = answers[currentQ.question_id] === opt.id;
                   return (
                     <div
                       key={opt.id}
                       className={`exam-option${isSelected ? ' is-selected' : ''}`}
-                      onClick={() => handleSelectOption(currentQ.question_id, opt.id)}
+                      onClick={event => {
+                        if (!event.target.closest('label, input')) handleSelectOption(currentQ.question_id, opt.id);
+                      }}
                     >
                       <Radio
                         name={`question-${currentQ.question_id}`}
                         checked={isSelected}
-                        aria-label={`Phương án ${opt.display_label}`}
+                        aria-labelledby={`option-label-${opt.id} option-content-${opt.id}`}
                         onChange={() => handleSelectOption(currentQ.question_id, opt.id)}
                       />
-                      <span style={{ fontWeight: 700, fontSize: 15, color: 'var(--text-primary)', minWidth: 22 }}>
+                      <span id={`option-label-${opt.id}`} style={{ fontWeight: 700, fontSize: 15, color: 'var(--text-primary)', minWidth: 22 }}>
                         {opt.display_label}.
                       </span>
-                      <div className="exam-option-content" style={{ fontSize: 15, flex: 1 }}>
+                      <div id={`option-content-${opt.id}`} className="exam-option-content">
                         <MathContent content={opt.content} />
                       </div>
                       {isSelected ? <span className="app-pill app-pill--blue">Đã chọn</span> : null}
@@ -1074,7 +1074,7 @@ export default function ExamRoomPage() {
                   alignItems: 'center',
                   marginTop: 28,
                   paddingTop: 18,
-                  borderTop: '1px solid #eef2f7',
+                  borderTop: '1px solid var(--border-subtle)',
                 }}
               >
                 <Button
@@ -1120,7 +1120,7 @@ export default function ExamRoomPage() {
             style={{ position: 'sticky', top: 108 }}
           >
             {flaggedCount > 0 ? (
-              <div style={{ fontSize: 12, color: '#b45309', marginBottom: 10, fontWeight: 600 }}>
+              <div style={{ fontSize: 12, color: 'var(--warning)', marginBottom: 10, fontWeight: 600 }}>
                 Đang cắm cờ xem lại: {flaggedCount} câu
               </div>
             ) : null}
@@ -1139,7 +1139,7 @@ export default function ExamRoomPage() {
         <span>
           Đã làm <strong>{answeredCount}/{totalQ}</strong> câu
         </span>
-        <Button icon={<AppstoreOutlined />} onClick={() => setPaletteOpen(true)}>
+        <Button ref={paletteTrigger} icon={<AppstoreOutlined />} onClick={() => setPaletteOpen(true)}>
           Danh sách câu hỏi
         </Button>
       </div>
@@ -1149,6 +1149,7 @@ export default function ExamRoomPage() {
         placement="bottom"
         size="min(70dvh, 560px)"
         open={paletteOpen}
+        afterOpenChange={open => { if (!open) paletteTrigger.current?.focus(); }}
         onClose={() => setPaletteOpen(false)}
       >
         <QuestionPalette
@@ -1166,8 +1167,8 @@ export default function ExamRoomPage() {
       <Modal
         title={
           <Space>
-            <WarningOutlined style={{ color: '#dc2626', fontSize: 20 }} />
-            <span style={{ color: '#dc2626', fontWeight: 700 }}>CẢNH BÁO VI PHẠM QUY CHẾ THI</span>
+            <WarningOutlined style={{ color: 'var(--danger)', fontSize: 20 }} />
+            <span style={{ color: 'var(--danger)', fontWeight: 700 }}>CẢNH BÁO VI PHẠM QUY CHẾ THI</span>
           </Space>
         }
         open={warningModalOpen}

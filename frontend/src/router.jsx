@@ -1,11 +1,11 @@
 import React, { lazy, Suspense } from 'react';
-import { createBrowserRouter, Navigate } from 'react-router-dom';
+import { createBrowserRouter } from 'react-router-dom';
 import AppLayout from './layouts/AppLayout';
+import NotFound from './components/NotFound';
 import RoleGuard from './components/RoleGuard';
 import HomeRedirect from './components/HomeRedirect';
 import PageLoader from './components/PageLoader';
-import LoginPage from './pages/auth/LoginPage';
-import RegisterPage from './pages/auth/RegisterPage';
+import LoginPage, { RegisterRedirect } from './pages/auth/LoginPage';
 import AccountRecoveryPage from './pages/auth/AccountRecoveryPage';
 
 // Lazy-loaded pages so students entering the exam room do not preload teacher/admin bundles
@@ -22,7 +22,7 @@ export const router = createBrowserRouter([
   },
   {
     path: '/register',
-    element: <RegisterPage />,
+    element: <RegisterRedirect />,
   },
   {
     path: '/verify-email',
@@ -224,6 +224,6 @@ export const router = createBrowserRouter([
   },
   {
     path: '*',
-    element: <Navigate to="/login" replace />,
+    element: <NotFound />,
   },
 ]);
