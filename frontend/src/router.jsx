@@ -205,6 +205,23 @@ export const router = createBrowserRouter([
       </RoleGuard>
     ),
   },
+  // Standalone Fullscreen Practice Room
+  {
+    path: '/student/practice-room/mistakes',
+    element: (
+      <RoleGuard roles={['student']}>
+        {lazyPage(() => import('./pages/student/PracticeRoomPage'))}
+      </RoleGuard>
+    ),
+  },
+  {
+    path: '/student/practice-room/:deckId',
+    element: (
+      <RoleGuard roles={['student']}>
+        {lazyPage(() => import('./pages/student/PracticeRoomPage'))}
+      </RoleGuard>
+    ),
+  },
   {
     path: '*',
     element: <Navigate to="/login" replace />,

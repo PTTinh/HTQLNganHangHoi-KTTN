@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Button,
   Card,
   Empty,
   Input,
-  Modal,
   Popconfirm,
-  Radio,
   Select,
   Space,
   Table,
@@ -36,13 +35,16 @@ import { normalizeDraftQuestions } from '../../utils/practiceDeckUtils';
 import { serializePracticeExam } from '../../utils/practiceExamText';
 
 export default function StudentPracticePage() {
-  const [activeTab, setActiveTab] = useState('decks');
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [activeTab, setActiveTab] = useState(() =>
+    location.state?.activeTab === 'mistakes' ? 'mistakes' : 'decks',
+  );
 
   const [decks, setDecks] = useState([]);
   const [loadingDecks, setLoadingDecks] = useState(false);
   const [decksError, setDecksError] = useState('');
   const [deckSearch, setDeckSearch] = useState('');
-  const [startingDeckId, setStartingDeckId] = useState(null);
   const [loadingEditDeckId, setLoadingEditDeckId] = useState(null);
   const [deletingDeckId, setDeletingDeckId] = useState(null);
 
@@ -51,12 +53,6 @@ export default function StudentPracticePage() {
   const [deckTitleError, setDeckTitleError] = useState('');
   const [savingDeck, setSavingDeck] = useState(false);
   const editorCardRef = useRef(null);
-
-  const [quizModal, setQuizModal] = useState({ visible: false, deck: null, questions: [] });
-  const [quizAnswers, setQuizAnswers] = useState({});
-  const [quizSubmitted, setQuizSubmitted] = useState(false);
-  const [quizResult, setQuizResult] = useState(null);
-  const [submittingQuiz, setSubmittingQuiz] = useState(false);
 
   const [mistakes, setMistakes] = useState([]);
   const [loadingMistakes, setLoadingMistakes] = useState(false);
@@ -224,23 +220,10 @@ export default function StudentPracticePage() {
     }
   };
 
-  const handleStartPractice = async (deck) => {
-    setStartingDeckId(deck.id);
-    try {
-      const res = await api.get(`/student/practice/decks/${deck.id}`, { params: { shuffle: true } });
-      setQuizModal({
-        visible: true,
-        deck: res.data.deck,
-        questions: res.data.questions || [],
-      });
-      setQuizAnswers({});
-      setQuizSubmitted(false);
-      setQuizResult(null);
-    } catch (err) {
-      message.error(err.response?.data?.message || 'Không thể mở bài thi ôn tập.');
-    } finally {
-      setStartingDeckId(null);
-    }
+  const handleStartPractice = (deck) => {
+    navigate(`/student/practice-room/${deck.id}`, {
+      state: { deckTitle: deck.title, fromTab: 'decks' },
+    });
   };
 
   const handleStartMistakesPractice = () => {
@@ -249,70 +232,9 @@ export default function StudentPracticePage() {
       return;
     }
 
-    const formattedQuestions = mistakes.map((m) => ({
-      content: m.content,
-      explanation: m.explanation,
-      options: m.options,
-    }));
-
-    setQuizModal({
-      visible: true,
-      deck: { title: 'Luyện tập lại các câu hỏi đã từng làm sai' },
-      questions: formattedQuestions,
+    navigate('/student/practice-room/mistakes', {
+      state: { mistakes, fromTab: 'mistakes' },
     });
-    setQuizAnswers({});
-    setQuizSubmitted(false);
-    setQuizResult(null);
-  };
-
-  const handleSubmitQuiz = async () => {
-    if (quizModal.deck?.id) {
-      setSubmittingQuiz(true);
-      try {
-        const payloadAnswers = Object.entries(quizAnswers).map(([idx, label]) => ({
-          question_idx: parseInt(idx, 10),
-          selected_label: label,
-        }));
-
-        const res = await api.post(`/student/practice/decks/${quizModal.deck.id}/submit`, {
-          answers: payloadAnswers,
-        });
-        setQuizResult(res.data);
-        setQuizSubmitted(true);
-        void fetchDecks();
-      } catch (err) {
-        message.error(err.response?.data?.message || 'Lỗi khi nộp bài.');
-      } finally {
-        setSubmittingQuiz(false);
-      }
-    } else {
-      const questions = quizModal.questions;
-      const evaluated = questions.map((q, idx) => {
-        const picked = quizAnswers[idx];
-        const correctOpt = q.options?.find((o) => o.is_correct);
-        const isRight = Boolean(picked && correctOpt && picked === correctOpt.label);
-        return {
-          question_idx: idx,
-          content: q.content,
-          options: q.options,
-          explanation: q.explanation,
-          selected_label: picked,
-          correct_label: correctOpt?.label,
-          is_correct: isRight,
-        };
-      });
-
-      const correct = evaluated.filter((item) => item.is_correct).length;
-      const score = questions.length > 0 ? Number(((correct / questions.length) * 10).toFixed(2)) : 0;
-      setQuizResult({
-        score,
-        scale: 10.0,
-        correct_count: correct,
-        total_questions: questions.length,
-        evaluated,
-      });
-      setQuizSubmitted(true);
-    }
   };
 
   const filteredDecks = useMemo(() => {
@@ -342,11 +264,6 @@ export default function StudentPracticePage() {
       return (m.content || '').toLowerCase().includes(q);
     });
   }, [mistakes, mistakeSearch, subjectFilter]);
-
-  const answeredQuizCount = useMemo(
-    () => Object.keys(quizAnswers).filter((k) => Boolean(quizAnswers[k])).length,
-    [quizAnswers],
-  );
 
   const deckColumns = [
     {
@@ -416,10 +333,9 @@ export default function StudentPracticePage() {
             size="small"
             className="pill-btn pill-btn--blue"
             icon={<PlayCircleOutlined />}
-            loading={startingDeckId === r.id}
             onClick={() => handleStartPractice(r)}
           >
-            {startingDeckId === r.id ? 'Đang mở...' : 'Luyện tập'}
+            Luyện tập
           </Button>
           <Button
             size="small"
@@ -809,169 +725,6 @@ export default function StudentPracticePage() {
           },
         ]}
       />
-
-      <Modal
-        title={
-          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingRight: 28 }}>
-            <div>
-              <div style={{ fontSize: 17, fontWeight: 700, color: 'var(--text-primary)' }}>
-                {quizSubmitted ? 'Kết quả tự luyện' : 'Phòng luyện tập'}
-              </div>
-              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-muted)', marginTop: 2 }}>
-                {quizModal.deck?.title} · {quizModal.questions.length} câu hỏi
-              </div>
-            </div>
-            <span className="app-pill app-pill--blue">
-              Đã chọn: {answeredQuizCount}/{quizModal.questions.length}
-            </span>
-          </div>
-        }
-        open={quizModal.visible}
-        onCancel={() => {
-          if (!submittingQuiz) setQuizModal({ visible: false, deck: null, questions: [] });
-        }}
-        width={860}
-        footer={[
-          <Button
-            key="close"
-            disabled={submittingQuiz}
-            onClick={() => setQuizModal({ visible: false, deck: null, questions: [] })}
-          >
-            {quizSubmitted ? 'Đóng' : 'Thoát ra'}
-          </Button>,
-          !quizSubmitted ? (
-            <Button
-              key="submit"
-              type="primary"
-              loading={submittingQuiz}
-              onClick={handleSubmitQuiz}
-              icon={<CheckCircleOutlined />}
-            >
-              Nộp bài tự luyện
-            </Button>
-          ) : null,
-        ]}
-      >
-        <div style={{ maxHeight: 560, overflowY: 'auto', paddingRight: 6 }}>
-          {quizSubmitted && quizResult ? (
-            <div
-              className={`soft-banner ${quizResult.score >= 5 ? 'soft-banner--green' : 'soft-banner--amber'}`}
-              style={{ marginBottom: 16 }}
-            >
-              <div style={{ fontWeight: 700, fontSize: 15 }}>
-                Điểm số: {quizResult.score} / 10 ({quizResult.correct_count}/{quizResult.total_questions} câu đúng)
-              </div>
-              <div style={{ fontSize: 12.5, marginTop: 2 }}>
-                Đáp án đúng được tô xanh; lựa chọn chưa đúng được tô đỏ kèm lời giải chi tiết.
-              </div>
-            </div>
-          ) : (
-            <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 14 }}>
-              Chọn một đáp án cho mỗi câu, sau đó bấm <strong>Nộp bài tự luyện</strong> để xem điểm và lời giải chi tiết.
-            </div>
-          )}
-
-          {quizModal.questions.map((q, qIdx) => {
-            const qKey = q.question_idx ?? qIdx;
-            const evalItem = quizResult?.evaluated?.find((e) => e.question_idx === qKey);
-            const isEvaluated = Boolean(evalItem);
-
-            return (
-              <div
-                key={qIdx}
-                style={{
-                  padding: 16,
-                  marginBottom: 14,
-                  borderRadius: 12,
-                  border: isEvaluated
-                    ? evalItem.is_correct
-                      ? '1px solid #86efac'
-                      : '1px solid #fca5a5'
-                    : '1px solid #e2e8f0',
-                  background: isEvaluated
-                    ? evalItem.is_correct
-                      ? '#f0fdf4'
-                      : '#fef2f2'
-                    : '#ffffff',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                  <span style={{ fontWeight: 700, color: 'var(--text-primary)', fontSize: 14 }}>
-                    Câu {qIdx + 1}
-                  </span>
-                  {isEvaluated ? (
-                    <span className={`app-pill ${evalItem.is_correct ? 'app-pill--green' : 'app-pill--red'}`}>
-                      <span className="app-pill-dot" />
-                      {evalItem.is_correct ? 'Đúng' : 'Sai'}
-                    </span>
-                  ) : null}
-                </div>
-
-                <div style={{ marginBottom: 12, fontSize: 14, color: 'var(--text-primary)', lineHeight: 1.6 }}>
-                  <MathContent content={q.content} />
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {q.options?.map((opt) => {
-                    const isSelected = quizAnswers[qKey] === opt.label;
-                    const isCorrectAnswer = isEvaluated && evalItem.correct_label === opt.label;
-                    const isWrongSelected = isEvaluated && isSelected && !evalItem.is_correct;
-
-                    return (
-                      <div
-                        key={opt.label || opt.id}
-                        className={`exam-option${isSelected && !isEvaluated ? ' is-selected' : ''}`}
-                        onClick={() => {
-                          if (!quizSubmitted) {
-                            setQuizAnswers((prev) => ({ ...prev, [qKey]: opt.label }));
-                          }
-                        }}
-                        style={{
-                          padding: '10px 12px',
-                          cursor: quizSubmitted ? 'default' : 'pointer',
-                          borderColor: isCorrectAnswer
-                            ? '#16a34a'
-                            : isWrongSelected
-                              ? '#dc2626'
-                              : undefined,
-                          background: isCorrectAnswer
-                            ? '#dcfce7'
-                            : isWrongSelected
-                              ? '#fee2e2'
-                              : undefined,
-                        }}
-                      >
-                        <Radio checked={isSelected} disabled={quizSubmitted} />
-                        <span style={{ fontWeight: 700, minWidth: 20, color: 'var(--text-primary)' }}>
-                          {opt.label}.
-                        </span>
-                        <div className="exam-option-content" style={{ flex: 1 }}>
-                          <MathContent content={opt.content} />
-                        </div>
-                        {isCorrectAnswer ? (
-                          <span className="app-pill app-pill--green">Đáp án đúng</span>
-                        ) : null}
-                        {isWrongSelected ? (
-                          <span className="app-pill app-pill--red">Bạn đã chọn</span>
-                        ) : null}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {isEvaluated && (q.explanation || evalItem.explanation) ? (
-                  <div className="explanation-box" style={{ marginTop: 12 }}>
-                    <div style={{ fontWeight: 700, color: '#2269eb', fontSize: 12.5, marginBottom: 2 }}>
-                      Lời giải chi tiết:
-                    </div>
-                    <MathContent content={q.explanation || evalItem.explanation} />
-                  </div>
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
-      </Modal>
     </div>
   );
 }
