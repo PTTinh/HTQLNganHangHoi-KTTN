@@ -455,6 +455,7 @@ const ExamTextEditor = forwardRef(function ExamTextEditor(
   ref,
 ) {
   const editorViewRef = useRef(null);
+  const editorScrollTargetRef = useRef(null);
   const activeCompartment = useMemo(() => new Compartment(), []);
   const prevActiveRangeRef = useRef({ startLine: -1, endLine: -1 });
 
@@ -475,6 +476,13 @@ const ExamTextEditor = forwardRef(function ExamTextEditor(
       search({ top: true }),
       examEditorTheme,
       examSyntaxPlugin(practice),
+      EditorView.scrollHandler.of((view, range, { yMargin }) => {
+        if (editorScrollTargetRef.current !== range.head) return false;
+
+        editorScrollTargetRef.current = null;
+        view.scrollDOM.scrollTop = view.lineBlockAt(range.head).top + view.documentPadding.top - yMargin;
+        return true;
+      }),
       activeCompartment.of(buildActiveQuestionExtension(null)),
     ],
     [activeCompartment, practice],
@@ -502,14 +510,15 @@ const ExamTextEditor = forwardRef(function ExamTextEditor(
   useImperativeHandle(
     ref,
     () => ({
-      scrollToQuestion(qIndex, shouldFocus = false) {
+      scrollToQuestion(qIndex, shouldFocus = false, { onlyEditor = false } = {}) {
         const view = editorViewRef.current;
         const range = questionRanges.find((r) => r.questionIndex === qIndex);
         if (!view || !range) return;
 
         const targetPos = Math.max(0, Math.min(range.startOffset, view.state.doc.length));
+        editorScrollTargetRef.current = onlyEditor ? targetPos : null;
         view.dispatch({
-          selection: shouldFocus ? { anchor: targetPos } : undefined,
+          selection: shouldFocus || onlyEditor ? { anchor: targetPos } : undefined,
           effects: EditorView.scrollIntoView(targetPos, { y: 'start', yMargin: 24 }),
         });
         if (shouldFocus) {

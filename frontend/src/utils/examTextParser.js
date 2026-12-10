@@ -774,7 +774,8 @@ export function toggleCorrectOptionInText(
  */
 export function findQuestionIndexAtOffset(offset, ranges = []) {
   if (!ranges.length) return -1;
-  for (let i = 0; i < ranges.length; i += 1) {
+  // Parsed ranges can share a boundary. A question's start takes precedence.
+  for (let i = ranges.length - 1; i >= 0; i -= 1) {
     if (offset >= ranges[i].startOffset && offset <= ranges[i].endOffset) {
       return ranges[i].questionIndex;
     }

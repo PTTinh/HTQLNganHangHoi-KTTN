@@ -25,6 +25,7 @@ function ExamReviewCard({
   onJumpToEditor,
   cardRef,
 }) {
+  const questionNumber = question.question_number ?? qIndex + 1;
   const correctLabels = (question.options || [])
     .filter((opt) => opt.is_correct)
     .map((opt) => opt.label);
@@ -37,7 +38,14 @@ function ExamReviewCard({
     >
       <div className="exam-review-q-header">
         <div className="exam-review-q-title-group">
-          <span className="exam-review-q-number">Câu {question.question_number ?? qIndex + 1}</span>
+          <button
+            type="button"
+            className="exam-review-q-number"
+            aria-label={`Hiển thị câu ${questionNumber} trong trình soạn thảo`}
+            aria-current={isActive ? 'true' : undefined}
+          >
+            Câu {questionNumber}
+          </button>
           {question.source_page != null && (
             <span className="app-pill app-pill--blue">Trang {question.source_page}</span>
           )}
@@ -68,7 +76,7 @@ function ExamReviewCard({
             value={question.difficulty || 'remember'}
             onChange={(val) => onChangeField(qIndex, 'difficulty', val)}
             options={DIFFICULTY_OPTIONS}
-            aria-label={`Mức độ câu ${question.question_number ?? qIndex + 1}`}
+            aria-label={`Mức độ câu ${questionNumber}`}
           />
           <Select
             size="small"
@@ -77,7 +85,7 @@ function ExamReviewCard({
             onChange={(val) => onChangeField(qIndex, 'category_id', val)}
             options={categoryOptions}
             placeholder="Chọn danh mục"
-            aria-label={`Danh mục câu ${question.question_number ?? qIndex + 1}`}
+            aria-label={`Danh mục câu ${questionNumber}`}
           />
           <Tooltip title="Nhảy con trỏ tới câu này trong trình soạn thảo">
             <Button
@@ -86,7 +94,7 @@ function ExamReviewCard({
               className="exam-review-q-jump-btn"
               icon={<EditOutlined />}
               onClick={() => onJumpToEditor(qIndex, true)}
-              aria-label={`Sửa câu ${question.question_number ?? qIndex + 1} trong trình soạn thảo`}
+              aria-label={`Sửa câu ${questionNumber} trong trình soạn thảo`}
             />
           </Tooltip>
         </div>
@@ -112,7 +120,7 @@ function ExamReviewCard({
       <div
         className="exam-review-option-list"
         role="radiogroup"
-        aria-label={`Chọn đáp án đúng cho câu ${qIndex + 1}`}
+        aria-label={`Chọn đáp án đúng cho câu ${questionNumber}`}
       >
         {(question.options || []).map((opt, optIndex) => (
           <div

@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Button,
+  Card,
   Col,
   Empty,
   Input,
@@ -21,12 +22,15 @@ import {
   DeleteOutlined,
   EditOutlined,
   ExclamationCircleOutlined,
+  FileTextOutlined,
   FormOutlined,
   KeyOutlined,
   PlusOutlined,
   SaveOutlined,
+  SearchOutlined,
 } from '@ant-design/icons';
 import MathContent from '../MathContent';
+import PageHeader from '../PageHeader';
 import ExamTextEditor from '../import/ExamTextEditor';
 import { findQuestionIndexAtOffset } from '../../utils/examTextParser';
 import { parsePracticeExam, serializePracticeExam } from '../../utils/practiceExamText';
@@ -55,7 +59,8 @@ export default function PracticeDeckEditor({
   onCancel,
   onSave,
 }) {
-  const [filterMode, setFilterMode] = useState('all');
+  const [onlyIncomplete, setOnlyIncomplete] = useState(false);
+  const [reviewSearch, setReviewSearch] = useState('');
   const [activeQuestionIdx, setActiveQuestionIdx] = useState(0);
   const [editingQuestionIdx, setEditingQuestionIdx] = useState(null);
   const [quickKeyOpen, setQuickKeyOpen] = useState(false);
@@ -76,46 +81,59 @@ export default function PracticeDeckEditor({
     [validations],
   );
   const incompleteCount = questions.length - validCount;
-  const allReady = !draftText.error && questions.length > 0 && incompleteCount === 0;
-
   const visibleEntries = useMemo(() => {
+    const query = reviewSearch.trim().toLowerCase();
     return questions
       .map((q, idx) => ({ q, idx, validation: validations[idx] }))
-      .filter(({ validation }) => (filterMode === 'incomplete' ? !validation.valid : true));
-  }, [questions, validations, filterMode]);
+      .filter(({ q, validation }) => {
+        if (onlyIncomplete && validation.valid) return false;
+        return !query || q.content?.toLowerCase().includes(query)
+          || q.options?.some(({ content }) => content?.toLowerCase().includes(query));
+      });
+  }, [questions, validations, onlyIncomplete, reviewSearch]);
 
   const parsedQuickKeys = useMemo(
     () => parseQuickAnswerKeys(quickKeyText, questions),
     [quickKeyText, questions],
   );
 
-  const scrollToQuestion = (qIdx) => {
+  const handleJumpToEditor = (qIdx, shouldFocus = false) => {
     setActiveQuestionIdx(qIdx);
     requestAnimationFrame(() => {
-      const el = cardRefs.current[qIdx];
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
+      if (shouldFocus) textPanelRef.current?.scrollIntoView({ block: 'nearest' });
+      textEditorRef.current?.scrollToQuestion(qIdx, shouldFocus, { onlyEditor: !shouldFocus });
+    });
+  };
+
+  const scrollToQuestion = (qIdx, syncEditor = false) => {
+    if (syncEditor) {
+      handleJumpToEditor(qIdx);
+    } else {
+      setActiveQuestionIdx(qIdx);
+    }
+    requestAnimationFrame(() => {
+      cardRefs.current[qIdx]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     });
   };
 
   const handlePaletteSelect = (qIdx) => {
-    if (filterMode === 'incomplete' && validations[qIdx]?.valid) {
-      setFilterMode('all');
+    if (validations[qIdx]?.valid) {
+      setOnlyIncomplete(false);
     }
-    scrollToQuestion(qIdx);
+    setReviewSearch('');
+    scrollToQuestion(qIdx, true);
   };
 
   const handleJumpToFirstIncomplete = () => {
     const firstIncompleteIdx = validations.findIndex((v) => !v.valid);
     if (firstIncompleteIdx !== -1) {
-      scrollToQuestion(firstIncompleteIdx);
+      handlePaletteSelect(firstIncompleteIdx);
     }
   };
 
   const handleSelectCorrectOption = (qIdx, optIdx) => {
-    setActiveQuestionIdx(qIdx);
     onQuestionsChange((prev) => selectCorrectOption(prev, qIdx, optIdx));
+    handleJumpToEditor(qIdx);
   };
 
   const handleUpdateQuestionField = (qIdx, field, value) => {
@@ -174,7 +192,8 @@ export default function PracticeDeckEditor({
   const handleAddQuestion = () => {
     const nextIdx = questions.length;
     onQuestionsChange((prev) => [...prev, createEmptyPracticeQuestion(prev.length)]);
-    setFilterMode('all');
+    setOnlyIncomplete(false);
+    setReviewSearch('');
     setEditingQuestionIdx(nextIdx);
     scrollToQuestion(nextIdx);
   };
@@ -214,8 +233,7 @@ export default function PracticeDeckEditor({
     const firstInvalidIdx = validations.findIndex((v) => !v.valid);
     if (firstInvalidIdx !== -1) {
       const firstError = validations[firstInvalidIdx].errors[0];
-      setFilterMode('all');
-      scrollToQuestion(firstInvalidIdx);
+      handlePaletteSelect(firstInvalidIdx);
       message.warning(
         `Còn ${incompleteCount} câu chưa hoàn tất (Câu ${firstInvalidIdx + 1}: ${firstError}). Vui lòng chọn đáp án đúng trước khi lưu!`,
       );
@@ -227,427 +245,426 @@ export default function PracticeDeckEditor({
 
   return (
     <div>
-      <div
-        className={`soft-banner ${allReady ? 'soft-banner--green' : 'soft-banner--amber'}`}
-        style={{
-          marginBottom: 16,
-          display: 'flex',
-          flexWrap: 'wrap',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: 12,
-        }}
-      >
-        <div>
-          <div style={{ fontWeight: 700, fontSize: 15 }}>
-            {allReady ? (
-              <CheckCircleOutlined style={{ marginRight: 8 }} />
-            ) : (
-              <ExclamationCircleOutlined style={{ marginRight: 8 }} />
+      <PageHeader
+        title={mode === 'edit' ? 'Chỉnh sửa bộ đề ôn tập' : 'Rà soát đề thi sau khi bóc tách'}
+        subtitle="Đối chiếu câu hỏi, chọn đáp án đúng hoặc chỉnh sửa trực tiếp trong trình soạn thảo."
+        backText={mode === 'edit' ? 'Quay lại bộ đề của tôi' : 'Quay lại tải file'}
+        onBack={saving ? undefined : onCancel}
+        extra={
+          <Button type="primary" icon={<SaveOutlined />} loading={saving} onClick={handleAttemptSave}>
+            {mode === 'edit' ? 'Lưu thay đổi' : 'Lưu thành bộ đề ôn tập'}
+          </Button>
+        }
+      />
+
+      <Card className="app-card practice-review-summary" variant="borderless" inert={saving}>
+        <div className="exam-review-summary-bar">
+          <Space size={10} wrap>
+            <span className="app-pill app-pill--slate">Tổng cộng: {questions.length} câu hỏi</span>
+            <span className="app-pill app-pill--green">
+              <CheckCircleOutlined /> Hợp lệ: {validCount} câu
+            </span>
+            {incompleteCount > 0 && (
+              <span className="app-pill app-pill--red">
+                <ExclamationCircleOutlined /> {incompleteCount} câu cần sửa
+              </span>
             )}
-            {mode === 'edit'
-              ? allReady
-                ? `Sẵn sàng lưu thay đổi · ${validCount}/${questions.length} câu hỏi hợp lệ`
-                : `Đang chỉnh sửa bộ đề · Đã có đáp án ${validCount}/${questions.length} câu`
-              : allReady
-                ? `Tài liệu đã sẵn sàng lưu · ${validCount}/${questions.length} câu hỏi có đáp án đúng`
-                : `Đã bóc tách ${questions.length} câu hỏi · Đã chọn đáp án ${validCount}/${questions.length} câu`}
-          </div>
-          <div style={{ fontSize: 12.5, marginTop: 3 }}>
-            {!allReady
-              ? 'Bấm chọn trực tiếp phương án A, B, C, D bên dưới từng câu hoặc dùng "Nhập nhanh đáp án" để hoàn thiện trước khi lưu.'
-              : originalFilename
-                ? `Nguồn: ${originalFilename}`
-                : 'Tất cả câu hỏi đã có đáp án đúng và sẵn sàng luyện tập.'}
-          </div>
-        </div>
-        <Space wrap>
-          <Button disabled={saving} onClick={onCancel}>
-            Hủy bỏ
-          </Button>
-          <Button
-            type="primary"
-            icon={<SaveOutlined />}
-            loading={saving}
-            onClick={handleAttemptSave}
-          >
-            {mode === 'edit'
-              ? 'Lưu thay đổi'
-              : allReady
-                ? 'Lưu thành bộ đề ôn tập'
-                : `Lưu bộ đề (${validCount}/${questions.length})`}
-          </Button>
-        </Space>
-      </div>
-
-      <Row gutter={[16, 12]} style={{ marginBottom: 16 }}>
-        <Col xs={24} md={14}>
-          <label htmlFor="practice-deck-title" className="student-field-label">
-            Tiêu đề bộ đề ôn tập <span style={{ color: 'var(--danger)' }}>*</span>
-          </label>
-          <Input
-            id="practice-deck-title"
-            placeholder="Nhập tiêu đề bộ đề ôn tập..."
-            value={title}
-            status={titleError ? 'error' : ''}
-            onChange={(e) => onTitleChange(e.target.value)}
-          />
-          {titleError ? (
-            <div style={{ color: 'var(--danger)', fontSize: 12, marginTop: 4 }}>{titleError}</div>
-          ) : null}
-        </Col>
-        <Col xs={24} md={10}>
-          <label htmlFor="practice-deck-description" className="student-field-label">
-            Ghi chú thêm (tùy chọn)
-          </label>
-          <Input
-            id="practice-deck-description"
-            placeholder="Ghi chú ngắn..."
-            value={description}
-            onChange={(e) => onDescriptionChange(e.target.value)}
-          />
-        </Col>
-      </Row>
-
-      <div className="practice-editor-layout" inert={saving}>
-        <section ref={textPanelRef} className="practice-text-editor" aria-label="Trình soạn thảo đề ôn tập">
-          <h3>Trình soạn thảo đề ôn tập</h3>
-          {draftText.error && <Alert type="error" showIcon title={draftText.error} />}
-          <ExamTextEditor
-            ref={textEditorRef}
-            practice
-            value={draftText.text}
-            questionRanges={ranges}
-            totalQuestions={ranges.length}
-            activeQuestionIndex={activeQuestionIdx}
-            onChange={(text, cursor) => {
-              const parsed = parsePracticeExam(text, questions);
-              if (parsed.ranges) setActiveQuestionIdx(findQuestionIndexAtOffset(cursor, parsed.ranges));
-              onTextChange(parsed);
-            }}
-            onCursorChange={(cursor) => setActiveQuestionIdx(findQuestionIndexAtOffset(cursor, ranges))}
-            onNormalize={() => onTextChange({ ...serializePracticeExam(questions), questions })}
-          />
-        </section>
-        <div className="practice-review-panel" inert={Boolean(draftText.error)}>
-          <div className="practice-review-toolbar">
-            <div className="filter-pills">
-              <button
-                type="button"
-                className={`filter-pill-btn${filterMode === 'all' ? ' is-active' : ''}`}
-                onClick={() => setFilterMode('all')}
-              >
-                Tất cả ({questions.length})
-              </button>
-              <button
-                type="button"
-                className={`filter-pill-btn${filterMode === 'incomplete' ? ' is-active' : ''}`}
-                onClick={() => setFilterMode('incomplete')}
-              >
-                Chưa có đáp án / Cần sửa ({incompleteCount})
-              </button>
-              {incompleteCount > 0 ? (
-                <Button
-                  size="small"
-                  icon={<ArrowDownOutlined />}
-                  onClick={handleJumpToFirstIncomplete}
-                >
-                  Đến câu chưa xong
-                </Button>
-              ) : null}
-            </div>
-
-            <Space wrap size={8}>
-              <Button
-                size="small"
-                icon={<KeyOutlined />}
-                onClick={() => setQuickKeyOpen(true)}
-              >
-                Nhập nhanh đáp án
-              </Button>
-              <Button
-                size="small"
-                icon={<PlusOutlined />}
-                onClick={handleAddQuestion}
-              >
-                Thêm câu hỏi
-              </Button>
-            </Space>
-          </div>
-
-          {questions.length > 0 ? (
-            <div
-              className="practice-review-palette"
-              role="navigation"
-              aria-label="Chọn nhanh câu hỏi ôn tập"
+            <Button
+              size="small"
+              type={onlyIncomplete ? 'primary' : 'default'}
+              onClick={() => setOnlyIncomplete((value) => !value)}
+              aria-pressed={onlyIncomplete}
             >
-              {questions.map((q, idx) => {
-                const v = validations[idx];
-                const isActive = idx === activeQuestionIdx;
-                return (
-                  <Tooltip
-                    key={q.temp_id || idx}
-                    title={v.valid ? `Câu ${idx + 1}: Đáp án ${v.correctLabel}` : `Câu ${idx + 1}: ${v.errors[0]}`}
-                  >
-                    <button
-                      type="button"
-                      className={`practice-palette-btn ${v.valid ? 'is-valid' : 'is-incomplete'}${
+              Chỉ hiện câu cần sửa
+            </Button>
+          </Space>
+
+          <Space size={6} wrap>
+            {incompleteCount > 0 && (
+              <Button size="small" icon={<ArrowDownOutlined />} disabled={Boolean(draftText.error)} onClick={handleJumpToFirstIncomplete}>
+                Đến câu chưa xong
+              </Button>
+            )}
+            <Button size="small" icon={<KeyOutlined />} disabled={Boolean(draftText.error)} onClick={() => setQuickKeyOpen(true)}>
+              Nhập nhanh đáp án
+            </Button>
+            <Button size="small" icon={<PlusOutlined />} disabled={Boolean(draftText.error)} onClick={handleAddQuestion}>
+              Thêm câu hỏi
+            </Button>
+          </Space>
+        </div>
+
+        {originalFilename && <p className="practice-review-source">Nguồn: {originalFilename}</p>}
+        <Row className="practice-review-fields" gutter={[16, 12]}>
+          <Col xs={24} md={14}>
+            <label htmlFor="practice-deck-title" className="student-field-label">
+              Tiêu đề bộ đề ôn tập <span style={{ color: 'var(--danger)' }}>*</span>
+            </label>
+            <Input
+              id="practice-deck-title"
+              placeholder="Nhập tiêu đề bộ đề ôn tập..."
+              value={title}
+              status={titleError ? 'error' : ''}
+              onChange={(e) => onTitleChange(e.target.value)}
+            />
+            {titleError ? (
+              <div style={{ color: 'var(--danger)', fontSize: 12, marginTop: 4 }}>{titleError}</div>
+            ) : null}
+          </Col>
+          <Col xs={24} md={10}>
+            <label htmlFor="practice-deck-description" className="student-field-label">
+              Ghi chú thêm (tùy chọn)
+            </label>
+            <Input
+              id="practice-deck-description"
+              placeholder="Ghi chú ngắn..."
+              value={description}
+              onChange={(e) => onDescriptionChange(e.target.value)}
+            />
+          </Col>
+        </Row>
+      </Card>
+
+      {questions.length > 0 && (
+        <nav
+          className="exam-review-palette"
+          aria-label="Chọn nhanh câu hỏi ôn tập"
+          inert={saving || Boolean(draftText.error)}
+        >
+          {questions.map((q, idx) => {
+            const v = validations[idx];
+            const isActive = idx === activeQuestionIdx;
+            return (
+              <Tooltip
+                key={q.temp_id || idx}
+                title={v.valid ? `Câu ${idx + 1}: Đáp án ${v.correctLabel}` : `Câu ${idx + 1}: ${v.errors[0]}`}
+              >
+                <button
+                  type="button"
+                  className={`exam-review-palette-btn ${v.valid ? 'is-valid' : 'has-error'}${
+                    isActive ? ' is-active' : ''
+                  }`}
+                  onClick={() => handlePaletteSelect(idx)}
+                  aria-label={`Đến câu ${idx + 1}${v.valid ? '' : ' (cần sửa)'}`}
+                  aria-current={isActive ? 'true' : undefined}
+                >
+                  {idx + 1}
+                </button>
+              </Tooltip>
+            );
+          })}
+        </nav>
+      )}
+
+      <Row className="exam-review-grid" gutter={[16, 16]} inert={saving}>
+        <Col xs={24} lg={12} inert={Boolean(draftText.error)}>
+          <Card
+            className="app-card exam-review-panel-card exam-review-preview-panel practice-review-preview-panel"
+            variant="borderless"
+            title={
+              <Space size={8}>
+                <FileTextOutlined className="practice-review-panel-icon" />
+                <h2>Hiển thị câu hỏi trên đề ({visibleEntries.length}/{questions.length} câu)</h2>
+              </Space>
+            }
+            extra={
+              <Input
+                className="exam-review-search"
+                size="small"
+                aria-label="Tìm nội dung hoặc đáp án"
+                placeholder="Tìm nội dung hoặc đáp án..."
+                prefix={<SearchOutlined />}
+                value={reviewSearch}
+                onChange={(event) => setReviewSearch(event.target.value)}
+                allowClear
+              />
+            }
+          >
+            <div className="exam-review-questions-scroll">
+              {visibleEntries.length === 0 ? (
+                <Empty
+                  image={Empty.PRESENTED_IMAGE_SIMPLE}
+                  description={
+                    questions.length === 0
+                      ? 'Chưa có câu hỏi nào trong bộ đề.'
+                      : onlyIncomplete && incompleteCount === 0
+                        ? 'Không còn câu hỏi cần sửa.'
+                        : 'Không tìm thấy câu hỏi phù hợp.'
+                  }
+                />
+              ) : (
+                visibleEntries.map(({ q, idx, validation }) => {
+                  const isEditing = editingQuestionIdx === idx;
+                  const isActive = idx === activeQuestionIdx;
+                  return (
+                    <article
+                      key={q.temp_id || idx}
+                      ref={(el) => {
+                        cardRefs.current[idx] = el;
+                      }}
+                      className={`exam-review-question-card${validation.valid ? '' : ' has-error'}${
                         isActive ? ' is-active' : ''
                       }`}
-                      onClick={() => handlePaletteSelect(idx)}
-                      aria-label={`Đến câu ${idx + 1}`}
+                      onClick={(event) => {
+                        if (
+                          event.currentTarget.contains(event.target) &&
+                          !event.target.closest('button, a, input, label, [role="radio"], .practice-inline-editor')
+                        ) {
+                          handleJumpToEditor(idx);
+                        }
+                      }}
                     >
-                      {idx + 1}
-                    </button>
-                  </Tooltip>
-                );
-              })}
-            </div>
-          ) : null}
-
-          <div className="practice-review-list">
-            {visibleEntries.length === 0 ? (
-              <Empty
-                image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description={
-                  filterMode === 'incomplete' && incompleteCount === 0
-                    ? 'Tất cả câu hỏi đã có đáp án đúng!'
-                    : 'Chưa có câu hỏi nào trong bộ đề.'
-                }
-              />
-            ) : (
-              visibleEntries.map(({ q, idx, validation }) => {
-                const isEditing = editingQuestionIdx === idx;
-                const isActive = idx === activeQuestionIdx;
-                return (
-                  <article
-                    key={q.temp_id || idx}
-                    ref={(el) => {
-                      cardRefs.current[idx] = el;
-                    }}
-                    className={`practice-review-card${validation.valid ? '' : ' is-incomplete'}${
-                      isActive ? ' is-active' : ''
-                    }`}
-                  >
-                    <div className="practice-review-card-header">
-                      <div className="practice-review-card-title">
-                        <span style={{ fontWeight: 700, color: 'var(--brand-primary)', fontSize: 14 }}>
-                          Câu {idx + 1}
-                        </span>
-                        {validation.valid ? (
-                          <span className="app-pill app-pill--green">
-                            <CheckCircleOutlined /> Đáp án {validation.correctLabel}
-                          </span>
-                        ) : (
-                          <span className="app-pill app-pill--red">
-                            <ExclamationCircleOutlined /> {validation.errors[0]}
-                          </span>
-                        )}
-                        {validation.valid && validation.warnings.length > 0 ? (
-                          <span className="app-pill app-pill--amber">{validation.warnings[0]}</span>
-                        ) : null}
-                      </div>
-
-                      <Space size={6} wrap>
-                        <Tooltip title="Đến câu trong trình soạn thảo">
-                          <Button
-                            size="small"
-                            icon={<FormOutlined />}
-                            aria-label={`Đến câu ${idx + 1} trong trình soạn thảo`}
-                            onClick={() => {
-                              setActiveQuestionIdx(idx);
-                              textPanelRef.current?.scrollIntoView({ block: 'nearest' });
-                              textEditorRef.current?.scrollToQuestion(idx, true);
-                            }}
-                          />
-                        </Tooltip>
-                        <Button
-                          size="small"
-                          type={isEditing ? 'primary' : 'default'}
-                          icon={isEditing ? <CheckOutlined /> : <EditOutlined />}
-                          onClick={() => setEditingQuestionIdx(isEditing ? null : idx)}
-                        >
-                          {isEditing ? 'Xong' : 'Sửa câu hỏi'}
-                        </Button>
-                        {questions.length > 1 ? (
-                          <Popconfirm
-                            title={`Xóa Câu ${idx + 1} khỏi bộ đề?`}
-                            okText="Xóa"
-                            cancelText="Hủy"
-                            okButtonProps={{ danger: true }}
-                            onConfirm={() => handleDeleteQuestion(idx)}
+                      <div className="exam-review-q-header">
+                        <div className="exam-review-q-title-group">
+                          <button
+                            type="button"
+                            className="exam-review-q-number"
+                            aria-label={`Hiển thị câu ${idx + 1} trong trình soạn thảo`}
+                            aria-current={isActive ? 'true' : undefined}
+                            onClick={() => handleJumpToEditor(idx)}
                           >
-                            <Button
-                              size="small"
-                              danger
-                              icon={<DeleteOutlined />}
-                              aria-label={`Xóa câu ${idx + 1}`}
-                            />
-                          </Popconfirm>
-                        ) : null}
-                      </Space>
-                    </div>
-
-                    {!validation.valid && validation.errors.length > 1 ? (
-                      <Alert
-                        type="error"
-                        showIcon
-                        title={validation.errors.join(' | ')}
-                        style={{ marginBottom: 12 }}
-                      />
-                    ) : null}
-
-                    {isEditing ? (
-                      <div className="practice-inline-editor">
-                        <div>
-                          <div className="student-field-label">Nội dung câu hỏi</div>
-                          <Input.TextArea
-                            autoSize={{ minRows: 2, maxRows: 6 }}
-                            value={q.content}
-                            placeholder="Nhập nội dung câu hỏi..."
-                            onChange={(e) => handleUpdateQuestionField(idx, 'content', e.target.value)}
-                          />
+                            Câu {idx + 1}
+                          </button>
+                          {q.source_page != null && (
+                            <span className="app-pill app-pill--blue">Trang {q.source_page}</span>
+                          )}
+                          {validation.valid ? (
+                            <span className="app-pill app-pill--green">
+                              <CheckCircleOutlined /> Đáp án {validation.correctLabel}
+                            </span>
+                          ) : (
+                            <span className="app-pill app-pill--red">
+                              <ExclamationCircleOutlined /> {validation.errors[0]}
+                            </span>
+                          )}
+                          {validation.valid && validation.warnings.length > 0 ? (
+                            <span className="app-pill app-pill--amber">{validation.warnings[0]}</span>
+                          ) : null}
                         </div>
 
-                        <div>
-                          <div
-                            style={{
-                              display: 'flex',
-                              justifyContent: 'space-between',
-                              alignItems: 'center',
-                              marginBottom: 8,
-                            }}
+                        <Space size={6} wrap>
+                          <Tooltip title="Đến câu trong trình soạn thảo">
+                            <Button
+                              size="small"
+                              icon={<FormOutlined />}
+                              aria-label={`Đến câu ${idx + 1} trong trình soạn thảo`}
+                              onClick={() => handleJumpToEditor(idx, true)}
+                            />
+                          </Tooltip>
+                          <Button
+                            size="small"
+                            type={isEditing ? 'primary' : 'default'}
+                            icon={isEditing ? <CheckOutlined /> : <EditOutlined />}
+                            onClick={() => setEditingQuestionIdx(isEditing ? null : idx)}
                           >
-                            <span className="student-field-label" style={{ marginBottom: 0 }}>
-                              Các phương án (chọn 1 đáp án đúng)
-                            </span>
-                            {(q.options || []).length < 6 ? (
+                            {isEditing ? 'Xong' : 'Sửa câu hỏi'}
+                          </Button>
+                          {questions.length > 1 ? (
+                            <Popconfirm
+                              title={`Xóa Câu ${idx + 1} khỏi bộ đề?`}
+                              okText="Xóa"
+                              cancelText="Hủy"
+                              okButtonProps={{ danger: true }}
+                              onConfirm={() => handleDeleteQuestion(idx)}
+                            >
                               <Button
                                 size="small"
-                                type="dashed"
-                                icon={<PlusOutlined />}
-                                onClick={() => handleAddOption(idx)}
-                              >
-                                Thêm phương án
-                              </Button>
-                            ) : null}
+                                danger
+                                icon={<DeleteOutlined />}
+                                aria-label={`Xóa câu ${idx + 1}`}
+                              />
+                            </Popconfirm>
+                          ) : null}
+                        </Space>
+                      </div>
+
+                      {!validation.valid && validation.errors.length > 1 ? (
+                        <Alert
+                          type="error"
+                          showIcon
+                          title={validation.errors.join(' | ')}
+                          style={{ marginBottom: 12 }}
+                        />
+                      ) : null}
+
+                      {isEditing ? (
+                        <div className="practice-inline-editor">
+                          <div>
+                            <div className="student-field-label">Nội dung câu hỏi</div>
+                            <Input.TextArea
+                              autoSize={{ minRows: 2, maxRows: 6 }}
+                              value={q.content}
+                              placeholder="Nhập nội dung câu hỏi..."
+                              onChange={(e) => handleUpdateQuestionField(idx, 'content', e.target.value)}
+                            />
                           </div>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                            {(q.options || []).map((opt, optIdx) => (
-                              <div key={optIdx} className="practice-inline-option-row">
-                                <Radio
-                                  checked={Boolean(opt.is_correct)}
-                                  onChange={() => handleSelectCorrectOption(idx, optIdx)}
-                                  aria-label={`Chọn ${opt.label} làm đáp án đúng`}
-                                />
-                                <Input
-                                  value={opt.label}
-                                  maxLength={4}
-                                  style={{ width: 54, textAlign: 'center', fontWeight: 700 }}
-                                  aria-label={`Nhãn phương án ${optIdx + 1}`}
-                                  onChange={(e) =>
-                                    handleUpdateOptionField(idx, optIdx, 'label', e.target.value)
-                                  }
-                                />
-                                <Input
-                                  value={opt.content}
-                                  placeholder={`Nội dung phương án ${opt.label}...`}
-                                  onChange={(e) =>
-                                    handleUpdateOptionField(idx, optIdx, 'content', e.target.value)
-                                  }
-                                />
+
+                          <div>
+                            <div
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                marginBottom: 8,
+                              }}
+                            >
+                              <span className="student-field-label" style={{ marginBottom: 0 }}>
+                                Các phương án (chọn 1 đáp án đúng)
+                              </span>
+                              {(q.options || []).length < 6 ? (
                                 <Button
                                   size="small"
-                                  danger
-                                  icon={<DeleteOutlined />}
-                                  disabled={(q.options || []).length <= 2}
-                                  onClick={() => handleRemoveOption(idx, optIdx)}
-                                  aria-label={`Xóa phương án ${opt.label}`}
-                                />
+                                  type="dashed"
+                                  icon={<PlusOutlined />}
+                                  onClick={() => handleAddOption(idx)}
+                                >
+                                  Thêm phương án
+                                </Button>
+                              ) : null}
+                            </div>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                              {(q.options || []).map((opt, optIdx) => (
+                                <div key={optIdx} className="practice-inline-option-row">
+                                  <Radio
+                                    checked={Boolean(opt.is_correct)}
+                                    onChange={() => handleSelectCorrectOption(idx, optIdx)}
+                                    aria-label={`Chọn ${opt.label} làm đáp án đúng`}
+                                  />
+                                  <Input
+                                    value={opt.label}
+                                    maxLength={4}
+                                    style={{ width: 54, textAlign: 'center', fontWeight: 700 }}
+                                    aria-label={`Nhãn phương án ${optIdx + 1}`}
+                                    onChange={(e) =>
+                                      handleUpdateOptionField(idx, optIdx, 'label', e.target.value)
+                                    }
+                                  />
+                                  <Input
+                                    value={opt.content}
+                                    placeholder={`Nội dung phương án ${opt.label}...`}
+                                    onChange={(e) =>
+                                      handleUpdateOptionField(idx, optIdx, 'content', e.target.value)
+                                    }
+                                  />
+                                  <Button
+                                    size="small"
+                                    danger
+                                    icon={<DeleteOutlined />}
+                                    disabled={(q.options || []).length <= 2}
+                                    onClick={() => handleRemoveOption(idx, optIdx)}
+                                    aria-label={`Xóa phương án ${opt.label}`}
+                                  />
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div>
+                            <div className="student-field-label">Lời giải chi tiết (tùy chọn)</div>
+                            <Input.TextArea
+                              autoSize={{ minRows: 2, maxRows: 4 }}
+                              value={q.explanation || ''}
+                              placeholder="Nhập lời giải hoặc ghi chú cho câu hỏi..."
+                              onChange={(e) => handleUpdateQuestionField(idx, 'explanation', e.target.value)}
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="exam-review-q-stem">
+                            {q.content && q.content.trim() ? (
+                              <MathContent content={q.content} />
+                            ) : (
+                              <span className="exam-review-q-empty">
+                                Chưa có nội dung câu hỏi (bấm &quot;Sửa câu hỏi&quot; để nhập).
+                              </span>
+                            )}
+                          </div>
+
+                          <div
+                            className="exam-review-option-list"
+                            role="radiogroup"
+                            aria-label={`Chọn đáp án đúng cho câu ${idx + 1}`}
+                          >
+                            {(q.options || []).map((opt, optIdx) => (
+                              <div
+                                key={`${opt.label}-${optIdx}`}
+                                role="radio"
+                                tabIndex={0}
+                                aria-checked={Boolean(opt.is_correct)}
+                                className={`exam-review-option-item${opt.is_correct ? ' is-correct' : ''}`}
+                                onClick={() => handleSelectCorrectOption(idx, optIdx)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    handleSelectCorrectOption(idx, optIdx);
+                                  }
+                                }}
+                              >
+                                <span className="exam-review-option-badge">{opt.label}</span>
+                                <div className="exam-review-option-text">
+                                  {opt.content && opt.content.trim() ? (
+                                    <MathContent content={opt.content} />
+                                  ) : (
+                                    <span className="exam-review-q-empty">(Phương án trống)</span>
+                                  )}
+                                </div>
+                                {opt.is_correct && (
+                                  <span className="exam-review-option-check">
+                                    <CheckCircleFilled />
+                                    <span>Đúng</span>
+                                  </span>
+                                )}
                               </div>
                             ))}
                           </div>
-                        </div>
 
-                        <div>
-                          <div className="student-field-label">Lời giải chi tiết (tùy chọn)</div>
-                          <Input.TextArea
-                            autoSize={{ minRows: 2, maxRows: 4 }}
-                            value={q.explanation || ''}
-                            placeholder="Nhập lời giải hoặc ghi chú cho câu hỏi..."
-                            onChange={(e) => handleUpdateQuestionField(idx, 'explanation', e.target.value)}
-                          />
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        <div className="practice-review-stem">
-                          {q.content && q.content.trim() ? (
-                            <MathContent content={q.content} />
-                          ) : (
-                            <span className="practice-review-empty">
-                              Chưa có nội dung câu hỏi (bấm &quot;Sửa câu hỏi&quot; để nhập).
-                            </span>
-                          )}
-                        </div>
-
-                        <div
-                          className="practice-review-options"
-                          role="radiogroup"
-                          aria-label={`Chọn đáp án đúng cho câu ${idx + 1}`}
-                        >
-                          {(q.options || []).map((opt, optIdx) => (
-                            <div
-                              key={`${opt.label}-${optIdx}`}
-                              role="radio"
-                              tabIndex={0}
-                              aria-checked={Boolean(opt.is_correct)}
-                              className={`practice-review-option${opt.is_correct ? ' is-correct' : ''}`}
-                              onClick={() => handleSelectCorrectOption(idx, optIdx)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' || e.key === ' ') {
-                                  e.preventDefault();
-                                  handleSelectCorrectOption(idx, optIdx);
-                                }
-                              }}
-                            >
-                              <span className="practice-review-option-badge">{opt.label}</span>
-                              <div className="practice-review-option-text">
-                                {opt.content && opt.content.trim() ? (
-                                  <MathContent content={opt.content} />
-                                ) : (
-                                  <span className="practice-review-empty">(Phương án trống)</span>
-                                )}
-                              </div>
-                              <span className="practice-review-option-check">
-                                {opt.is_correct ? (
-                                  <>
-                                    <CheckCircleFilled />
-                                    <span>Đúng</span>
-                                  </>
-                                ) : (
-                                  <span className="practice-review-option-hint">Chọn</span>
-                                )}
-                              </span>
+                          {q.explanation && q.explanation.trim() ? (
+                            <div className="explanation-box" style={{ marginTop: 10 }}>
+                              <strong>Lời giải: </strong>
+                              <MathContent content={q.explanation} />
                             </div>
-                          ))}
-                        </div>
-
-                        {q.explanation && q.explanation.trim() ? (
-                          <div className="explanation-box" style={{ marginTop: 10 }}>
-                            <strong>Lời giải: </strong>
-                            <MathContent content={q.explanation} />
-                          </div>
-                        ) : null}
-                      </>
-                    )}
-                  </article>
-                );
-              })
-            )}
-          </div>
-        </div>
-      </div>
+                          ) : null}
+                        </>
+                      )}
+                    </article>
+                  );
+                })
+              )}
+            </div>
+          </Card>
+        </Col>
+        <Col ref={textPanelRef} xs={24} lg={12}>
+          <Card
+            className="app-card exam-review-panel-card"
+            variant="borderless"
+            title={
+              <Space size={8}>
+                <FormOutlined className="practice-review-panel-icon" />
+                <h2>Trình soạn thảo đề ôn tập</h2>
+              </Space>
+            }
+            extra={<span className="exam-editor-sync-hint">Đồng bộ 2 chiều thời gian thực</span>}
+          >
+            {draftText.error && <Alert className="practice-review-editor-error" type="error" showIcon title={draftText.error} />}
+            <ExamTextEditor
+              ref={textEditorRef}
+              practice
+              value={draftText.text}
+              questionRanges={ranges}
+              totalQuestions={ranges.length}
+              activeQuestionIndex={activeQuestionIdx}
+              onChange={(text, cursor) => {
+                const parsed = parsePracticeExam(text, questions);
+                if (parsed.ranges) setActiveQuestionIdx(findQuestionIndexAtOffset(cursor, parsed.ranges));
+                onTextChange(parsed);
+              }}
+              onCursorChange={(cursor) => setActiveQuestionIdx(findQuestionIndexAtOffset(cursor, ranges))}
+              onNormalize={() => onTextChange({ ...serializePracticeExam(questions), questions })}
+            />
+          </Card>
+        </Col>
+      </Row>
 
       <Modal
         title="Nhập nhanh bảng đáp án"

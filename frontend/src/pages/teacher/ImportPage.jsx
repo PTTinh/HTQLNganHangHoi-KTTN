@@ -435,6 +435,13 @@ export default function ImportPage() {
     });
   }, []);
 
+  const handleJumpToEditor = useCallback((qIndex, shouldFocus = false) => {
+    setActiveQuestionIndex(qIndex);
+    requestAnimationFrame(() => {
+      editorHandleRef.current?.scrollToQuestion(qIndex, shouldFocus, { onlyEditor: !shouldFocus });
+    });
+  }, []);
+
   const handleSelectCorrectOption = useCallback(
     (qIndex, optIndex) => {
       const result = toggleCorrectOptionInText(
@@ -450,18 +457,10 @@ export default function ImportPage() {
       setEditorText(result.text);
       setQuestions(result.questions);
       setQuestionRanges(result.ranges);
-      setActiveQuestionIndex(qIndex);
-      requestAnimationFrame(() => {
-        editorHandleRef.current?.scrollToQuestion(qIndex, false);
-      });
+      handleJumpToEditor(qIndex);
     },
-    [defaultCategoryId],
+    [defaultCategoryId, handleJumpToEditor],
   );
-
-  const handleJumpToEditor = useCallback((qIndex, shouldFocus = false) => {
-    setActiveQuestionIndex(qIndex);
-    editorHandleRef.current?.scrollToQuestion(qIndex, shouldFocus);
-  }, []);
 
   const handleSelectPaletteQuestion = useCallback(
     (qIndex) => {
@@ -471,13 +470,10 @@ export default function ImportPage() {
       if (reviewSearch.trim()) {
         setReviewSearch('');
       }
-      setActiveQuestionIndex(qIndex);
-      requestAnimationFrame(() => {
-        scrollLeftCardIntoView(qIndex, 'start');
-        editorHandleRef.current?.scrollToQuestion(qIndex, false);
-      });
+      handleJumpToEditor(qIndex);
+      requestAnimationFrame(() => scrollLeftCardIntoView(qIndex, 'start'));
     },
-    [onlyErrors, reviewSearch, scrollLeftCardIntoView],
+    [onlyErrors, reviewSearch, handleJumpToEditor, scrollLeftCardIntoView],
   );
 
   const handleApplyBatchCategory = (catId) => {
@@ -868,6 +864,34 @@ export default function ImportPage() {
             </div>
           </Card>
 
+          {questions.length > 0 && (
+            <nav className="exam-review-palette" aria-label="Chọn nhanh câu hỏi">
+              {questions.map((q, idx) => {
+                const isActive = idx === activeQuestionIndex;
+                const displayNum = q.question_number ?? idx + 1;
+                return (
+                  <button
+                    key={q.temp_id || idx}
+                    type="button"
+                    className={`exam-review-palette-btn ${q.has_error ? 'has-error' : 'is-valid'}${
+                      isActive ? ' is-active' : ''
+                    }`}
+                    title={
+                      q.has_error
+                        ? `Câu ${displayNum}: ${(q.errors || []).join(' ')}`
+                        : `Câu ${displayNum}: Hợp lệ`
+                    }
+                    aria-label={`Đến câu ${displayNum}${q.has_error ? ' (cần sửa)' : ''}`}
+                    aria-current={isActive ? 'true' : undefined}
+                    onClick={() => handleSelectPaletteQuestion(idx)}
+                  >
+                    {displayNum}
+                  </button>
+                );
+              })}
+            </nav>
+          )}
+
           <Row className="exam-review-grid" gutter={[16, 16]}>
             <Col xs={24} lg={12}>
               <Card
@@ -883,47 +907,17 @@ export default function ImportPage() {
                 }
                 extra={
                   <Input
+                    className="exam-review-search"
                     size="small"
+                    aria-label="Tìm nội dung hoặc đáp án"
                     placeholder="Tìm nội dung hoặc đáp án..."
                     prefix={<SearchOutlined style={{ color: 'var(--text-muted)' }} />}
                     value={reviewSearch}
                     onChange={(e) => setReviewSearch(e.target.value)}
                     allowClear
-                    style={{ width: 220 }}
                   />
                 }
               >
-                {questions.length > 0 && (
-                  <div
-                    className="exam-review-palette"
-                    role="navigation"
-                    aria-label="Chọn nhanh câu hỏi"
-                  >
-                    {questions.map((q, idx) => {
-                      const isActive = idx === activeQuestionIndex;
-                      const displayNum = q.question_number ?? idx + 1;
-                      return (
-                        <button
-                          key={q.temp_id || idx}
-                          type="button"
-                          className={`exam-review-palette-btn ${q.has_error ? 'has-error' : 'is-valid'}${
-                            isActive ? ' is-active' : ''
-                          }`}
-                          title={
-                            q.has_error
-                              ? `Câu ${displayNum}: ${(q.errors || []).join(' ')}`
-                              : `Câu ${displayNum}: Hợp lệ`
-                          }
-                          aria-label={`Đến câu ${displayNum}${q.has_error ? ' (cần sửa)' : ''}`}
-                          onClick={() => handleSelectPaletteQuestion(idx)}
-                        >
-                          {displayNum}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
                 <div className="exam-review-questions-scroll">
                   {editorText.trim() !== '' && questions.length === 0 ? (
                     <Alert

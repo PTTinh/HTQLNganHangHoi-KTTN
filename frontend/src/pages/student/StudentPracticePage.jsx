@@ -56,6 +56,11 @@ export default function StudentPracticePage() {
   const [deckTitleError, setDeckTitleError] = useState('');
   const [savingDeck, setSavingDeck] = useState(false);
   const editorCardRef = useRef(null);
+  const editorSessionKey = activeTab === 'decks' ? editorState?.sessionKey : undefined;
+
+  useEffect(() => {
+    if (editorSessionKey) editorCardRef.current?.scrollIntoView({ block: 'start' });
+  }, [editorSessionKey]);
 
   const [mistakes, setMistakes] = useState([]);
   const [loadingMistakes, setLoadingMistakes] = useState(false);
@@ -146,9 +151,6 @@ export default function StudentPracticePage() {
         description: res.data.deck?.description || '',
         questions,
         draftText: serializePracticeExam(questions),
-      });
-      requestAnimationFrame(() => {
-        editorCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
     } catch (err) {
       message.error(err.response?.data?.message || 'Không thể tải dữ liệu bộ đề.');
@@ -373,6 +375,51 @@ export default function StudentPracticePage() {
     },
   ];
 
+  if (editorState && activeTab === 'decks') {
+    return (
+      <div ref={editorCardRef} className="student-page student-practice practice-deck-review">
+        <PracticeDeckEditor
+          key={editorState.sessionKey}
+          mode={editorState.mode}
+          title={editorState.title}
+          description={editorState.description}
+          originalFilename={editorState.originalFilename}
+          questions={editorState.questions}
+          draftText={editorState.draftText}
+          titleError={deckTitleError}
+          saving={savingDeck}
+          onTitleChange={(value) => {
+            setEditorState((prev) => (prev ? { ...prev, title: value } : prev));
+            if (deckTitleError) setDeckTitleError('');
+          }}
+          onDescriptionChange={(value) => {
+            setEditorState((prev) => (prev ? { ...prev, description: value } : prev));
+          }}
+          onQuestionsChange={(updater) => {
+            setEditorState((prev) => {
+              if (!prev || prev.draftText.error) return prev;
+              const nextQuestions =
+                typeof updater === 'function' ? updater(prev.questions) : updater;
+              return { ...prev, questions: nextQuestions, draftText: serializePracticeExam(nextQuestions) };
+            });
+          }}
+          onTextChange={({ questions, ...draftText }) => {
+            setEditorState((prev) => prev ? {
+              ...prev,
+              questions: questions ?? prev.questions,
+              draftText,
+            } : prev);
+          }}
+          onCancel={() => {
+            setEditorState(null);
+            setDeckTitleError('');
+          }}
+          onSave={handleSaveDeck}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="student-page student-practice">
       <PageHeader
@@ -419,102 +466,41 @@ export default function StudentPracticePage() {
             ),
             children: (
               <div className="student-practice-decks">
-                <div
-                  ref={editorCardRef}
-                  style={{
-                    minWidth: 0,
-                    gridColumn: editorState ? '1 / -1' : undefined,
-                    display: 'flex',
-                    flexDirection: 'column',
-                  }}
-                >
-                  <Card
-                    className={`app-card student-practice-upload${editorState ? ' is-reviewing' : ''}`}
-                    style={{ flex: 1 }}
-                    title={
-                      editorState?.mode === 'edit'
-                        ? 'Chỉnh sửa bộ đề ôn tập'
-                        : 'Tạo bộ đề từ file'
-                    }
-                  >
-                    {!editorState ? (
-                      <div className="upload-dropzone">
-                        <Upload.Dragger
-                          accept=".docx,.pdf"
-                          disabled={parsing}
-                          beforeUpload={(file) => {
-                            handleUploadFile(file);
-                            return false;
-                          }}
-                          showUploadList={false}
-                          style={{ background: 'transparent', border: 'none' }}
-                        >
-                          <div className="upload-dropzone-icon">
-                            <FileWordOutlined />
-                          </div>
-                          <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 6 }}>
-                            Kéo thả file đề trắc nghiệm Word (.docx) hoặc PDF (.pdf) vào đây
-                          </div>
-                          <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', maxWidth: 560, margin: '0 auto 18px' }}>
-                            Hệ thống tự động bóc tách câu hỏi, cho phép bạn chọn hoặc chỉnh sửa đáp án đúng trước khi lưu thành bộ đề tự luyện.
-                          </div>
-                          <Button type="primary" icon={<UploadOutlined />} loading={parsing}>
-                            {parsing ? 'Đang bóc tách đề...' : 'Chọn file ôn tập của bạn'}
-                          </Button>
-                        </Upload.Dragger>
+                <Card className="app-card" title="Tạo bộ đề từ file">
+                  <div className="upload-dropzone">
+                    <Upload.Dragger
+                      accept=".docx,.pdf"
+                      disabled={parsing}
+                      beforeUpload={(file) => {
+                        handleUploadFile(file);
+                        return false;
+                      }}
+                      showUploadList={false}
+                      style={{ background: 'transparent', border: 'none' }}
+                    >
+                      <div className="upload-dropzone-icon">
+                        <FileWordOutlined />
                       </div>
-                    ) : (
-                      <PracticeDeckEditor
-                        key={editorState.sessionKey}
-                        mode={editorState.mode}
-                        title={editorState.title}
-                        description={editorState.description}
-                        originalFilename={editorState.originalFilename}
-                        questions={editorState.questions}
-                        draftText={editorState.draftText}
-                        titleError={deckTitleError}
-                        saving={savingDeck}
-                        onTitleChange={(value) => {
-                          setEditorState((prev) => (prev ? { ...prev, title: value } : prev));
-                          if (deckTitleError) setDeckTitleError('');
-                        }}
-                        onDescriptionChange={(value) => {
-                          setEditorState((prev) => (prev ? { ...prev, description: value } : prev));
-                        }}
-                        onQuestionsChange={(updater) => {
-                          setEditorState((prev) => {
-                            if (!prev || prev.draftText.error) return prev;
-                            const nextQuestions =
-                              typeof updater === 'function' ? updater(prev.questions) : updater;
-                            return { ...prev, questions: nextQuestions, draftText: serializePracticeExam(nextQuestions) };
-                          });
-                        }}
-                        onTextChange={({ questions, ...draftText }) => {
-                          setEditorState((prev) => prev ? {
-                            ...prev,
-                            questions: questions ?? prev.questions,
-                            draftText,
-                          } : prev);
-                        }}
-                        onCancel={() => {
-                          setEditorState(null);
-                          setDeckTitleError('');
-                        }}
-                        onSave={handleSaveDeck}
-                      />
-                    )}
-                  </Card>
-                </div>
+                      <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 6 }}>
+                        Kéo thả file đề trắc nghiệm Word (.docx) hoặc PDF (.pdf) vào đây
+                      </div>
+                      <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', maxWidth: 560, margin: '0 auto 18px' }}>
+                        Hệ thống tự động bóc tách câu hỏi, cho phép bạn chọn hoặc chỉnh sửa đáp án đúng trước khi lưu thành bộ đề tự luyện.
+                      </div>
+                      <Button type="primary" icon={<UploadOutlined />} loading={parsing}>
+                        {parsing ? 'Đang bóc tách đề...' : 'Chọn file ôn tập của bạn'}
+                      </Button>
+                    </Upload.Dragger>
+                  </div>
+                </Card>
 
-                {!editorState && (
-                  <Card className="app-card student-practice-notebook" title={<Space><BookOutlined /> Sổ tay câu sai</Space>}>
-                    <span className="student-notebook-count">{mistakes.length}</span>
-                    <h3>Câu hỏi cần ôn lại</h3>
-                    <p>Xem lại lời giải và luyện tập các câu hỏi bạn từng trả lời sai để củng cố kiến thức.</p>
-                    <Button block icon={<ArrowRightOutlined />} onClick={() => setActiveTab('mistakes')}>Mở sổ tay câu sai</Button>
-                    <div className="student-practice-hint"><CheckCircleOutlined /> Ôn tập từng chút, tiến bộ mỗi ngày.</div>
-                  </Card>
-                )}
+                <Card className="app-card student-practice-notebook" title={<Space><BookOutlined /> Sổ tay câu sai</Space>}>
+                  <span className="student-notebook-count">{mistakes.length}</span>
+                  <h3>Câu hỏi cần ôn lại</h3>
+                  <p>Xem lại lời giải và luyện tập các câu hỏi bạn từng trả lời sai để củng cố kiến thức.</p>
+                  <Button block icon={<ArrowRightOutlined />} onClick={() => setActiveTab('mistakes')}>Mở sổ tay câu sai</Button>
+                  <div className="student-practice-hint"><CheckCircleOutlined /> Ôn tập từng chút, tiến bộ mỗi ngày.</div>
+                </Card>
 
                 {decksError ? (
                   <div
