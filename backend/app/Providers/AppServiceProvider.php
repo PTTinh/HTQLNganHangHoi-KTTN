@@ -23,6 +23,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        RateLimiter::for('exam-login', fn (Request $request) => Limit::perMinute(300)
+            ->by('exam-login:'.$request->ip())
+            ->response(fn (Request $request, array $headers) => response()->json([
+                'message' => 'Mạng này gửi quá nhiều yêu cầu đăng nhập. Vui lòng thử lại sau.',
+                'retry_after' => (int) ($headers['Retry-After'] ?? 60),
+            ], 429, $headers)));
         RateLimiter::for('account-mail', fn (Request $request) => $this->accountLimits($request, 6));
         RateLimiter::for('account-confirm', fn (Request $request) => $this->accountLimits($request, 12));
     }

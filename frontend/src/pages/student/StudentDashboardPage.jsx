@@ -17,7 +17,7 @@ import {
 import { chartTooltipProps } from '../../theme/chartStyle';
 import api from '../../api/client';
 import { useAuthStore } from '../../stores/authStore';
-import { requestAppFullscreen } from '../../utils/fullscreen';
+import { enterExamWithRules } from '../../utils/enterExam';
 
 const FB_STATUS_META = {
   resolved: { label: 'Đã giải đáp', cls: 'app-pill--green' },
@@ -137,8 +137,7 @@ export default function StudentDashboardPage() {
               {featured.end_time && ' · Hạn ' + new Date(featured.end_time).toLocaleString('vi-VN')}</p>
             {inProgress && <p className="kttn-resume-hint">Bạn đang làm dở. Thời gian làm bài vẫn đang đếm.</p>}
             <Button type="primary" onClick={() => {
-              void requestAppFullscreen();
-              navigate('/student/exam-room/' + featured.id, { state: { examTitle: featured.title } });
+              enterExamWithRules(featured, navigate);
             }}>{inProgress ? 'Tiếp tục' : 'Vào thi'}</Button>
           </> : <p>Hiện không có kỳ thi đang mở.</p>}
         </section>

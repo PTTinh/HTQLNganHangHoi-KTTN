@@ -27,20 +27,30 @@ class ClassroomController extends Controller
         return $exams->transform(function ($exam) use ($allAttempts) {
             $attempts = $allAttempts->get($exam->id, collect());
 
-            $exam->my_attempts_count = $attempts->count();
-            $exam->latest_attempt = $attempts->first();
-            $exam->attempts_history = $attempts->values();
-            $exam->final_score = $exam->resolveFinalScore($attempts);
+            $validAttempts = $attempts->reject->isCancelled();
+            $exam->my_attempts_count = $validAttempts->count();
+            $exam->latest_attempt = $validAttempts->first();
+            $exam->final_score = $exam->resolveFinalScore($validAttempts);
             if ($exam->review_mode === ReviewMode::NoReview) {
                 $exam->final_score = null;
-                foreach ($attempts as $attempt) {
+            }
+            $exam->attempts_history = $attempts->map(function (ExamAttempt $attempt) use ($exam) {
+                if ($attempt->isCancelled() || $exam->review_mode === ReviewMode::NoReview) {
                     $attempt->total_score = null;
                     $attempt->correct_count = null;
                 }
-            }
-            $exam->can_take = ($exam->max_attempts === 0 || $attempts->count() < $exam->max_attempts)
+
+                return array_replace($attempt->toArray(), [
+                    'status' => $attempt->isCancelled() ? 'cancelled' : $attempt->status->value,
+                ]);
+            })->values();
+
+            $hasAccess = ! $exam->classrooms_exists || $exam->classrooms->isNotEmpty();
+            $hasInProgress = $exam->latest_attempt?->isInProgress() ?? false;
+            $exam->can_resume = $hasAccess && $hasInProgress && $exam->isPublished() && now()->gte($exam->start_time);
+            $exam->can_take = $hasAccess && $exam->hasRemainingAttempts($validAttempts->count())
                 && $exam->isOpen()
-                && (! $exam->latest_attempt || ! $exam->latest_attempt->isInProgress());
+                && ! $hasInProgress;
 
             return $exam;
         });
@@ -146,13 +156,14 @@ class ClassroomController extends Controller
             ->pluck('classroom_id')
             ->all();
 
-        if (empty($classroomIds)) {
-            return response()->json([]);
-        }
-
         $exams = Exam::with(['subject:id,code,name', 'classrooms' => fn ($q) => $q->whereIn('classrooms.id', $classroomIds)])
-            ->whereIn('status', ['published', 'closed'])
-            ->whereHas('classrooms', fn ($q) => $q->whereIn('classrooms.id', $classroomIds))
+            ->withExists('classrooms')
+            ->where(function ($query) use ($classroomIds, $studentId) {
+                $query->where(function ($assigned) use ($classroomIds) {
+                    $assigned->whereIn('status', ['published', 'closed'])
+                        ->whereHas('classrooms', fn ($q) => $q->whereIn('classrooms.id', $classroomIds));
+                })->orWhereHas('attempts', fn ($attempts) => $attempts->where('student_id', $studentId));
+            })
             ->orderBy('start_time', 'desc')
             ->get();
 
@@ -160,6 +171,7 @@ class ClassroomController extends Controller
 
         $exams->each(function ($exam) {
             $exam->classroom_name = $exam->classrooms->pluck('name')->implode(', ');
+            unset($exam->classrooms_exists);
         });
 
         return response()->json($exams);

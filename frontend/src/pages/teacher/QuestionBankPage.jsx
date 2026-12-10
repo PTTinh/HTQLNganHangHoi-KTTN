@@ -39,6 +39,7 @@ import {
 } from '@ant-design/icons';
 import api from '../../api/client';
 import MathContent from '../../components/MathContent';
+import AiQuestionReview from '../../components/AiQuestionReview';
 import PageHeader from '../../components/PageHeader';
 import useDebouncedValue from '../../hooks/useDebouncedValue';
 import { useAuthStore } from '../../stores/authStore';
@@ -1081,6 +1082,10 @@ export default function QuestionBankPage() {
           </div>
         }
       >
+        {isDrawerOpen && <AiQuestionReview key={editingQuestion?.id ?? 'new'} getQuestion={() => qForm.getFieldsValue(true)} onApply={(field, value) => {
+          if (field.startsWith('option_')) qForm.setFieldValue(['options', Number(field.slice(7)), 'content'], value);
+          else qForm.setFieldValue(field, value);
+        }} />}
         <Form
           id="question-editor-form"
           form={qForm}

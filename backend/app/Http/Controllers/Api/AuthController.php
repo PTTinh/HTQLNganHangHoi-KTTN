@@ -11,6 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -109,19 +110,35 @@ class AuthController extends Controller
 
     public function login(Request $request): JsonResponse
     {
+        $request->merge(['email' => AccountEmailService::normalize((string) $request->input('email', ''))]);
         $validated = $request->validate([
-            'email' => 'required|email',
-            'password' => 'required|string',
+            'email' => 'required|email|max:150',
+            'password' => 'required|string|max:100',
         ]);
 
-        return DB::transaction(function () use ($validated) {
+        $key = 'login-failed:'.hash('sha256', $validated['email']);
+        if (RateLimiter::tooManyAttempts($key, 10)) {
+            $retry = RateLimiter::availableIn($key);
+
+            return response()->json([
+                'message' => "Tài khoản có quá nhiều lần đăng nhập sai. Thử lại sau {$retry} giây.",
+                'retry_after' => $retry,
+            ], 429)->header('Retry-After', $retry);
+        }
+
+        return DB::transaction(function () use ($validated, $key) {
             $user = User::where('email', AccountEmailService::normalize($validated['email']))->lockForUpdate()->first();
 
             if (! $user || ! Hash::check($validated['password'], $user->password)) {
-                throw ValidationException::withMessages([
-                    'email' => ['Thông tin đăng nhập không chính xác.'],
-                ]);
+                RateLimiter::hit($key, 60);
+
+                return response()->json([
+                    'message' => 'Thông tin đăng nhập không chính xác.',
+                    'errors' => ['email' => ['Thông tin đăng nhập không chính xác.']],
+                ], 422);
             }
+
+            RateLimiter::clear($key);
 
             if (! $user->isActive()) {
                 return response()->json([

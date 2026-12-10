@@ -45,8 +45,8 @@ class TeacherDashboardController extends Controller
             ->where('start_time', '<=', $now->copy()->endOfDay())
             ->where('end_time', '>=', $now)
             ->withCount([
-                'attempts as in_progress_count' => fn ($q) => $q->where('status', AttemptStatus::InProgress),
-                'attempts as submitted_count' => fn ($q) => $q->where('status', '!=', AttemptStatus::InProgress),
+                'attempts as in_progress_count' => fn ($q) => $q->notCancelled()->where('status', AttemptStatus::InProgress),
+                'attempts as submitted_count' => fn ($q) => $q->notCancelled()->where('status', '!=', AttemptStatus::InProgress),
             ])
             ->orderBy('end_time')
             ->limit(10)
@@ -69,6 +69,7 @@ class TeacherDashboardController extends Controller
             $count = 0;
             if (! empty($classExamIds) && ! empty($studentIds)) {
                 $rows = ExamAttempt::join('exams', 'exams.id', '=', 'exam_attempts.exam_id')
+                    ->notCancelled()
                     ->whereIn('exam_attempts.exam_id', $classExamIds)
                     ->whereIn('exam_attempts.student_id', $studentIds)
                     ->where('exam_attempts.status', '!=', AttemptStatus::InProgress->value)
@@ -94,6 +95,7 @@ class TeacherDashboardController extends Controller
         $distribution = array_fill(0, 10, 0);
         if (! empty($examIds)) {
             ExamAttempt::join('exams', 'exams.id', '=', 'exam_attempts.exam_id')
+                ->notCancelled()
                 ->whereIn('exam_attempts.exam_id', $examIds)
                 ->where('exam_attempts.status', '!=', AttemptStatus::InProgress->value)
                 ->whereNotNull('exam_attempts.total_score')

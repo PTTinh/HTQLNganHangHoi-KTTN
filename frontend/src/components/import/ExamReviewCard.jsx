@@ -7,6 +7,7 @@ import {
   ExclamationCircleOutlined,
 } from '@ant-design/icons';
 import MathContent from '../MathContent';
+import AiQuestionReview from '../AiQuestionReview';
 
 const DIFFICULTY_OPTIONS = [
   { label: 'Nhận biết', value: 'remember' },
@@ -70,6 +71,12 @@ function ExamReviewCard({
           className="exam-review-q-controls"
           onClick={(e) => e.stopPropagation()}
         >
+          <AiQuestionReview getQuestion={() => question} onApply={(field, value) => {
+            if (field.startsWith('option_')) {
+              const index = Number(field.slice(7));
+              return onChangeField(qIndex, 'options', question.options.map((option, i) => i === index ? { ...option, content: value } : option));
+            } else return onChangeField(qIndex, field, value);
+          }} />
           <Select
             size="small"
             className="exam-review-q-select-difficulty"

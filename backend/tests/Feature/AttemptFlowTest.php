@@ -208,7 +208,7 @@ class AttemptFlowTest extends TestCase
 
         // Violation 2
         $res2 = $this->withHeader('Authorization', "Bearer {$token}")
-            ->postJson("/api/student/attempts/{$attemptId}/cheat-log", ['violation_type' => 'window_blur']);
+            ->postJson("/api/student/attempts/{$attemptId}/cheat-log", ['violation_type' => 'copy_paste']);
         $res2->assertStatus(200)->assertJsonPath('force_submitted', false);
 
         // Violation 3 (Threshold = 3) -> should force submit!

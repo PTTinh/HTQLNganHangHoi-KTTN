@@ -95,6 +95,8 @@ class SystemRegressionTest extends TestCase
             Sanctum::actingAs($actor);
             $path = $role === 'teacher' ? "/api/teacher/exams/{$this->exam->id}/close" : "/api/admin/system/exams/{$this->exam->id}/emergency-close";
             $this->postJson($path)->assertOk();
+            $this->assertTrue($attempt->fresh()->isInProgress());
+            $this->artisan('attempts:auto-submit')->assertSuccessful();
             $this->assertSame(AttemptStatus::AutoSubmitted, $attempt->fresh()->status);
             Sanctum::actingAs($this->student);
             $this->putJson("/api/student/attempts/{$attempt->id}/sync-answers", ['answers' => []])->assertStatus(422);
@@ -167,6 +169,7 @@ class SystemRegressionTest extends TestCase
         $attempt = $this->start();
         $this->exam->update(['review_mode' => 'after_closed']);
         app(GradingService::class)->closeExam($this->exam);
+        $this->artisan('attempts:auto-submit')->assertSuccessful();
         Sanctum::actingAs($this->student);
         $this->getJson('/api/student/practice/mistakes')->assertOk()->assertJsonPath('total_mistakes', 1);
         $this->getJson("/api/student/attempts/{$attempt->id}")->assertOk()->assertJsonPath('can_view_details', true);

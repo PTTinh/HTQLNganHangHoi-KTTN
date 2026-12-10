@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Enums\AttemptStatus;
 use App\Enums\ExamType;
 use App\Models\AttemptAnswer;
-use App\Models\ClassroomMember;
 use App\Models\Exam;
 use App\Models\ExamAttempt;
 use App\Models\ExamQuestionSnapshot;
@@ -37,15 +36,8 @@ class AttemptService
         }
 
         // 2. Verify classroom membership if assigned to classrooms
-        if ($exam->classrooms()->exists()) {
-            $hasAccess = ClassroomMember::whereIn('classroom_id', $exam->classrooms()->pluck('classrooms.id'))
-                ->where('student_id', $student->id)
-                ->where('status', 'approved')
-                ->exists();
-
-            if (! $hasAccess) {
-                throw ValidationException::withMessages(['exam' => ['Bạn không thuộc danh sách lớp học được giao đề thi này.']]);
-            }
+        if (! $exam->isAvailableToStudent($student->id)) {
+            throw ValidationException::withMessages(['exam' => ['Bạn không thuộc danh sách lớp học được giao đề thi này.']]);
         }
 
         // 3. Resume active attempt or finalize an expired one in its own committed transaction
@@ -58,6 +50,7 @@ class AttemptService
             }
 
             $existing = ExamAttempt::with('exam')
+                ->notCancelled()
                 ->where('exam_id', $lockedExam->id)
                 ->where('student_id', $student->id)
                 ->where('status', AttemptStatus::InProgress)
@@ -112,6 +105,7 @@ class AttemptService
 
             // Re-check in case a parallel start() created an in-progress attempt just before lock acquisition
             $concurrentExisting = ExamAttempt::with('exam')
+                ->notCancelled()
                 ->where('exam_id', $lockedExam->id)
                 ->where('student_id', $student->id)
                 ->where('status', AttemptStatus::InProgress)
@@ -122,11 +116,10 @@ class AttemptService
                 return $concurrentExisting;
             }
 
-            $pastAttemptsCount = ExamAttempt::where('exam_id', $lockedExam->id)
-                ->where('student_id', $student->id)
-                ->count();
+            $attempts = $lockedExam->attempts()->where('student_id', $student->id);
+            $pastAttemptsCount = (clone $attempts)->notCancelled()->count();
 
-            if ($lockedExam->max_attempts > 0 && $pastAttemptsCount >= $lockedExam->max_attempts) {
+            if (! $lockedExam->hasRemainingAttempts($pastAttemptsCount)) {
                 throw ValidationException::withMessages(['exam' => ["Bạn đã sử dụng hết số lượt làm bài cho phép ({$lockedExam->max_attempts} lượt)."]]);
             }
 
@@ -159,7 +152,7 @@ class AttemptService
             $attempt = ExamAttempt::create([
                 'exam_id' => $lockedExam->id,
                 'student_id' => $student->id,
-                'attempt_number' => $pastAttemptsCount + 1,
+                'attempt_number' => $attempts->max('attempt_number') + 1,
                 'started_at' => $startedAt,
                 'expires_at' => $expiresAt,
                 'is_time_extended' => false,
@@ -224,7 +217,10 @@ class AttemptService
      */
     public function formatAttemptPaper(ExamAttempt $attempt): array
     {
-        $attempt->load(['exam:id,title,exam_code,duration_minutes,max_cheat_warnings,total_score_scale', 'answers.question.options']);
+        $attempt->load(['exam:id,title,exam_code,duration_minutes,max_cheat_warnings,total_score_scale,violation_policy,single_writer', 'answers']);
+        if ($attempt->answers->contains(fn ($answer) => empty($answer->question_snapshot))) {
+            $attempt->loadMissing('answers.question.options');
+        }
 
         $alphabet = ['A', 'B', 'C', 'D', 'E', 'F'];
 
@@ -233,7 +229,7 @@ class AttemptService
             $snap = is_array($ans->question_snapshot) && ! empty($ans->question_snapshot)
                 ? $ans->question_snapshot
                 : null;
-            $question = $ans->question;
+            $question = $snap ? null : $ans->question;
             $optionsOrder = $ans->options_order ?? [];
 
             if ($snap) {
@@ -278,9 +274,14 @@ class AttemptService
             'remaining_seconds' => $attempt->remainingSeconds(),
             'status' => $attempt->status->value,
             'server_time' => now()->toISOString(),
+            'answers_revision' => $attempt->answers_revision,
+            'last_saved_at' => $attempt->answers->max('updated_at')?->toISOString(),
+            'violation_policy' => $attempt->exam->violation_policy,
+            'single_writer' => $attempt->exam->single_writer,
             'started_at' => $attempt->started_at->toISOString(),
             'expires_at' => $attempt->expires_at->toISOString(),
             'violation_count' => $attempt->violation_count,
+            'needs_review' => $attempt->needs_review_at !== null,
             'max_cheat_warnings' => $attempt->exam->max_cheat_warnings,
             'total_questions' => $attempt->total_questions,
             'questions' => $questions,

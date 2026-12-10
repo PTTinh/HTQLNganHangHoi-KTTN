@@ -22,6 +22,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\Sanctum;
 use Tests\Support\DocumentFixtures;
@@ -99,7 +100,7 @@ class BusinessRulesRegressionTest extends TestCase
         $other->save();
         $option = $other->options()->create(['label' => 'A', 'content' => 'Foreign', 'is_correct' => true]);
         $payload = ['answers' => [['question_id' => $this->question->id, 'selected_option_id' => $option->id]]];
-        $this->postJson("/api/student/attempts/{$attempt->id}/submit", $payload)->assertOk()->assertJsonPath('result.total_score', 0);
+        $this->postJson("/api/student/attempts/{$attempt->id}/submit", $payload)->assertOk()->assertJsonPath('accepted_final_answers', false)->assertJsonPath('result.total_score', 0);
         $this->assertSame($this->answers(false)['answers'][0]['selected_option_id'], $attempt->answers()->first()->selected_option_id);
     }
 
@@ -606,12 +607,14 @@ class BusinessRulesRegressionTest extends TestCase
         $this->putJson("/api/teacher/questions/{$question->id}", $edit)->assertOk();
 
         Sanctum::actingAs($this->student);
-        $paper = $this->postJson("/api/student/exams/{$examId}/start")->assertOk()
+        $device = (string) Str::uuid();
+        $paper = $this->postJson("/api/student/exams/{$examId}/start", ['write_session_id' => $device])->assertOk()
             ->assertJsonPath('questions.0.content', $payload['content'])->assertJsonMissingPath('questions.0.options.0.is_correct');
         $this->assertEqualsCanonicalizing(array_column($payload['options'], 'content'), array_column($paper->json('questions.0.options'), 'content'));
         $attemptId = $paper->json('attempt_id');
         $this->postJson("/api/student/attempts/{$attemptId}/submit", [
-            'answers' => [['question_id' => $question->id, 'selected_option_id' => $options->first()->id]],
+            'write_session_id' => $device,
+            'answers' => [['question_id' => $question->id, 'selected_option_id' => $options->first()->id, 'base_version' => 0]],
         ])->assertOk()->assertJsonPath('result.total_score', 10);
         $this->getJson("/api/student/attempts/{$attemptId}/result")->assertOk()
             ->assertJsonPath('questions.0.content', $payload['content'])

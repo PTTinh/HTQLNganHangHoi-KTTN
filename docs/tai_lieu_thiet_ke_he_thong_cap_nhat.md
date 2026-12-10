@@ -1,11 +1,11 @@
 # ĐỒ ÁN 2: XÂY DỰNG HỆ THỐNG QUẢN LÝ NGÂN HÀNG CÂU HỎI VÀ TỔ CHỨC THI TRẮC NGHIỆM TRỰC TUYẾN (THIẾT KẾ HIỆN HÀNH)
 
-Đối chiếu ngày 07/12/2026 trên nền commit `de7b2ef`, gồm bản sửa tạo đề từ file và kiểm tra môn học. Kết quả chạy thử và các khác biệt nghiệp vụ còn mở nằm trong [báo cáo rà soát tháng 12](bao_cao_du_an_ra_soat_2026_12_07.md).
+Đối chiếu và cập nhật ngày 11/12/2026, bổ sung luồng thi dưới 100 người, heartbeat, giám thị quyết định, chuyển máy và AI rà đề có cờ bật riêng. Hợp đồng API, schema bổ sung, hướng dẫn vận hành và quy trình nghiệm thu nằm trong [tài liệu nâng cấp chi tiết](nang_cap_thi_duoi_100_nguoi_2026_12_11.md); kết quả kiểm chứng tại [báo cáo 11/12](bao_cao_nang_cap_2026_12_11.md). [Báo cáo 07/12](bao_cao_du_an_ra_soat_2026_12_07.md) là mốc trước nâng cấp. Chưa nghiệm thu sức tải 99 người trên hosting thực tế.
 
 * **Công nghệ sử dụng:**
   * **Backend:** Laravel 12 (RESTful API, PHP 8.2+, Eloquent ORM, Laravel Sanctum, Maatwebsite Excel, Smalot PdfParser, DOMDocument/XPath XML & OMML-to-LaTeX Parser).
   * **Frontend:** React 19 (Vite 8, Ant Design 6, React Router v7, Zustand, Axios, Recharts, CodeMirror 6 `@uiw/react-codemirror`, `docx-preview`, `dayjs`, KaTeX + DOMPurify, Design System `antdTheme.js` & CSS tokens).
-  * **Cơ sở dữ liệu:** MySQL với 20 bảng nghiệp vụ và 8 bảng hạ tầng được khai báo trong migrations.
+  * **Cơ sở dữ liệu:** MySQL với 31 bảng khai báo trong migrations, gồm ba bảng mới `proctor_events`, `ai_question_reviews`, `ai_review_budgets`; không tính bảng `migrations` của Laravel.
 * **Định hướng thiết kế & Mở rộng:** Tích hợp bóc tách nhanh đề thi từ Word/PDF (kèm công thức toán OMML sang LaTeX, bảng đáp án Word và ngữ cảnh dùng chung), rà soát & chỉnh sửa đồng bộ hai chiều thời gian thực trên giao diện Split-Screen (Thẻ câu hỏi tương tác + CodeMirror 6 Live Editor + Drawer xem file gốc), lưu nháp nhiều lần, giao bài tinh gọn, giám sát chống gian lận, học sinh tự tạo đề ôn tập từ file, ngân hàng câu hỏi 2 tầng có kiểm duyệt, phân cấp chương/bài đệ quy, rút đề tự động theo ma trận nhận thức Bloom chống trùng lặp cha-con, sổ điểm lớp học, phân tích chất lượng câu hỏi Item Analysis và đồng bộ ngược độ khó thực tế.
 
 ---
@@ -39,7 +39,7 @@ Người dùng có thể yêu cầu liên kết đặt lại mật khẩu dùng 
 * **Kiểm duyệt & Quản trị vận hành (`admin/system`):**
   * **Kiểm duyệt câu hỏi:** Duyệt (`approve`) hoặc từ chối (`reject`) các câu hỏi do giáo viên đề xuất đưa lên Ngân hàng câu hỏi chung toàn trường.
   * **Giám sát lớp học & Điều chuyển giáo viên:** Xem toàn bộ lớp học trong trường, chuyển giao quyền phụ trách lớp cho giáo viên khác (`assign-teacher`).
-  * **Đóng khẩn cấp kỳ thi (`emergency-close`):** Đóng kỳ thi ngay lập tức và tự động chấm điểm tất cả các lượt làm bài đang diễn ra.
+  * **Đóng khẩn cấp kỳ thi (`emergency-close`):** Ghi trạng thái đóng và `closed_at` trong giao dịch ngắn để khóa nhận đáp án. Cron/heartbeat tiếp tục chấm từng lượt; không giữ khóa kỳ thi để chấm cả phòng.
   * **Nhật ký kiểm toán & An ninh (`audit-logs`):** Theo dõi tập trung nhật ký gian lận phòng thi, lịch sử bóc tách tài liệu và báo lỗi câu hỏi.
   * **Cấu hình tham số hệ thống (`settings`):** Chỉnh sửa dung lượng tải lên tối đa (`max_upload_size_kb`), thời gian ân hạn nộp bài (`grace_period_seconds`), ngưỡng cảnh báo gian lận mặc định (`default_max_cheat_warnings`), học kỳ hiện tại (`current_semester`), tên trường (`school_name`), và bật/tắt tính năng tự ôn tập bằng file cho học sinh (`student_practice_enabled`).
 * **Quyền kế thừa:** Admin đồng thời có quyền truy cập toàn bộ các phân hệ của Giáo viên để giám sát và hỗ trợ đào tạo.
@@ -61,7 +61,8 @@ Người dùng có thể yêu cầu liên kết đặt lại mật khẩu dùng 
 * **Quản lý Đề thi, Giám sát & Phân tích thống kê:**
   * Tạo đề thi cố định (`fixed`) hoặc đề thi ma trận (`matrix`), cấu hình thời gian, số lần thi, phương thức lấy điểm (`highest`, `latest`, `average`), mật khẩu phòng thi, đảo câu/đáp án, chế độ xem lại bài (`review_mode`).
   * Xem thử đề thi (`preview`), nhân bản đề thi (`duplicate`), phát hành (`publish`) hoặc đóng đề thi (`close`).
-  * **Giám sát (`monitor`) và can thiệp ca thi.** Trang báo cáo tải tiến độ khi mở, khi bấm **Làm mới** và sau các thao tác can thiệp. Theo dõi học sinh đang làm bài, số câu đã chọn, thời gian còn lại, số lần vi phạm; hỗ trợ **Cộng thêm giờ (`add-time`)**, **Thu bài cưỡng chế (`force-submit`)**, hoặc **Hủy lượt thi lỗi (`reset`)** để thí sinh thi lại.
+  * **Giám sát (`monitor`) và can thiệp ca thi.** Tab Giám sát poll API nhẹ mỗi 3 giây, chỉ một request đang chờ, dừng khi ẩn tab và cập nhật ngay khi quay lại. Theo dõi số câu server đã nhận, hạn, liên lạc cuối, cảnh báo mới; quá 45 giây im lặng gắn nhãn Chưa nhận tín hiệu. Giữ bảng và giờ cập nhật cuối khi lỗi mạng. Nhật ký giữ sự kiện vừa nộp, cộng giờ, thu bài, giải trình và chuyển máy. Giáo viên phụ trách/admin quyết định cho tiếp tục, thu bài hoặc duyệt chuyển máy với lý do. Thẻ Đã nộp đếm học sinh riêng biệt, số lượt thi hiển thị riêng. Phổ điểm và Item Analysis chỉ tải khi mở tab tương ứng.
+  * **AI rà đề:** Giáo viên bấm Nhờ AI góp ý trên câu import hoặc câu đang sửa trong ngân hàng. Chỉ gửi câu chọn dạng văn bản, đối chiếu bản gốc và chấp nhận từng sửa đổi vào nháp; vẫn phải lưu đề. Hàng đợi database riêng `ai-review`, một tác vụ cùng lúc, giới hạn ngân sách ngày, mặc định tắt tới khi diễn tập đạt. AI sau thi và AI phân tích đề chưa mở trong bản này.
   * **Phân tích chuyên sâu (`report`):** Xem thống kê tổng quan, biểu đồ phổ điểm, phân tích chất lượng từng câu hỏi (Độ khó $p$, Độ phân biệt $D$, tỉ lệ chọn từng phương án nhiễu, gợi ý sư phạm) và **Đồng bộ tự động độ khó thực tế $p$ về Ngân hàng câu hỏi (`sync-difficulty`)**. Xuất bảng điểm kỳ thi ra Excel.
 
 ### 3. Học sinh / Sinh viên (`student`)
@@ -69,8 +70,9 @@ Người dùng có thể yêu cầu liên kết đặt lại mật khẩu dùng 
 * **Lớp học & Kỳ thi:** Tham gia lớp bằng mã lớp (`class_code`), tìm kiếm nhanh đề thi bằng mã phòng thi (`exam_code`), xem danh sách đề thi và lịch sử các lượt làm bài.
 * **Làm bài thi trực tuyến (`ExamRoomPage`):**
   * Chế độ toàn màn hình, đồng hồ đếm ngược đồng bộ theo giờ Server, bảng điều hướng câu hỏi (Question Palette), gắn cờ câu hỏi cần xem lại (`is_flagged`).
-  * Tự động lưu đáp án tạm vào `localStorage` và đồng bộ ngầm lên Server (`sync-answers`).
-  * Giám sát chống gian lận (`tab_switch`, `window_blur`, `exit_fullscreen`, `copy_paste`); tự động đình chỉ và thu bài khi chạm ngưỡng `max_cheat_warnings`.
+  * Lưu nháp `localStorage` theo tài khoản/lượt và đồng bộ phần thay đổi (`sync-answers`); chỉ bỏ thay đổi đã ACK. Heartbeat nhẹ khoảng 15 giây thay cho tải lại toàn đề. Hiện giờ máy chủ đã lưu, số câu chờ gửi và biên nhận mã lượt/giờ nộp.
+  * Bảng giám sát cập nhật hoạt động mỗi 3 giây. Heartbeat chuyển thông báo riêng, quyết định và hạn mới tới phòng thi. Bảng điểm và báo cáo phân biệt tự nộp, thu bài, đình chỉ và lượt hủy. Hệ thống chấm đáp án đã lưu khi thu bài hoặc đình chỉ.
+  * Nhật ký trình duyệt lưu mã sự kiện, giờ phát hiện, giờ máy chủ nhận và cờ tính cảnh báo. Mất tiêu điểm và thu nhỏ cửa sổ là tín hiệu tham khảo. Dấu mờ mã lượt, lớp che khi rời trang và kiểu in dành riêng cho phòng thi giúp hạn chế lộ đề. [Quyền giám thị, chính sách xử lý và hợp đồng API](nang_cap_thi_duoi_100_nguoi_2026_12_11.md)
   * API `report-question` tiếp nhận báo lỗi cho câu thuộc lượt thi. Giao diện đặt nút báo lỗi tại trang kết quả khi được xem chi tiết.
 * **Xem kết quả (`ExamResultPage`):** Xem điểm số, đáp án chi tiết và lời giải theo đúng chính sách `review_mode` (`no_review`, `score_only`, `full_review`, `after_closed`).
 * **Tự ôn tập & Sổ tay câu hỏi sai (`StudentPracticePage`):**
@@ -128,10 +130,11 @@ Người dùng có thể yêu cầu liên kết đặt lại mật khẩu dùng 
   * Kiểm tra trạng thái phát hành, khung giờ `start_time` – `end_time`, quyền thành viên đã duyệt nếu đề được giao cho lớp, mật khẩu phòng thi (`Hash::check`), và giới hạn số lượt thi (`max_attempts`).
   * Nếu học sinh đang có lượt thi `in_progress` chưa hết hạn, hệ thống trả về ngay đề thi đang làm (giữ nguyên thứ tự câu `question_order` và thứ tự đáp án `options_order` đã lưu trong `attempt_answers`) mà không yêu cầu nhập lại mật khẩu.
 * **Bảo toàn nội dung và phương án.** Khi giáo viên phát hành đề cố định qua `ExamController::publish`, hệ thống lưu một bản chụp cho mỗi cặp đề–câu. Với đề ma trận, câu được lưu khi lần đầu được rút cho đề. Khi nhập file và tạo đề cố định, hệ thống lưu bản chụp trong cùng giao dịch xác nhận, sau khi tạo đủ câu và phương án. Với dữ liệu cũ còn thiếu bản chụp, luồng tạo lượt tiếp tục sử dụng cơ chế hiện có. Mỗi lượt giữ bản sao trong `attempt_answers.question_snapshot` để hiển thị, chấm và xem lại. Thứ tự hiển thị và điểm tối đa được lưu riêng cho lượt đó.
-* **Đồng bộ đáp án.** Trình duyệt gửi `base_version` theo từng câu. API đọc khóa chia sẻ trên đề, khóa ghi trên lượt thi và tăng `sync_version` khi dữ liệu thay đổi. Đồng bộ trả các câu xung đột qua `conflicts` cùng trạng thái máy chủ. Nộp bài có xung đột phiên bản trả HTTP 409 để người học đối chiếu. Trường phiên bản là tùy chọn cho client cũ.
+* **Đồng bộ đáp án.** Trình duyệt gửi `base_version` theo từng câu, bắt buộc trên đề mới có `single_writer`; API chỉ đọc các câu gửi lên. Khóa theo thứ tự đề → lượt, tăng `sync_version` khi giá trị thay đổi và `answers_revision` khi ACK. Đồng bộ trả `conflicts`; nộp có xung đột trả HTTP 409 để đối chiếu. Heartbeat chỉ gửi trạng thái lựa chọn/cờ khi revision khác, không trả nội dung đề hay đáp án đúng. Phiên ghi UUID bắt buộc trên đề mới; đề cũ giữ tương thích.
+* **Đóng đề và chấm:** Đóng chỉ ghi `closed_at/status` và commit, khóa nhận đáp án sau mốc đóng. Chấm từng lượt bằng batch upsert trong giao dịch riêng; nộp lặp trả cùng kết quả. Lượt đang mở của đề vừa đóng được lịch nền xử lý tiếp, kể cả lượt gia hạn.
 * **Chính sách xem lại.** Lượt đang làm chỉ nhận đề đã ẩn đáp án. Sau khi kết thúc, `no_review` ẩn điểm và lời giải, `score_only` hiện điểm, `full_review` hiện cả chi tiết. Với `after_closed`, điểm hiện khi nộp và chi tiết mở khi giáo viên đóng đề, hoặc khi đã qua giờ kết thúc chung và không còn lượt đang làm đủ điều kiện được gia hạn. Giáo viên phụ trách và admin có thể xem chi tiết qua báo cáo của đề.
 * **Tự động thu bài quá hạn (`AutoSubmitExpiredAttempts`):**
-  * Lệnh `php artisan attempts:auto-submit` chạy định kỳ mỗi phút trong `routes/console.php`, quét các lượt thi `in_progress` đã quá `expires_at + grace_period_seconds` để chấm điểm tự động và chuyển sang trạng thái `auto_submitted`.
+  * Lệnh `php artisan attempts:auto-submit` mỗi phút, chống chạy chồng, quét nhóm 25 lượt: quá `expires_at + grace_period_seconds`, thuộc đề đã đóng thủ công, hoặc hết khung thi chung mà không gia hạn. Mỗi lượt được khóa và kiểm tra lại trước khi chấm; trạng thái chuyển `auto_submitted`. Giữ hạn riêng của lượt đã gia hạn khi đề chưa đóng thủ công.
 
 ---
 
@@ -374,7 +377,8 @@ entity "cheat_logs" as cheat {
   *id : bigint <<PK>>
   --
   *attempt_id : bigint <<FK>>
-  violation_type : enum('tab_switch','window_blur','exit_fullscreen','copy_paste')
+  violation_type : varchar(32)
+  counted : boolean
   details : varchar(255) <<Nullable>>
   detected_at : datetime
 }
@@ -442,9 +446,9 @@ users ||--o{ decks : "tự ôn tập"
 
 ---
 
-## 2.2. Từ điển dữ liệu cho 20 bảng nghiệp vụ
+## 2.2. Từ điển dữ liệu và phần bổ sung ngày 11/12
 
-Tám bảng hạ tầng còn lại là `personal_access_tokens`, `password_reset_tokens`, `sessions`, `cache`, `cache_locks`, `jobs`, `job_batches` và `failed_jobs`. Tổng cộng có 28 bảng khai báo bằng `Schema::create`. Laravel tự quản lý thêm bảng `migrations`. Các bảng số 19 và 20 dưới đây được đặt cạnh phân hệ tương ứng để giữ số tham chiếu của 18 bảng ban đầu.
+Tám bảng hạ tầng ban đầu là `personal_access_tokens`, `password_reset_tokens`, `sessions`, `cache`, `cache_locks`, `jobs`, `job_batches` và `failed_jobs`. Bản 11/12 thêm `proctor_events`, `ai_question_reviews`, `ai_review_budgets`, tổng 31 bảng khai báo bằng `Schema::create`; Laravel tự quản lý thêm `migrations`. Phần dưới giữ số tham chiếu của các bảng cũ. Từ điển cột mới của exams/exam_attempts/cheat_logs, ba bảng mới, index và sơ đồ quan hệ bổ sung nằm tại [mục 5 tài liệu nâng cấp](nang_cap_thi_duoi_100_nguoi_2026_12_11.md#5-schema-khóa-và-tương-thích-migration).
 
 ### Phân hệ 1: Quản lý Tài khoản, Phân quyền, Lớp học & Cấu hình Hệ thống (6 bảng)
 
@@ -606,7 +610,7 @@ Tám bảng hạ tầng còn lại là `personal_access_tokens`, `password_reset
 | `shuffle_questions`| `BOOLEAN` | `DEFAULT 1` | Đảo thứ tự câu hỏi. |
 | `shuffle_options` | `BOOLEAN` | `DEFAULT 1` | Đảo thứ tự phương án trả lời. |
 | `review_mode` | `ENUM` | `DEFAULT 'after_closed'`| `'no_review'`, `'score_only'`, `'full_review'`, `'after_closed'`. |
-| `max_cheat_warnings`| `INT UNSIGNED` | `DEFAULT 3` | Số lần vi phạm tối đa trước khi bị tự động thu bài. |
+| `max_cheat_warnings`| `INT UNSIGNED` | `DEFAULT 3` | Ngưỡng cần giám thị xem xét với policy mới; tự thu ở ngưỡng với policy cũ. |
 | `access_password` | `VARCHAR(100)` | `NULLABLE` | Mật khẩu vào phòng thi (được băm bằng `Hash::make`, ẩn khỏi JSON trả về, cung cấp thuộc tính ảo `has_password`). |
 | `status` | `ENUM` | `DEFAULT 'draft'` | `'draft'`, `'published'`, `'closed'`. |
 | `created_at` / `updated_at` | `TIMESTAMP` | `NULLABLE` | Timestamps. |
@@ -694,7 +698,8 @@ Tám bảng hạ tầng còn lại là `personal_access_tokens`, `password_reset
 | :--- | :--- | :--- | :--- |
 | `id` | `BIGINT UNSIGNED` | `PK, AUTO_INCREMENT` | Khóa chính. |
 | `attempt_id` | `BIGINT UNSIGNED` | `FK (exam_attempts.id)` | Thuộc lượt làm bài nào (`ON DELETE CASCADE`). |
-| `violation_type` | `ENUM` | `NOT NULL` | `'tab_switch'`, `'window_blur'`, `'exit_fullscreen'`, `'copy_paste'`. |
+| `violation_type` | `VARCHAR(32)` | `NOT NULL` | tab_switch, window_blur, exit_fullscreen, copy_paste, viewport_reduced. |
+| `counted` | `BOOLEAN` | `DEFAULT TRUE` | Tác động của bản ghi lên ngưỡng xử lý tại thời điểm ghi. |
 | `details` | `VARCHAR(255)` | `NULLABLE` | Mô tả chi tiết hành vi vi phạm. |
 | `detected_at` | `DATETIME` | `DEFAULT CURRENT_TIMESTAMP`| Thời điểm phát hiện hành vi. |
 | `created_at` / `updated_at` | `TIMESTAMP` | `NULLABLE` | Thời điểm tạo và cập nhật. |
@@ -1020,7 +1025,7 @@ Laravel liệt kê **116 mục route** bằng `php artisan route:list --path=api
 * `GET|POST /api/admin/subjects`, `GET|PUT|PATCH|DELETE /api/admin/subjects/{subject}` — Quản lý danh mục Môn học.
 * `GET /api/admin/system/classrooms` — Giám sát toàn bộ lớp học trong trường.
 * `POST /api/admin/system/classrooms/{id}/assign-teacher` — Điều chuyển giáo viên phụ trách lớp.
-* `POST /api/admin/system/exams/{id}/emergency-close` — Đóng khẩn cấp kỳ thi và chấm tự động các bài đang thi.
+* `POST /api/admin/system/exams/{id}/emergency-close` — Đóng khẩn cấp, khóa nhận đáp án; lịch nền chấm tiếp theo lượt.
 * `GET /api/admin/system/questions/pending` — Danh sách câu hỏi chờ duyệt lên kho chung.
 * `POST /api/admin/system/questions/{id}/approve` — Phê duyệt câu hỏi vào kho chung.
 * `POST /api/admin/system/questions/{id}/reject` — Từ chối câu hỏi về kho cá nhân.
@@ -1054,8 +1059,10 @@ Laravel liệt kê **116 mục route** bằng `php artisan route:list --path=api
 * `GET /api/teacher/exams/{id}/attempts` & `GET /api/teacher/exams/{id}/attempts/{attemptId}` — Danh sách lượt thi và chi tiết bài làm + log vi phạm.
 * `POST /api/teacher/exams/{id}/attempts/{attemptId}/add-time` — Cộng thêm giờ làm bài cho thí sinh đang thi.
 * `POST /api/teacher/exams/{id}/attempts/{attemptId}/force-submit` — Thu bài cưỡng chế.
+* `POST /api/teacher/exams/{id}/attempts/{attemptId}/proctor-decision` — Quyết định continue/collect/approve_transfer/reject_transfer với lý do bắt buộc, có nhật ký actor và thời điểm.
 * `DELETE /api/teacher/exams/{id}/attempts/{attemptId}/reset` — Hủy lượt thi lỗi để thí sinh làm lại.
-* `GET /api/teacher/exams/{id}/monitor` — Trả trạng thái các lượt đang làm tại thời điểm yêu cầu.
+* `GET /api/teacher/exams/{id}/monitor` — Mảng tương thích; thêm `?version=2` để nhận attempts, 50 events gần nhất, số học sinh/lượt đã nộp và giờ server.
+* `GET /api/teacher/ai-reviews/config`, `POST /api/teacher/ai-reviews`, `GET /api/teacher/ai-reviews/{id}`, `POST /api/teacher/ai-reviews/{id}/feedback` — Rà câu giáo viên chọn, hàng đợi riêng và theo dõi gợi ý chấp nhận; mặc định tắt, kiểm tra chủ yêu cầu.
 * `GET /api/teacher/exams/{id}/export` — Xuất bảng điểm kỳ thi ra Excel.
 
 ### 4. Phân hệ Học sinh (`/api/student/*` – Middleware `role:student`)
@@ -1064,6 +1071,9 @@ Laravel liệt kê **116 mục route** bằng `php artisan route:list --path=api
 * `GET /api/student/classrooms/{id}/exams`, `GET /api/student/exams`, `POST /api/student/exams/find-by-code` — Tra cứu danh sách đề thi.
 * `POST /api/student/exams/{id}/start` — Bắt đầu hoặc tiếp tục lượt làm bài.
 * `GET /api/student/attempts/{id}` — Lấy dữ liệu đề thi đang làm hoặc kết quả sau khi nộp.
+* `POST /api/student/attempts/{id}/heartbeat` — Giờ server/hạn/trạng thái/revision; thêm lựa chọn/cờ nếu revision khác. Không tải lại nội dung đề định kỳ.
+* `POST /api/student/attempts/{id}/request-transfer` — Máy mới gửi UUID để xin giám thị duyệt chuyển quyền ghi.
+* `POST /api/student/attempts/{id}/explanation` — Chủ lượt gửi giải trình gắn với nhật ký ca thi.
 * `PUT /api/student/attempts/{id}/sync-answers` — Auto-save đồng bộ đáp án và cờ đánh dấu.
 * `POST /api/student/attempts/{id}/cheat-log` — Ghi nhận vi phạm quy chế thi.
 * `POST /api/student/attempts/{id}/submit` — Nộp bài và chấm điểm tự động.
@@ -1112,7 +1122,7 @@ Laravel liệt kê **116 mục route** bằng `php artisan route:list --path=api
 
 | Hạng mục | Thiết kế ban đầu (`t_i_li_u_thi_t_k_h_th_ng_thi_tr_c_nghi_m.md`) | Hiện trạng triển khai thực tế (`tai_lieu_thiet_ke_he_thong_cap_nhat.md`) |
 | :--- | :--- | :--- |
-| **Số lượng bảng CSDL** | 15 bảng. | **20 bảng nghiệp vụ**. Năm bảng bổ sung là `question_feedbacks`, `student_practice_decks`, `system_settings`, `account_email_codes` và `exam_question_snapshots`. |
+| **Số lượng bảng CSDL** | 15 bảng. | 31 bảng qua migrations gồm hạ tầng. Ngoài các bảng bổ sung trước đây, bản 11/12 thêm `proctor_events`, `ai_question_reviews`, `ai_review_budgets`; xem từ điển bổ sung trong tài liệu nâng cấp. |
 | **Bóc tách Word/PDF** | Bóc tách 1 lần, duyệt trực tiếp trên React State rồi lưu ngay. | Hỗ trợ chuyển đổi công thức toán Word OMML (`m:oMath`) sang LaTeX (`OmmlToLatexConverter`); đọc bảng đáp án Word ngang/dọc; tự động xử lý ảnh neo đầu dòng tiêu đề câu hỏi và đoạn dẫn/ảnh ngữ cảnh dùng chung; giao diện **Split-Screen đồng bộ hai chiều thời gian thực** (Thẻ câu hỏi + trình soạn thảo CodeMirror 6 + `Drawer` xem file gốc); hỗ trợ **lưu nháp (`draft_data`)** nhiều lần và giữ số trang PDF (`source_page`). |
 | **Ngân hàng câu hỏi** | Kho câu hỏi chung một cấp độ hiển thị. | **Ngân hàng 2 tầng**: Kho cá nhân (`private`) và Kho chung toàn trường (`public`) có quy trình đề xuất (`pending_public`) và Admin kiểm duyệt; hỗ trợ gắn `tags`, nhân bản, sửa/xóa hàng loạt. |
 | **Thuật toán Ma trận đề** | Rút ngẫu nhiên từng dòng theo `category_id` và `difficulty`. | Hỗ trợ rút đệ quy cả danh mục con (`getAllDescendantIds()`); **ưu tiên rút từ nhánh hẹp/ít câu trước (`orderedRows`)** để chống xung đột và trùng câu hỏi khi ma trận có cả chương cha và bài con. |

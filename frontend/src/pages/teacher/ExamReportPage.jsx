@@ -7,6 +7,7 @@ import {
   Col,
   Button,
   Input,
+  InputNumber,
   Space,
   Progress,
   Modal,
@@ -39,6 +40,7 @@ import {
 } from 'recharts';
 import { chartTooltipProps } from '../../theme/chartStyle';
 import api from '../../api/client';
+import { activityLabel, decisionLabel as proctorEventLabel } from '../../utils/examActivity';
 import MathContent from '../../components/MathContent';
 import RecordTable from '../../components/ui/RecordTable';
 import PageHeader from '../../components/PageHeader';
@@ -51,6 +53,7 @@ const ATTEMPT_STATUS_META = {
   auto_submitted: { label: 'Hết giờ tự nộp', cls: 'app-pill--amber' },
   violated: { label: 'Đình chỉ vi phạm', cls: 'app-pill--red' },
   in_progress: { label: 'Đang làm bài', cls: 'app-pill--blue' },
+  cancelled: { label: 'Đã hủy', cls: 'app-pill--slate' },
 };
 
 export default function ExamReportPage() {
@@ -66,7 +69,6 @@ export default function ExamReportPage() {
   const [actionAttemptId, setActionAttemptId] = useState(null);
 
   const [overview, setOverview] = useState(null);
-  const [updatedAt, setUpdatedAt] = useState(null);
   const [distribution, setDistribution] = useState([]);
   const [itemAnalysis, setItemAnalysis] = useState([]);
   const [attempts, setAttempts] = useState([]);
@@ -78,8 +80,27 @@ export default function ExamReportPage() {
   const [attemptStatusFilter, setAttemptStatusFilter] = useState('');
   const attemptsRequestRef = useRef(0);
   const [liveMonitor, setLiveMonitor] = useState([]);
+  const [monitorEvents, setMonitorEvents] = useState([]);
+  const [monitorError, setMonitorError] = useState('');
+  const [monitorUpdatedAt, setMonitorUpdatedAt] = useState(null);
+  const [monitorCounts, setMonitorCounts] = useState({ students: 0, attempts: 0 });
+  const monitorInFlightRef = useRef(false);
+  const [decision, setDecision] = useState(null);
+  const [decisionReason, setDecisionReason] = useState('');
 
   const [selectedAttempt, setSelectedAttempt] = useState(null);
+  const timeline = [
+    ...(selectedAttempt?.cheat_logs || []).map((log) => ({
+      key: 'activity-' + log.id, at: log.detected_at, label: activityLabel(log.violation_type),
+      note: [log.counted ? 'Tính cảnh báo' : 'Tham khảo', log.details,
+        log.client_detected_at && 'Thiết bị ghi lúc ' + new Date(log.client_detected_at).toLocaleString('vi-VN')].filter(Boolean).join(' · '),
+    })),
+    ...(selectedAttempt?.proctor_events || []).map((event) => ({
+      key: 'decision-' + event.id, at: event.created_at, label: proctorEventLabel(event.type),
+      note: [event.actor_id ? 'Người thực hiện #' + event.actor_id : 'Hệ thống', event.details,
+        event.type === 'reminder' && (event.read_at ? 'Đã đọc lúc ' + new Date(event.read_at).toLocaleString('vi-VN') : 'Chưa xác nhận đọc')].filter(Boolean).join(' · '),
+    })),
+  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   const [detailLoading, setDetailLoading] = useState(false);
 
   const fetchAttempts = useCallback(
@@ -119,21 +140,56 @@ export default function ExamReportPage() {
     [id, attemptsPagination.pageSize, debouncedAttemptSearch, attemptStatusFilter],
   );
 
+  const fetchMonitor = useCallback(async (signal) => {
+    if (monitorInFlightRef.current) return;
+    monitorInFlightRef.current = true;
+    try {
+      const { data } = await api.get(`/teacher/exams/${id}/monitor`, { params: { version: 2 }, signal, timeout: 4000 });
+      if (signal?.aborted) return;
+      setLiveMonitor(data.attempts || []);
+      setMonitorEvents(data.events || []);
+      setMonitorCounts({ students: data.completed_students_count, attempts: data.completed_attempts_count });
+      setMonitorUpdatedAt(new Date(data.server_time));
+      setMonitorError('');
+    } catch (error) {
+      if (!signal?.aborted) setMonitorError(error.response?.data?.message || 'Mất kết nối với máy chủ. Đang giữ dữ liệu lần cập nhật cuối.');
+    } finally {
+      monitorInFlightRef.current = false;
+    }
+  }, [id]);
+
+  useEffect(() => {
+    if (activeTab !== '4') return;
+    let controller = new AbortController();
+    const poll = () => { if (!document.hidden) void fetchMonitor(controller.signal); };
+    const visibility = () => {
+      if (document.hidden) controller.abort();
+      else { controller = new AbortController(); poll(); }
+    };
+    const initial = setTimeout(poll, 0);
+    const timer = setInterval(poll, 3000);
+    document.addEventListener('visibilitychange', visibility);
+    window.addEventListener('online', poll);
+    return () => {
+      controller.abort();
+      clearTimeout(initial);
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('online', poll);
+    };
+  }, [activeTab, fetchMonitor]);
+
   const fetchData = useCallback(async () => {
     setLoading(true);
     setErrorMsg('');
     try {
-      const [overRes, distRes, itemRes, liveRes] = await Promise.all([
-        api.get(`/teacher/exams/${id}/report/overview`),
-        api.get(`/teacher/exams/${id}/report/distribution`),
-        api.get(`/teacher/exams/${id}/report/items`),
-        api.get(`/teacher/exams/${id}/monitor`),
-      ]);
+      const requests = [api.get(`/teacher/exams/${id}/report/overview`)];
+      if (activeTab === '1') requests.push(api.get(`/teacher/exams/${id}/report/distribution`));
+      if (activeTab === '2') requests.push(api.get(`/teacher/exams/${id}/report/items`));
+      const [overRes, tabRes] = await Promise.all(requests);
       setOverview(overRes.data);
-      setDistribution(distRes.data || []);
-      setItemAnalysis(itemRes.data || []);
-      setLiveMonitor(liveRes.data || []);
-      setUpdatedAt(new Date());
+      if (activeTab === '1') setDistribution(tabRes.data || []);
+      if (activeTab === '2') setItemAnalysis(tabRes.data || []);
     } catch (err) {
       const msg = err.response?.data?.message || 'Không thể tải dữ liệu thống kê kỳ thi.';
       setErrorMsg(msg);
@@ -141,7 +197,7 @@ export default function ExamReportPage() {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, activeTab]);
 
   useEffect(() => {
     const load = setTimeout(() => {
@@ -151,16 +207,18 @@ export default function ExamReportPage() {
   }, [fetchData]);
 
   useEffect(() => {
+    if (activeTab !== '3') return;
     const loadAttempts = setTimeout(() => {
       fetchAttempts(1, attemptsPagination.pageSize, debouncedAttemptSearch, attemptStatusFilter);
     }, 0);
     return () => clearTimeout(loadAttempts);
-  }, [fetchAttempts, attemptsPagination.pageSize, debouncedAttemptSearch, attemptStatusFilter]);
+  }, [fetchAttempts, attemptsPagination.pageSize, debouncedAttemptSearch, attemptStatusFilter, activeTab]);
 
   const refreshAllReportData = useCallback(() => {
     fetchData();
-    fetchAttempts(attemptsPagination.current, attemptsPagination.pageSize);
-  }, [fetchData, fetchAttempts, attemptsPagination]);
+    if (activeTab === '3') fetchAttempts(attemptsPagination.current, attemptsPagination.pageSize);
+    if (activeTab === '4') void fetchMonitor();
+  }, [fetchData, fetchAttempts, attemptsPagination, activeTab, fetchMonitor]);
 
   const exam = overview?.exam;
   const stats = overview?.overview;
@@ -200,35 +258,16 @@ export default function ExamReportPage() {
     }
   };
 
-  const handleAddTime = async (attemptId, minutes) => {
-    setActionAttemptId(attemptId);
-    try {
-      const res = await api.post(`/teacher/exams/${id}/attempts/${attemptId}/add-time`, {
-        minutes,
-      });
-      message.success(res.data.message);
-      refreshAllReportData();
-    } catch (err) {
-      message.error(err.response?.data?.message || 'Không thể cộng thêm giờ.');
-    } finally {
-      setActionAttemptId(null);
-    }
+  const openDecision = (row, action) => {
+    setDecisionReason('');
+    setDecision({ attemptId: row.attempt_id ?? row.id, name: row.full_name ?? row.student?.full_name,
+      action, requestId: crypto.randomUUID(), minutes: 5 });
   };
 
-  const handleForceSubmit = async (attemptId, asViolated = false) => {
-    setActionAttemptId(attemptId);
-    try {
-      const res = await api.post(`/teacher/exams/${id}/attempts/${attemptId}/force-submit`, {
-        as_violated: asViolated,
-      });
-      message.success(res.data.message);
-      refreshAllReportData();
-    } catch (err) {
-      message.error(err.response?.data?.message || 'Không thể thu bài.');
-    } finally {
-      setActionAttemptId(null);
-    }
-  };
+  const endAttemptButtons = (row) => <>
+    <Button size="small" onClick={() => openDecision(row, 'collected')}>Thu bài</Button>
+    <Button size="small" danger onClick={() => openDecision(row, 'suspended')}>Đình chỉ</Button>
+  </>;
 
   const handleResetAttempt = async (attemptId) => {
     setActionAttemptId(attemptId);
@@ -303,8 +342,8 @@ export default function ExamReportPage() {
       dataIndex: 'total_score',
       key: 'score',
       width: 110,
-      render: (s) =>
-        s !== null && s !== undefined ? (
+      render: (s, r) =>
+        !r.cancelled_at && s != null ? (
           <strong style={{ fontSize: 15, color: 'var(--brand-primary)' }}>
             {Number(s).toFixed(2)}
           </strong>
@@ -316,7 +355,7 @@ export default function ExamReportPage() {
       title: 'Số câu đúng',
       key: 'correct',
       width: 120,
-      render: (_, r) => `${r.correct_count} / ${r.total_questions}`,
+      render: (_, r) => r.cancelled_at ? '—' : `${r.correct_count} / ${r.total_questions}`,
     },
     {
       title: 'Vi phạm quy chế',
@@ -334,17 +373,17 @@ export default function ExamReportPage() {
       dataIndex: 'status',
       key: 'status',
       width: 145,
-      render: (st) => {
-        const s = ATTEMPT_STATUS_META[st] || { label: st, cls: 'app-pill--slate' };
-        return <span className={`app-pill ${s.cls}`}>{s.label}</span>;
+      render: (st, r) => {
+        const s = ATTEMPT_STATUS_META[r.cancelled_at ? 'cancelled' : st] || { label: st, cls: 'app-pill--slate' };
+        return <span className={`app-pill ${s.cls}`}>{!r.cancelled_at && r.intervention ? proctorEventLabel(r.intervention.action) : s.label}</span>;
       },
     },
     {
-      title: 'Thời gian nộp',
+      title: 'Thời điểm nộp / hủy',
       dataIndex: 'submitted_at',
       key: 'submitted_at',
       width: 175,
-      render: (t) => (t ? new Date(t).toLocaleString('vi-VN') : '—'),
+      render: (t, r) => r.cancelled_at || t ? new Date(r.cancelled_at || t).toLocaleString('vi-VN') : '—',
     },
     {
       title: 'Thao tác',
@@ -352,7 +391,7 @@ export default function ExamReportPage() {
       width: 230,
       align: 'right',
       render: (_, r) => (
-        <Space size={6}>
+        <Space wrap size={6}>
           <Button
             size="small"
             className="pill-btn pill-btn--blue"
@@ -361,8 +400,10 @@ export default function ExamReportPage() {
           >
             Xem bài làm
           </Button>
-          <Popconfirm
-            title="Hủy lượt thi này để thí sinh được vào làm lại từ đầu?"
+          {!r.cancelled_at && r.status === 'in_progress' && endAttemptButtons(r)}
+          {!r.cancelled_at && <Popconfirm
+            title="Hủy lượt này để thí sinh có thể làm lại?"
+            description="Bài làm và nhật ký được giữ trong lịch sử. Lượt đã hủy không tính điểm."
             onConfirm={() => handleResetAttempt(r.id)}
             okText="Cho thi lại"
             cancelText="Hủy"
@@ -374,7 +415,7 @@ export default function ExamReportPage() {
             >
               Cho thi lại
             </Button>
-          </Popconfirm>
+          </Popconfirm>}
         </Space>
       ),
     },
@@ -521,7 +562,7 @@ export default function ExamReportPage() {
             children: (
               <div>
                 <Row className="kttn-kpis" gutter={[14, 14]}>
-                  <Col xs={12} lg={6}><StatCard value={(stats?.completed_count || 0) + '/' + (stats?.total_assigned_students || 0)} label="Đã nộp" sub={liveMonitor.length + ' đang làm'} /></Col>
+                  <Col xs={12} lg={6}><StatCard value={(stats?.completed_students_count || 0) + '/' + (stats?.total_assigned_students || 0)} label="Đã nộp" sub={(stats?.completed_count || 0) + ' lượt thi, ' + (stats?.in_progress_count || 0) + ' đang làm'} /></Col>
                   <Col xs={12} lg={6}><StatCard value={Number(stats?.avg_score || 0).toFixed(2)} label="Điểm trung bình" sub={'Trung vị ' + Number(stats?.median_score || 0).toFixed(2)} /></Col>
                   <Col xs={12} lg={6}><StatCard value={Number(stats?.max_score || 0).toFixed(2) + ' / ' + Number(stats?.min_score || 0).toFixed(2)}
                     label="Cao nhất / Thấp nhất" sub={'Thang ' + (exam?.total_score_scale || 10)} /></Col>
@@ -670,6 +711,7 @@ export default function ExamReportPage() {
                         { label: 'Tất cả trạng thái', value: '' },
                         { label: 'Đã nộp bài', value: 'submitted' },
                         { label: 'Hết giờ tự nộp', value: 'auto_submitted' },
+                        { label: 'Đã hủy', value: 'cancelled' },
                         { label: 'Đình chỉ vi phạm', value: 'violated' },
                         { label: 'Đang làm bài', value: 'in_progress' },
                       ]}
@@ -712,13 +754,16 @@ export default function ExamReportPage() {
             key: '4',
             label: `Giám sát trực tiếp (${liveMonitor.length})`,
             children: (
+              <div>
+              {monitorError && <Alert role="status" type="warning" showIcon title={monitorError} style={{ marginBottom: 12 }} />}
+              <p>Đã nộp: <strong>{monitorCounts.students} học sinh</strong> · {monitorCounts.attempts} lượt thi. Tự cập nhật mỗi 3 giây khi tab đang hiển thị.</p>
               <Card
                 className="app-card"
                 variant="borderless"
                 title={`Thí sinh đang làm bài (${liveMonitor.length})`}
                 extra={
-                  <Space wrap>{updatedAt && <time dateTime={updatedAt.toISOString()}>Cập nhật lúc {updatedAt.toLocaleTimeString('vi-VN')}</time>}
-                  <Button icon={<ReloadOutlined />} loading={loading} onClick={fetchData}>
+                  <Space wrap>{monitorUpdatedAt && <time dateTime={monitorUpdatedAt.toISOString()}>Máy chủ cập nhật lúc {monitorUpdatedAt.toLocaleTimeString('vi-VN')}</time>}
+                  <Button icon={<ReloadOutlined />} onClick={() => void fetchMonitor()}>
                     Làm mới
                   </Button></Space>
                 }
@@ -752,7 +797,7 @@ export default function ExamReportPage() {
                           </span>
                           <div>
                             <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
-                              {name}
+                              <Button type="link" size="small" onClick={() => handleViewAttemptDetail(r.attempt_id)}>{name}</Button>
                             </div>
                             <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                               {r.student_code}
@@ -762,7 +807,7 @@ export default function ExamReportPage() {
                       ),
                     },
                     {
-                      title: 'Tiến độ làm bài',
+                      title: 'Đáp án đã lưu',
                       render: (_, r) => (
                         <div style={{ width: 150 }}>
                           <div style={{ fontSize: 12, marginBottom: 2 }}>
@@ -799,68 +844,68 @@ export default function ExamReportPage() {
                       ),
                     },
                     {
+                      title: 'Kết nối / cảnh báo mới',
+                      render: (_, row) => <Space orientation="vertical" size={4}>
+                        <span className={`app-pill ${row.connection_stale ? 'app-pill--amber' : 'app-pill--green'}`}>{row.connection_stale ? 'Chưa nhận tín hiệu' : 'Đang kết nối'}</span>
+                        <span>{row.last_seen_at ? new Date(row.last_seen_at).toLocaleTimeString('vi-VN') : 'Chưa có liên lạc'}</span>
+                        {row.needs_review_at && <strong className="kttn-text-danger">Cần xem xét từ {new Date(row.needs_review_at).toLocaleTimeString('vi-VN')}</strong>}
+                        {row.latest_warning_at && <span>{activityLabel(row.latest_activity_type) || 'Hoạt động'} · {new Date(row.latest_warning_at).toLocaleTimeString('vi-VN')}</span>}
+                        {row.transfer_requested && <strong>Chờ chuyển máy</strong>}
+                      </Space>,
+                    },
+                    {
                       title: 'Can thiệp phòng thi',
                       key: 'proctor_actions',
                       align: 'right',
-                      render: (_, r) => {
-                        const isBusy = actionAttemptId === r.attempt_id;
-                        return (
-                          <Space wrap size={6}>
-                            <Button
-                              size="small"
-                              className="pill-btn pill-btn--blue"
-                              loading={isBusy}
-                              onClick={() => handleAddTime(r.attempt_id, 5)}
-                            >
-                              +5 phút
-                            </Button>
-                            <Button
-                              size="small"
-                              className="pill-btn pill-btn--blue"
-                              loading={isBusy}
-                              onClick={() => handleAddTime(r.attempt_id, 10)}
-                            >
-                              +10 phút
-                            </Button>
-                            <Popconfirm
-                              title="Thu bài cưỡng chế và chấm điểm ngay cho thí sinh này?"
-                              onConfirm={() => handleForceSubmit(r.attempt_id, false)}
-                              okText="Thu bài"
-                              cancelText="Hủy"
-                            >
-                              <Button
-                                size="small"
-                                className="pill-btn pill-btn--amber"
-                                disabled={isBusy}
-                              >
-                                Thu bài
-                              </Button>
-                            </Popconfirm>
-                            <Popconfirm
-                              title="Đình chỉ bài thi do vi phạm quy chế?"
-                              onConfirm={() => handleForceSubmit(r.attempt_id, true)}
-                              okText="Đình chỉ"
-                              cancelText="Hủy"
-                            >
-                              <Button
-                                size="small"
-                                className="pill-btn pill-btn--red"
-                                disabled={isBusy}
-                              >
-                                Đình chỉ
-                              </Button>
-                            </Popconfirm>
-                          </Space>
-                        );
-                      },
+                      render: (_, row) => (
+                        <Space wrap size={6}>
+                          <Button onClick={() => handleViewAttemptDetail(row.attempt_id)}>Nhật ký</Button>
+                          <Button onClick={() => openDecision(row, 'reminder')}>Nhắc nhở</Button>
+                          <Button onClick={() => openDecision(row, 'time_added')}>Cộng giờ</Button>
+                          {row.needs_review_at && <Button onClick={() => openDecision(row, 'continue')}>Cho tiếp tục</Button>}
+                          {row.transfer_requested && <>
+                            <Button onClick={() => openDecision(row, 'approve_transfer')}>Duyệt chuyển máy</Button>
+                            <Button onClick={() => openDecision(row, 'reject_transfer')}>Từ chối chuyển</Button>
+                          </>}
+                          {endAttemptButtons(row)}
+                        </Space>
+                      ),
                     },
                   ]}
                 />
               </Card>
+              <Card className="app-card" title="Diễn biến gần đây" style={{ marginTop: 16 }}>
+                {monitorEvents.length ? <ul>{monitorEvents.map((event) => <li key={event.id}>
+                  {new Date(event.created_at).toLocaleTimeString('vi-VN')} · {event.full_name} · {proctorEventLabel(event.type)}{event.actor_name ? ` · ${event.actor_name}` : ''}{event.details ? `: ${event.details}` : ''}{event.type === 'reminder' && (event.read_at ? ' · Đã đọc lúc ' + new Date(event.read_at).toLocaleTimeString('vi-VN') : ' · Chưa xác nhận đọc')}
+                </li>)}</ul> : <Empty description="Chưa có sự kiện" image={Empty.PRESENTED_IMAGE_SIMPLE} />}
+              </Card>
+              </div>
             ),
           },
         ]}
       />
+
+      <Modal title={proctorEventLabel(decision?.action)} open={Boolean(decision)} onCancel={() => { if (actionAttemptId === null) setDecision(null); }} okText="Xác nhận"
+        confirmLoading={actionAttemptId !== null} okButtonProps={{ disabled: decision?.action === 'time_added' ? !Number.isInteger(decision.minutes) || decision.minutes < 1 || decision.minutes > 60 : !decisionReason.trim() }} onOk={async () => {
+          setActionAttemptId(decision.attemptId);
+          try {
+            const base = `/teacher/exams/${id}/attempts/${decision.attemptId}`;
+            if (decision.action === 'time_added') await api.post(base + '/add-time', { minutes: decision.minutes, request_id: decision.requestId });
+            else await api.post(base + '/proctor-decision', { action: decision.action, reason: decisionReason.trim(), request_id: decision.requestId });
+            message.success('Đã ghi nhận quyết định.');
+            setDecision(null);
+            refreshAllReportData();
+          } catch (error) { message.error(error.response?.data?.message || 'Không thể thực hiện quyết định.'); }
+          finally { setActionAttemptId(null); }
+        }}>
+        <p><strong>{decision?.name}</strong> · Lượt thi #{decision?.attemptId}</p>
+        {['collected', 'suspended'].includes(decision?.action) && <p>Lượt thi sẽ kết thúc ngay. Điểm được tính từ các đáp án máy chủ đã lưu.</p>}
+        {decision?.action === 'time_added' ? <><label htmlFor="extra-minutes">Số phút cộng thêm (1–60)</label>{' '}
+          <InputNumber id="extra-minutes" min={1} max={60} precision={0} value={decision.minutes}
+            onChange={(minutes) => setDecision({ ...decision, minutes })} /></> : <>
+        <label htmlFor="proctor-reason">{decision?.action === 'reminder' ? 'Lời nhắc riêng cho sinh viên' : 'Lý do hiển thị cho sinh viên'}</label>
+        <Input.TextArea id="proctor-reason" value={decisionReason} maxLength={2000} onChange={(event) => setDecisionReason(event.target.value)} /></>}
+      </Modal>
 
       <Modal
         title={
@@ -914,7 +959,7 @@ export default function ExamReportPage() {
                   icon={<ClockCircleOutlined />}
                   tone="purple"
                   value={
-                    (ATTEMPT_STATUS_META[selectedAttempt.status] || {}).label ||
+                    (selectedAttempt.status !== 'cancelled' && selectedAttempt.intervention && proctorEventLabel(selectedAttempt.intervention.action)) || (ATTEMPT_STATUS_META[selectedAttempt.status] || {}).label ||
                     selectedAttempt.status
                   }
                   label="Trạng thái"
@@ -922,26 +967,13 @@ export default function ExamReportPage() {
               </Col>
             </Row>
 
-            {selectedAttempt.cheat_logs && selectedAttempt.cheat_logs.length > 0 && (
-              <Alert
-                type="warning"
-                showIcon
-                title={`Lịch sử ghi nhận vi phạm (${selectedAttempt.cheat_logs.length} lần)`}
-                description={
-                  <ul style={{ margin: 0, paddingLeft: 16 }}>
-                    {selectedAttempt.cheat_logs.map((log) => (
-                      <li key={log.id}>
-                        {new Date(log.detected_at).toLocaleTimeString('vi-VN')}: Hành vi [
-                        <strong>{log.violation_type}</strong>] –{' '}
-                        {log.details || 'Rời màn hình thi'}
-                      </li>
-                    ))}
-                  </ul>
-                }
-                style={{ marginBottom: 16 }}
-              />
-            )}
-
+            {timeline.length > 0 && <section aria-label="Nhật ký lượt thi">
+              <h4>Nhật ký lượt thi</h4>
+              <ol>{timeline.map((item) => <li key={item.key}>
+                <time dateTime={item.at}>{new Date(item.at).toLocaleString('vi-VN')}</time>
+                {' · '}<strong>{item.label}</strong>{' · '}{item.note}
+              </li>)}</ol>
+            </section>}
             <h4 style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 12 }}>
               Chi tiết bài làm từng câu
             </h4>

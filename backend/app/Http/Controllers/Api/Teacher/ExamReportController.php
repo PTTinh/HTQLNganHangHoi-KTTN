@@ -8,7 +8,9 @@ use App\Exports\ExamScoresExport;
 use App\Http\Controllers\Controller;
 use App\Models\Exam;
 use App\Models\ExamAttempt;
+use App\Models\ProctorEvent;
 use App\Models\Question;
+use App\Models\User;
 use App\Services\GradingService;
 use App\Services\StatisticsService;
 use Illuminate\Http\JsonResponse;
@@ -66,11 +68,15 @@ class ExamReportController extends Controller
         $exam = Exam::findOrFail($id);
         $this->authorizeExamAccess($request, $exam);
 
-        $query = ExamAttempt::with(['student:id,full_name,student_code,email'])
+        $query = ExamAttempt::with(['student:id,full_name,student_code,email', 'terminalDecision'])
             ->where('exam_id', $exam->id);
 
         if ($status = $request->input('status')) {
-            $query->where('status', $status);
+            if ($status === 'cancelled') {
+                $query->whereNotNull('cancelled_at');
+            } else {
+                $query->notCancelled()->where('status', $status);
+            }
         }
 
         if ($search = $request->input('search')) {
@@ -88,6 +94,11 @@ class ExamReportController extends Controller
             ->orderBy('id', 'desc')
             ->paginate($perPage);
 
+        $attempts->getCollection()->each(function ($attempt) {
+            $attempt->intervention = $attempt->interventionReceipt();
+            $attempt->unsetRelation('terminalDecision');
+        });
+
         return response()->json($attempts);
     }
 
@@ -103,6 +114,8 @@ class ExamReportController extends Controller
         $result = $this->gradingService->formatReviewResult($attempt, true);
         $result['student'] = $attempt->student;
         $result['cheat_logs'] = $attempt->cheatLogs;
+        $result['proctor_events'] = $attempt->proctorEvents()->orderBy('id')->get();
+        $result['needs_review_at'] = $attempt->needs_review_at;
 
         return response()->json($result);
     }
@@ -114,15 +127,20 @@ class ExamReportController extends Controller
 
         $validated = $request->validate([
             'minutes' => 'required|integer|min:1|max:60',
+            'request_id' => 'nullable|uuid',
         ]);
 
-        return DB::transaction(function () use ($examId, $attemptId, $validated) {
+        return DB::transaction(function () use ($examId, $attemptId, $validated, $request) {
             $lockedExam = Exam::whereKey($examId)->sharedLock()->firstOrFail();
             if ($lockedExam->status === 'closed') {
                 return response()->json(['message' => 'Không thể cộng thêm giờ khi kỳ thi đã đóng.'], 422);
             }
 
             $attempt = ExamAttempt::where('exam_id', $examId)->lockForUpdate()->findOrFail($attemptId);
+
+            if ($this->wasApplied($attempt, $request, 'time_added')) {
+                return response()->json(['message' => 'Đã cộng giờ trước đó.', 'remaining_seconds' => $attempt->remainingSeconds()]);
+            }
 
             if (! $attempt->isInProgress()) {
                 return response()->json(['message' => 'Lượt thi không còn trong trạng thái đang làm bài.'], 422);
@@ -139,6 +157,7 @@ class ExamReportController extends Controller
                 'expires_at' => $baseTime->copy()->addMinutes((int) $validated['minutes']),
                 'is_time_extended' => true,
             ]);
+            ProctorEvent::create(['attempt_id' => $attemptId, 'actor_id' => $request->user()->id, 'type' => 'time_added', 'request_id' => $request->input('request_id'), 'public_message' => 'Được cộng '.$validated['minutes'].' phút.', 'details' => '+'.$validated['minutes'].' phút']);
 
             return response()->json([
                 'message' => "Đã cộng thêm {$validated['minutes']} phút cho thí sinh.",
@@ -152,52 +171,102 @@ class ExamReportController extends Controller
         $exam = Exam::findOrFail($examId);
         $this->authorizeExamAccess($request, $exam);
 
-        $attempt = ExamAttempt::where('exam_id', $examId)->findOrFail($attemptId);
+        $request->validate(['reason' => ($exam->violation_policy === 'proctor_review' ? 'required' : 'nullable').'|string|max:2000', 'request_id' => 'nullable|uuid']);
 
-        if (! $attempt->isInProgress()) {
-            return response()->json(['message' => 'Lượt thi đã được nộp trước đó.'], 422);
-        }
-
-        $status = $request->boolean('as_violated')
-            ? AttemptStatus::Violated->value
-            : AttemptStatus::Submitted->value;
-
-        $graded = $this->gradingService->grade($attempt, $status);
-
-        return response()->json([
-            'message' => 'Đã thu bài cưỡng chế và chấm điểm thành công.',
-            'attempt' => $graded,
-        ]);
+        return $this->applyDecision($request, $examId, $attemptId, $request->boolean('as_violated') ? 'suspended' : 'collected', false);
     }
 
-    /**
-     * Cancel a faulty attempt so the student can retake the exam (attempt answers & cheat logs cascade).
-     */
+    public function proctorDecision(Request $request, int $examId, int $attemptId): JsonResponse
+    {
+        $this->authorizeExamAccess($request, Exam::findOrFail($examId));
+        $input = $request->validate([
+            'action' => 'required|in:continue,collect,collected,suspended,reminder,approve_transfer,reject_transfer',
+            'reason' => 'required|string|max:2000',
+            'request_id' => 'required_if:action,reminder|nullable|uuid',
+        ]);
+
+        // The historical collect command always ended the attempt as violated.
+        return $this->applyDecision($request, $examId, $attemptId, $input['action'] === 'collect' ? 'suspended' : $input['action'], in_array($input['action'], ['reminder', 'collected', 'suspended'], true) || ($request->filled('request_id') && $input['action'] !== 'collect'));
+    }
+
+    private function wasApplied(ExamAttempt $attempt, Request $request, string $action): bool
+    {
+        if (! $request->filled('request_id')) {
+            return false;
+        }
+        $event = $attempt->proctorEvents()->where('request_id', $request->input('request_id'))->first();
+        if ($event) {
+            $details = $action === 'time_added' ? '+'.$request->integer('minutes').' phút' : $request->input('reason');
+            abort_unless(
+                $event->actor_id === $request->user()->id && $event->type === $action && $event->details === $details,
+                409, 'Mã yêu cầu đã được sử dụng. Hãy mở lại thao tác để gửi nội dung mới.'
+            );
+        }
+
+        return $event !== null;
+    }
+
+    private function applyDecision(Request $request, int $examId, int $attemptId, string $action, bool $public): JsonResponse
+    {
+        return DB::transaction(function () use ($request, $examId, $attemptId, $action, $public) {
+            $exam = Exam::whereKey($examId)->sharedLock()->firstOrFail();
+            $attempt = $exam->attempts()->lockForUpdate()->findOrFail($attemptId)->setRelation('exam', $exam);
+            if (! $this->wasApplied($attempt, $request, $action)) {
+                abort_unless($attempt->isInProgress() && ! $attempt->shouldAutoSubmitNow(), 422, 'Lượt thi đã kết thúc.');
+                if (in_array($action, ['approve_transfer', 'reject_transfer'], true)) {
+                    abort_unless($attempt->pending_session_hash !== null, 422, 'Không có yêu cầu chuyển máy.');
+                    if ($action === 'approve_transfer') {
+                        $attempt->write_session_hash = $attempt->pending_session_hash;
+                    }
+                    $attempt->pending_session_hash = null;
+                    $attempt->save();
+                } elseif ($action === 'continue') {
+                    abort_unless($attempt->needs_review_at, 422, 'Lượt thi không chờ xem xét.');
+                    $attempt->update(['needs_review_at' => null]);
+                } elseif (in_array($action, ['collected', 'suspended'], true)) {
+                    $attempt = $this->gradingService->grade($attempt, $action === 'collected' ? AttemptStatus::Submitted->value : AttemptStatus::Violated->value);
+                }
+                ProctorEvent::create([
+                    'attempt_id' => $attemptId, 'actor_id' => $request->user()->id, 'type' => $action,
+                    'request_id' => $request->input('request_id'), 'details' => $request->input('reason'),
+                    'public_message' => $public ? $request->input('reason') : null,
+                ]);
+            }
+
+            return response()->json(['message' => 'Đã ghi nhận quyết định của giám thị.', 'attempt' => $attempt, 'server_time' => now()->toISOString()]);
+        });
+    }
+
     public function resetAttempt(Request $request, int $examId, int $attemptId): JsonResponse
     {
         $exam = Exam::findOrFail($examId);
         $this->authorizeExamAccess($request, $exam);
 
-        $attempt = ExamAttempt::with('student:id,full_name')->where('exam_id', $examId)->findOrFail($attemptId);
-        $studentName = $attempt->student?->full_name ?? 'thí sinh';
+        $source = $exam->attempts()->findOrFail($attemptId);
+        $attempt = DB::transaction(function () use ($examId, $source, $request) {
+            $exam = Exam::whereKey($examId)->sharedLock()->firstOrFail();
+            // Match AttemptService::start so quota checks and cancellations are serialized.
+            User::whereKey($source->student_id)->lockForUpdate()->firstOrFail();
+            $attempt = $exam->attempts()->lockForUpdate()->findOrFail($source->id);
+            if (! $attempt->isCancelled()) {
+                $attempt->update([
+                    'cancelled_at' => now(),
+                    'needs_review_at' => null,
+                    'pending_session_hash' => null,
+                ]);
+                ProctorEvent::create([
+                    'attempt_id' => $attempt->id,
+                    'actor_id' => $request->user()->id,
+                    'type' => 'cancelled',
+                ]);
+            }
 
-        DB::transaction(function () use ($attempt) {
-            $attempt->delete();
-
-            // Renumber the student's remaining attempts so attempt_number stays sequential
-            ExamAttempt::where('exam_id', $attempt->exam_id)
-                ->where('student_id', $attempt->student_id)
-                ->orderBy('attempt_number')
-                ->get()
-                ->each(function ($a, $idx) {
-                    if ($a->attempt_number !== $idx + 1) {
-                        $a->update(['attempt_number' => $idx + 1]);
-                    }
-                });
+            return $attempt;
         });
 
         return response()->json([
-            'message' => "Đã hủy lượt thi của {$studentName}. Thí sinh có thể vào thi lại.",
+            'message' => 'Đã hủy lượt thi. Thí sinh có thể làm lại khi kỳ thi còn mở và đủ điều kiện.',
+            'cancelled_at' => $attempt->cancelled_at->toISOString(),
         ]);
     }
 
@@ -274,6 +343,26 @@ class ExamReportController extends Controller
         $exam = Exam::findOrFail($id);
         $this->authorizeExamAccess($request, $exam);
         $live = $this->statsService->getMonitorData($exam);
+
+        if ($request->integer('version') === 2) {
+            $events = ProctorEvent::query()
+                ->join('exam_attempts', 'exam_attempts.id', '=', 'proctor_events.attempt_id')
+                ->join('users as student', 'student.id', '=', 'exam_attempts.student_id')
+                ->leftJoin('users as actor', 'actor.id', '=', 'proctor_events.actor_id')
+                ->where('exam_attempts.exam_id', $exam->id)
+                ->orderByDesc('proctor_events.id')->limit(50)
+                ->get(['proctor_events.*', 'student.full_name', 'actor.full_name as actor_name']);
+            $finished = $exam->attempts()->notCancelled()->where('status', '!=', AttemptStatus::InProgress);
+
+            return response()->json([
+                'attempts' => $live,
+                'events' => $events,
+                'completed_students_count' => (clone $finished)->distinct()->count('student_id'),
+                'completed_attempts_count' => $finished->count(),
+                'server_time' => now()->toISOString(),
+                'exam_closed_at' => $exam->closed_at?->toISOString(),
+            ])->header('Cache-Control', 'no-store');
+        }
 
         return response()->json($live);
     }

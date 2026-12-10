@@ -7,6 +7,7 @@ use App\Enums\ReviewMode;
 use App\Models\AttemptAnswer;
 use App\Models\Exam;
 use App\Models\ExamAttempt;
+use App\Models\ProctorEvent;
 use App\Models\QuestionOption;
 use Illuminate\Support\Facades\DB;
 
@@ -16,10 +17,8 @@ class GradingService
     {
         DB::transaction(function () use ($exam) {
             $exam = Exam::whereKey($exam->id)->lockForUpdate()->firstOrFail();
-            $exam->update(['status' => 'closed']);
-            foreach ($exam->attempts()->where('status', AttemptStatus::InProgress)->get() as $attempt) {
-                $this->grade($attempt, AttemptStatus::AutoSubmitted->value);
-            }
+            $exam->update(['status' => 'closed', 'closed_at' => $exam->closed_at ?? now()]);
+
         });
         $exam->refresh();
     }
@@ -46,18 +45,20 @@ class GradingService
     public function grade(ExamAttempt $attempt, string $status = 'submitted', array $finalAnswers = []): ExamAttempt
     {
         // If already graded, return
-        if ($attempt->status !== AttemptStatus::InProgress) {
+        if (! $attempt->isInProgress()) {
             return $attempt;
         }
 
         return DB::transaction(function () use ($attempt, $status, $finalAnswers) {
-            $attempt = ExamAttempt::whereKey($attempt->id)->lockForUpdate()->firstOrFail();
+            $exam = Exam::whereKey($attempt->exam_id)->sharedLock()->firstOrFail();
+            $attempt = ExamAttempt::whereKey($attempt->id)->lockForUpdate()->firstOrFail()->setRelation('exam', $exam);
             if (! $attempt->isInProgress()) {
                 return $attempt;
             }
+            $answers = AttemptAnswer::where('attempt_id', $attempt->id)->get();
             // The submit endpoint checks answer versions while holding the attempt lock.
             if (! empty($finalAnswers)) {
-                $existingAnswers = $attempt->answers()->get()->keyBy('question_id');
+                $existingAnswers = $answers->keyBy('question_id');
                 foreach ($finalAnswers as $ans) {
                     $qId = (int) ($ans['question_id'] ?? 0);
                     $answer = $existingAnswers->get($qId);
@@ -68,16 +69,16 @@ class GradingService
                     $newFlag = (bool) ($ans['is_flagged'] ?? $answer->is_flagged);
                     $changed = ($answer->selected_option_id !== $optId) || ((bool) $answer->is_flagged !== $newFlag);
 
-                    $answer->update([
+                    $answer->fill([
                         'selected_option_id' => $optId,
                         'is_flagged' => $newFlag,
                         'sync_version' => (int) $answer->sync_version + ($changed ? 1 : 0),
+                        'updated_at' => now(),
                     ]);
                 }
             }
 
             // 2. Grade from frozen attempt question snapshots (falling back to live options for legacy rows)
-            $answers = AttemptAnswer::where('attempt_id', $attempt->id)->get();
             $legacySelectedIds = $answers
                 ->filter(fn ($a) => ! is_array($a->question_snapshot) || empty($a->question_snapshot))
                 ->pluck('selected_option_id')
@@ -88,6 +89,7 @@ class GradingService
                 ? QuestionOption::whereIn('id', $legacySelectedIds)->where('is_correct', true)->pluck('question_id', 'id')
                 : collect();
 
+            $rows = [];
             foreach ($answers as $ans) {
                 $isCorrect = false;
                 $selectedOptId = $ans->selected_option_id !== null ? (int) $ans->selected_option_id : null;
@@ -109,24 +111,20 @@ class GradingService
                     }
                 }
 
-                $ans->update([
+                $ans->fill([
                     'is_correct' => $isCorrect,
                     'score_earned' => $isCorrect ? $ans->max_score : 0,
                 ]);
+                $rows[] = $ans->getAttributes();
             }
 
-            // 3. Aggregate totals
-            $totals = AttemptAnswer::where('attempt_id', $attempt->id)
-                ->selectRaw('
-                    COUNT(CASE WHEN is_correct = 1 THEN 1 END) as correct_count,
-                    SUM(score_earned) as total_earned,
-                    SUM(max_score) as total_max
-                ')
-                ->first();
-
-            $correctCount = (int) ($totals->correct_count ?? 0);
-            $rawEarned = (float) ($totals->total_earned ?? 0.0);
-            $rawMax = (float) ($totals->total_max ?? 0.0);
+            // One batch write per attempt; preserve the frozen paper and per-answer versions.
+            if ($rows !== []) {
+                AttemptAnswer::upsert($rows, ['id'], ['selected_option_id', 'is_flagged', 'sync_version', 'updated_at', 'is_correct', 'score_earned']);
+            }
+            $correctCount = $answers->where('is_correct', true)->count();
+            $rawEarned = (float) $answers->sum('score_earned');
+            $rawMax = (float) $answers->sum('max_score');
 
             // Scale total score to exam->total_score_scale
             $examScale = (float) $attempt->exam->total_score_scale;
@@ -135,10 +133,14 @@ class GradingService
             // 4. Update attempt record
             $attempt->update([
                 'status' => $status,
+                'answers_revision' => $attempt->answers_revision + 1,
+                'needs_review_at' => null,
                 'submitted_at' => now(),
                 'correct_count' => $correctCount,
                 'total_score' => $scaledScore,
             ]);
+
+            ProctorEvent::create(['attempt_id' => $attempt->id, 'type' => $status, 'created_at' => $attempt->submitted_at]);
 
             return $attempt->fresh();
         });
@@ -149,7 +151,7 @@ class GradingService
      */
     public function formatReviewResult(ExamAttempt $attempt, bool $forceFullDetails = false): array
     {
-        $attempt->load(['exam:id,title,exam_code,status,total_score_scale,review_mode,end_time', 'answers.question.options']);
+        $attempt->load('exam:id,title,exam_code,status,total_score_scale,review_mode,end_time');
         $exam = $attempt->exam;
         $reviewMode = $exam->review_mode;
 
@@ -160,7 +162,7 @@ class GradingService
         if ($forceFullDetails) {
             $canViewScore = true;
             $canViewDetails = true;
-        } elseif ($reviewMode === ReviewMode::NoReview) {
+        } elseif ($attempt->isCancelled() || $reviewMode === ReviewMode::NoReview) {
             $canViewScore = false;
             $canViewDetails = false;
         } elseif ($reviewMode === ReviewMode::ScoreOnly) {
@@ -178,11 +180,14 @@ class GradingService
         $base = [
             'attempt_id' => $attempt->id,
             'attempt_number' => $attempt->attempt_number,
+            'intervention' => $attempt->interventionReceipt(),
             'exam_title' => $exam->title,
             'exam_code' => $exam->exam_code,
-            'status' => $attempt->status->value,
+            'status' => $attempt->isCancelled() ? 'cancelled' : $attempt->status->value,
+            'cancelled_at' => $attempt->cancelled_at?->toISOString(),
             'started_at' => $attempt->started_at->toISOString(),
             'submitted_at' => $attempt->submitted_at?->toISOString(),
+            'server_time' => now()->toISOString(),
             'total_questions' => $attempt->total_questions,
             'violation_count' => $attempt->violation_count,
             'review_mode' => $reviewMode->value,
@@ -197,6 +202,10 @@ class GradingService
         }
 
         if ($canViewDetails) {
+            $attempt->loadMissing('answers');
+            if ($attempt->answers->contains(fn ($answer) => empty($answer->question_snapshot))) {
+                $attempt->loadMissing('answers.question.options');
+            }
             $alphabet = ['A', 'B', 'C', 'D', 'E', 'F'];
             $reviewQuestions = [];
 
@@ -204,7 +213,7 @@ class GradingService
                 $snap = is_array($ans->question_snapshot) && ! empty($ans->question_snapshot)
                     ? $ans->question_snapshot
                     : null;
-                $q = $ans->question;
+                $q = $snap ? null : $ans->question;
 
                 if ($snap) {
                     $optionsMap = collect($snap['options'] ?? [])->keyBy('id');

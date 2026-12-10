@@ -20,14 +20,24 @@ import {
 import api from '../../api/client';
 import MathContent from '../../components/MathContent';
 import PageHeader from '../../components/PageHeader';
+import { useAuthStore } from '../../stores/authStore';
+import { draftKeyFor } from '../../utils/examSession';
+import { enterExamWithRules } from '../../utils/enterExam';
+import { activityLabel, decisionLabel } from '../../utils/examActivity';
 
 export default function ExamResultPage() {
   const { attemptId } = useParams();
   const navigate = useNavigate();
+  const userId = useAuthStore((state) => state.user?.id);
+  const retainedDraft = useMemo(() => {
+    try { return JSON.parse(localStorage.getItem(draftKeyFor(userId, attemptId))); }
+    catch { return null; }
+  }, [userId, attemptId]);
 
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [missing, setMissing] = useState(false);
   const [questionFilter, setQuestionFilter] = useState('all');
 
   const [feedbackModal, setFeedbackModal] = useState({ visible: false, question: null, content: '' });
@@ -37,13 +47,15 @@ export default function ExamResultPage() {
   const fetchResult = useCallback(async () => {
     setLoading(true);
     setError('');
+    setMissing(false);
+    setResult(null);
     try {
       const res = await api.get(`/student/attempts/${attemptId}/result`);
       setResult(res.data);
     } catch (err) {
-      const msg = err.response?.data?.message || 'Không thể tải kết quả bài thi.';
-      setError(msg);
-      message.error(msg);
+      const notFound = err.response?.status === 404;
+      setMissing(notFound);
+      setError(notFound ? 'Không tìm thấy lượt thi này.' : 'Không thể tải kết quả bài thi. Vui lòng thử lại.');
     } finally {
       setLoading(false);
     }
@@ -101,8 +113,7 @@ export default function ExamResultPage() {
         <Card className="app-card">
           {error ? (
             <div className="soft-banner soft-banner--red" style={{ marginBottom: 16, textAlign: 'left' }}>
-              <div style={{ fontWeight: 700, marginBottom: 2 }}>Không thể tải kết quả</div>
-              <div style={{ fontSize: 13 }}>{error}</div>
+              <div role="alert" style={{ fontWeight: 700 }}>{error}</div>
             </div>
           ) : (
             <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 14 }}>
@@ -111,9 +122,51 @@ export default function ExamResultPage() {
           )}
           <Space wrap>
             <Button onClick={() => navigate('/student/exams')}>Quay về danh sách bài thi</Button>
-            <Button type="primary" icon={<ReloadOutlined />} onClick={fetchResult}>
+            {!missing && <Button type="primary" icon={<ReloadOutlined />} onClick={fetchResult}>
               Thử lại
-            </Button>
+            </Button>}
+          </Space>
+        </Card>
+      </div>
+    );
+  }
+
+  const pendingQuestions = Object.keys({ ...retainedDraft?.pending, ...retainedDraft?.review });
+  const receipt = <>
+    {pendingQuestions.length > 0 && <div role="alert" className="soft-banner soft-banner--amber">
+      <div>Còn {pendingQuestions.length} câu trên thiết bị chưa được xác nhận. Bản nháp được giữ để đối chiếu với giám thị.
+        <details><summary>Xem các câu cần đối chiếu</summary>
+          {pendingQuestions.map((id) => retainedDraft.order?.[id] ? 'Câu ' + retainedDraft.order[id] : 'Mã câu #' + id).join(', ')}
+        </details>
+      </div>
+    </div>}
+    {(result.intervention || result.violation_events?.length > 0) && <Card className="app-card" style={{ marginBottom: 16 }}
+      title={result.intervention ? decisionLabel(result.intervention.action) : 'Nhật ký hoạt động phòng thi'}>
+      {result.intervention && <>
+        <p>Giám thị xử lý lúc {new Date(result.intervention.handled_at).toLocaleString('vi-VN')}.</p>
+        <p>{result.intervention.reason || 'Lượt này chưa có lý do công khai được lưu.'}</p>
+      </>}
+      <p>Số cảnh báo được tính <strong>{result.violation_count}</strong></p>
+      {result.violation_events?.length > 0 && <details><summary>Xem {result.violation_events.length} hoạt động gần nhất</summary>
+        <ul>{result.violation_events.map((event, index) => <li key={index}>
+          {new Date(event.detected_at).toLocaleString('vi-VN')} · {activityLabel(event.violation_type)} · {event.counted ? 'Tính cảnh báo' : 'Tham khảo'}
+        </li>)}</ul></details>}
+    </Card>}
+  </>;
+
+  if (result.status === 'cancelled') {
+    return (
+      <div className="student-page student-result">
+        <PageHeader title={result.exam_title} subtitle={`Lượt ${result.attempt_number} · Đã hủy`} />
+        {receipt}
+        <Card className="app-card">
+          <p role="status">Giáo viên đã hủy lượt thi này lúc {new Date(result.cancelled_at).toLocaleString('vi-VN')}. Lượt này được giữ trong lịch sử và không tính điểm.</p>
+          {!result.can_take && !result.can_resume && <p>Chỉ có thể vào lượt mới khi kỳ thi còn mở, tài khoản còn quyền dự thi và còn lượt hợp lệ.</p>}
+          <Space wrap>
+            <Button onClick={() => navigate('/student/exams')}>Về danh sách kỳ thi</Button>
+            {(result.can_take || result.can_resume) && <Button type="primary" onClick={() => enterExamWithRules({ ...result, id: result.exam_id, title: result.exam_title }, navigate)}>
+              {result.can_resume ? 'Tiếp tục lượt đang làm' : 'Vào thi lại'}
+            </Button>}
           </Space>
         </Card>
       </div>
@@ -129,10 +182,15 @@ export default function ExamResultPage() {
     <div className="student-page student-result">
       <PageHeader
         title={result.exam_title || "Kết quả bài thi"}
-        subtitle={[isViolated ? "Đình chỉ" : "Đã nộp", "Lượt " + result.attempt_number, result.exam_code].filter(Boolean).join(" · ")}
+        subtitle={[result.intervention ? decisionLabel(result.intervention.action) : isViolated ? "Đình chỉ" : "Đã nộp", "Lượt " + result.attempt_number, result.exam_code].filter(Boolean).join(" · ")}
         backText="Về danh sách kỳ thi"
         onBack={() => navigate('/student/exams')}
       />
+
+      <div role="status" className="soft-banner soft-banner--green" style={{ marginBottom: 16 }}>
+        <span>Mã lượt thi <strong>#{result.attempt_id}</strong> · Máy chủ xác nhận lúc {result.submitted_at ? new Date(result.submitted_at).toLocaleString('vi-VN') : 'đang xử lý'}</span>
+      </div>
+      {receipt}
 
       <Card
         className="app-card student-result-summary kttn-result"
@@ -140,13 +198,13 @@ export default function ExamResultPage() {
         style={{ marginBottom: 24, overflow: 'hidden' }}
       >
         <div className="kttn-result-body">
-          {isViolated ? (
+          {isViolated && !result.intervention ? (
             <div className="soft-banner soft-banner--red" style={{ marginTop: 18, textAlign: 'left' }}>
               <div style={{ fontWeight: 700, marginBottom: 2 }}>
-                Bài thi đã bị đình chỉ do vi phạm quy chế nhiều lần!
+                Bài thi đã được thu theo quyết định hoặc chính sách của kỳ thi.
               </div>
               <div style={{ fontSize: 13 }}>
-                Hệ thống ghi nhận thí sinh đã vi phạm chuyển tab / thoát chế độ toàn màn hình {result.violation_count} lần.
+                Hệ thống ghi nhận {result.violation_count} cảnh báo được tính theo quy chế của đề.
               </div>
             </div>
           ) : null}

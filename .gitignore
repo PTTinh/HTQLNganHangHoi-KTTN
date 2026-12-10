@@ -15,3 +15,7 @@ Thumbs.db
 /build_artifact
 *.zip
 *.tar.gz
+
+# Private rehearsal manifests and local measurement reports
+scripts/loadtest/*.local.json
+exam-rehearsal-report.local.json

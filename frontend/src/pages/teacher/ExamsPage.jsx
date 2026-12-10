@@ -258,7 +258,7 @@ export default function ExamsPage() {
                 <span>{date(exam.start_time)} → {date(exam.end_time)}</span>
                 <span>{exam.duration_minutes} phút · {exam.exam_type === 'fixed' ? (exam.exam_questions_count ?? 0) + ' câu · Đề cố định' : 'Ma trận'}</span>
                 {exam.has_password && <span><LockOutlined /> Có mật khẩu</span>}
-                <span>Lượt làm {exam.attempts_count ?? 0}</span>
+                <span>Lượt hợp lệ {exam.valid_attempts_count ?? 0}</span>
               </div></header>
               <div className="record-heading record-exam-actions">
                 <Button type="primary" onClick={() => {

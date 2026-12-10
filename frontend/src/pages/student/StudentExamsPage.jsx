@@ -20,11 +20,13 @@ import dayjs from 'dayjs';
 import api from '../../api/client';
 import RecordTable from '../../components/ui/RecordTable';
 import PageHeader from '../../components/PageHeader';
-import { requestAppFullscreen } from '../../utils/fullscreen';
+import { enterExamWithRules } from '../../utils/enterExam';
 
-const isUnavailable = exam => !exam.can_take && exam.latest_attempt?.status !== 'in_progress' &&
+const isUnavailable = exam => !exam.can_take && !exam.can_resume &&
     (exam.status === 'closed' || (exam.start_time && dayjs(exam.start_time).isAfter(dayjs())) ||
       (exam.end_time && dayjs(exam.end_time).isBefore(dayjs())));
+const hasSubmitted = exam => exam.attempts_history?.some(({ status }) =>
+  ['submitted', 'auto_submitted', 'violated'].includes(status));
 
 export default function StudentExamsPage() {
   const navigate = useNavigate();
@@ -77,10 +79,9 @@ export default function StudentExamsPage() {
         return;
       }
 
-      const latestStatus = ex.latest_attempt?.status;
-      if (latestStatus === 'in_progress' || ex.can_take) {
-        navigate(`/student/exam-room/${ex.id}`, { state: { examTitle: ex.title } });
-      } else if (ex.latest_attempt?.id && ex.review_mode !== 'no_review') {
+      if (ex.can_resume || ex.can_take) {
+        enterExam(ex);
+      } else if (ex.latest_attempt?.id && ex.latest_attempt.status !== 'in_progress') {
         navigate(`/student/exam-result/${ex.latest_attempt.id}`);
       } else {
         message.warning('Đề thi hiện không trong thời gian mở.');
@@ -96,9 +97,7 @@ export default function StudentExamsPage() {
 
   const counts = useMemo(() => {
     const inProgress = exams.filter((e) => e.latest_attempt?.status === 'in_progress').length;
-    const completed = exams.filter(
-      (e) => e.latest_attempt && e.latest_attempt.status !== 'in_progress',
-    ).length;
+    const completed = exams.filter(hasSubmitted).length;
     const notStarted = exams.filter((e) => !e.latest_attempt && e.can_take).length;
     return { all: exams.length, notStarted, inProgress, completed };
   }, [exams]);
@@ -109,12 +108,7 @@ export default function StudentExamsPage() {
       if (statusFilter === 'not_started' && (e.latest_attempt || !e.can_take)) return false;
       if (statusFilter === 'unavailable' && !isUnavailable(e)) return false;
       if (statusFilter === 'in_progress' && e.latest_attempt?.status !== 'in_progress') return false;
-      if (
-        statusFilter === 'completed'
-        && (!e.latest_attempt || e.latest_attempt.status === 'in_progress')
-      ) {
-        return false;
-      }
+      if (statusFilter === 'completed' && !hasSubmitted(e)) return false;
       if (!q) return true;
       return (
         (e.title || '').toLowerCase().includes(q)
@@ -125,16 +119,14 @@ export default function StudentExamsPage() {
   }, [exams, searchTerm, statusFilter]);
 
 
-  const enterExam = (exam) => {
-    void requestAppFullscreen();
-    navigate('/student/exam-room/' + exam.id, { state: { examTitle: exam.title } });
-  };
+  const enterExam = (exam) => enterExamWithRules(exam, navigate);
 
   const examStatus = (exam) => {
     if (exam.latest_attempt?.status === 'in_progress') return ['Đang làm dở', 'amber'];
-    if (exam.can_take) return ['Được bắt đầu', 'blue'];
+    if (exam.can_take) return [exam.attempts_history?.some(({ status }) => status === 'cancelled') ? 'Có thể thi lại' : 'Được bắt đầu', 'blue'];
     if (exam.latest_attempt) return ['Đã nộp', 'green'];
     if (exam.status === 'closed' || (exam.end_time && dayjs(exam.end_time).isBefore(dayjs()))) return ['Đã kết thúc', 'slate'];
+    if (exam.attempts_history?.length) return ['Đã hủy lượt thi', 'slate'];
     return ['Chưa mở', 'slate'];
   };
 
@@ -152,7 +144,7 @@ export default function StudentExamsPage() {
       key: 'status',
       width: 120,
       render: (status) =>
-        status === 'in_progress' ? (
+        status === 'cancelled' ? <span className="app-pill app-pill--slate">Đã hủy</span> : status === 'in_progress' ? (
           <span className="app-pill app-pill--amber">
             <span className="app-pill-dot" />
             Đang làm
@@ -160,7 +152,7 @@ export default function StudentExamsPage() {
         ) : (
           <span className="app-pill app-pill--green">
             <span className="app-pill-dot" />
-            Đã nộp
+            {status === 'violated' ? 'Đã thu bài' : status === 'auto_submitted' ? 'Tự động nộp' : 'Đã nộp'}
           </span>
         ),
     },
@@ -188,10 +180,10 @@ export default function StudentExamsPage() {
       },
     },
     {
-      title: 'Nộp lúc',
+      title: 'Thời điểm nộp / hủy',
       dataIndex: 'submitted_at',
       key: 'submitted_at',
-      render: (val) => (val ? dayjs(val).format('DD/MM/YYYY HH:mm') : '—'),
+      render: (val, row) => row.cancelled_at || val ? formatDate(row.cancelled_at || val) : '—',
     },
     {
       title: '',
@@ -199,20 +191,19 @@ export default function StudentExamsPage() {
       width: 110,
       align: 'right',
       render: (_, row) =>
-        row.status === 'in_progress' ? (
+        row.status === 'in_progress' ? (historyExam?.can_resume ? (
           <button
             type="button"
             className="pill-btn pill-btn--amber"
             onClick={() => {
-              const exId = historyExam.id;
+              const exam = historyExam;
               setHistoryExam(null);
-              void requestAppFullscreen();
-              navigate(`/student/exam-room/${exId}`, { state: { examTitle: historyExam.title } });
+              enterExam(exam);
             }}
           >
             Tiếp tục
           </button>
-        ) : historyExam?.review_mode === 'no_review' ? 'Kết quả được ẩn' : (
+        ) : null) : (
           <button
             type="button"
             className="pill-btn pill-btn--blue"
@@ -231,7 +222,7 @@ export default function StudentExamsPage() {
     <div className="student-page student-exams">
       <PageHeader
         title="Kỳ thi trực tuyến"
-        subtitle="Kỳ thi được giao cho các lớp của bạn."
+        subtitle="Kỳ thi của lớp và kỳ thi bạn đã tham gia bằng mã phòng."
         extra={
           <Button icon={<ReloadOutlined />} loading={loading} onClick={fetchAllExams}>
             Làm mới
@@ -276,7 +267,8 @@ export default function StudentExamsPage() {
                 const [label, color] = examStatus(exam);
                 const latest = exam.latest_attempt;
                 const inProgress = latest?.status === 'in_progress';
-                const canView = !inProgress && latest?.id && exam.review_mode !== 'no_review';
+                const canView = !inProgress && latest?.id;
+                const hasCancelled = exam.attempts_history?.some(({ status }) => status === 'cancelled');
                 return <article className="app-card kttn-exam-card" key={exam.id}>
                   <div className="kttn-exam-kicker"><span>{exam.classroom_name || exam.subject?.name || 'Thi tự do'}</span>
                     <span className={'app-pill app-pill--' + color}><span className="app-pill-dot" />{label}</span>
@@ -287,10 +279,10 @@ export default function StudentExamsPage() {
                     <span>Lượt {exam.my_attempts_count ?? 0}/{exam.max_attempts === 0 ? '∞' : exam.max_attempts}</span>
                     <code>{exam.exam_code}</code>{exam.has_password && <span><LockOutlined /> Có mật khẩu</span>}
                   </div>
-                  {canView && latest.total_score != null && <p>Điểm lượt gần nhất <strong>{Number(latest.total_score).toLocaleString('vi-VN')}</strong></p>}
+                  {canView && exam.review_mode !== 'no_review' && latest.total_score != null && <p>Điểm lượt gần nhất <strong>{Number(latest.total_score).toLocaleString('vi-VN')}</strong></p>}
                   <div className="kttn-exam-actions">
-                    {(inProgress || exam.can_take) && <Button type="primary" onClick={() => enterExam(exam)}>{inProgress ? 'Tiếp tục' : 'Vào thi'}</Button>}
-                    {canView && <Button onClick={() => navigate('/student/exam-result/' + latest.id)}>Xem kết quả</Button>}
+                    {(exam.can_resume || exam.can_take) && <Button type="primary" onClick={() => enterExam(exam)}>{exam.can_resume ? 'Tiếp tục' : hasCancelled ? 'Vào thi lại' : 'Vào thi'}</Button>}
+                    {canView && <Button onClick={() => navigate('/student/exam-result/' + latest.id)}>Xem biên nhận</Button>}
                     {exam.attempts_history?.length > 0 && <Button type="text" icon={<HistoryOutlined />} onClick={() => setHistoryExam(exam)}>Lịch sử</Button>}
                     {!inProgress && !exam.can_take && !latest && exam.start_time && dayjs(exam.start_time).isAfter(dayjs()) &&
                       <span>Mở lúc {formatDate(exam.start_time)}</span>}
@@ -299,7 +291,7 @@ export default function StudentExamsPage() {
               })}
             </div>
           ) : !loading && <Empty className="app-card kttn-filter-card" image={Empty.PRESENTED_IMAGE_SIMPLE}
-            description={exams.length ? 'Không tìm thấy kỳ thi phù hợp.' : 'Hiện chưa có kỳ thi nào được giao cho lớp của bạn.'} />}
+            description={exams.length ? 'Không tìm thấy kỳ thi phù hợp.' : 'Bạn chưa được giao hoặc tham gia kỳ thi nào.'} />}
         </Spin>}
 
       <Modal

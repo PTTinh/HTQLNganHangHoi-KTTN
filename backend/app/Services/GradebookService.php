@@ -32,6 +32,7 @@ class GradebookService
 
         $attempts = (! empty($studentIds) && ! empty($examIds))
             ? ExamAttempt::whereIn('exam_id', $examIds)
+                ->notCancelled()
                 ->whereIn('student_id', $studentIds)
                 ->get(['id', 'exam_id', 'student_id', 'attempt_number', 'total_score', 'status'])
                 ->groupBy(fn ($a) => $a->student_id.'-'.$a->exam_id)

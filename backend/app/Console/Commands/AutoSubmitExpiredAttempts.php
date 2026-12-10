@@ -19,17 +19,24 @@ class AutoSubmitExpiredAttempts extends Command
         $graceSeconds = (int) SystemSetting::getValue('grace_period_seconds', config('exam.default_grace_period_seconds', 10));
         $threshold = now()->subSeconds($graceSeconds);
 
-        $expiredAttempts = ExamAttempt::where('status', AttemptStatus::InProgress)
-            ->where('expires_at', '<', $threshold)
-            ->get();
-
         $count = 0;
-
-        foreach ($expiredAttempts as $attempt) {
-            if ($gradingService->autoSubmitIfDue($attempt)->status === AttemptStatus::AutoSubmitted) {
-                $count++;
-            }
-        }
+        ExamAttempt::where('status', AttemptStatus::InProgress)
+            ->notCancelled()
+            ->where(function ($query) use ($threshold) {
+                $query->where('expires_at', '<', $threshold)
+                    ->orWhereHas('exam', fn ($exam) => $exam->where('status', 'closed'))
+                    ->orWhere(function ($query) {
+                        $query->where('is_time_extended', false)
+                            ->whereHas('exam', fn ($exam) => $exam->where('end_time', '<', now()));
+                    });
+            })
+            ->chunkById(25, function ($attempts) use ($gradingService, &$count) {
+                foreach ($attempts as $attempt) {
+                    if ($gradingService->autoSubmitIfDue($attempt)->status === AttemptStatus::AutoSubmitted) {
+                        $count++;
+                    }
+                }
+            });
 
         $this->info("Successfully auto-submitted {$count} expired exam attempt(s).");
 

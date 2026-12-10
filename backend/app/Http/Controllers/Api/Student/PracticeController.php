@@ -33,6 +33,7 @@ class PracticeController extends Controller
 
         // Fetch completed attempts by this student
         $attempts = ExamAttempt::with(['exam:id,title,exam_code,status,review_mode,end_time,subject_id', 'exam.subject:id,code,name'])
+            ->notCancelled()
             ->where('student_id', $studentId)
             ->whereIn('status', [AttemptStatus::Submitted, AttemptStatus::AutoSubmitted, AttemptStatus::Violated])
             ->get();

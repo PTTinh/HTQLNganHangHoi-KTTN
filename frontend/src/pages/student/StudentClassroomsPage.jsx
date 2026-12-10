@@ -26,7 +26,7 @@ import {
 import api from '../../api/client';
 import RecordTable from '../../components/ui/RecordTable';
 import PageHeader from '../../components/PageHeader';
-import { requestAppFullscreen } from '../../utils/fullscreen';
+import { enterExamWithRules } from '../../utils/enterExam';
 import { getAvatarColor, getInitials } from '../../utils/ui';
 
 const CARD_ACCENTS = ['var(--brand-primary)', 'var(--purple)', 'var(--success)', 'var(--warning)'];
@@ -202,46 +202,11 @@ export default function StudentClassroomsPage() {
       width: 135,
       align: 'right',
       render: (_, r) => {
-        if (r.latest_attempt && r.latest_attempt.status === 'in_progress') {
-          return (
-            <button
-              type="button"
-              className="pill-btn pill-btn--amber"
-              onClick={() => {
-                void requestAppFullscreen();
-                navigate(`/student/exam-room/${r.id}`, { state: { examTitle: r.title } });
-              }}
-            >
-              Tiếp tục thi
-            </button>
-          );
-        }
-        if (r.can_take) {
-          return (
-            <button
-              type="button"
-              className="pill-btn pill-btn--blue"
-              onClick={() => {
-                void requestAppFullscreen();
-                navigate(`/student/exam-room/${r.id}`, { state: { examTitle: r.title } });
-              }}
-            >
-              Vào thi ngay
-            </button>
-          );
-        }
-        if (r.latest_attempt && r.review_mode === 'no_review') return 'Kết quả được ẩn';
-        if (r.latest_attempt) {
-          return (
-            <button
-              type="button"
-              className="pill-btn pill-btn--green"
-              onClick={() => navigate(`/student/exam-result/${r.latest_attempt.id}`)}
-            >
-              Xem kết quả
-            </button>
-          );
-        }
+        const receipt = r.attempts_history?.find((attempt) => attempt.status !== 'in_progress');
+        if (r.can_resume || r.can_take || receipt) return <Space wrap>
+          {(r.can_resume || r.can_take) && <Button onClick={() => enterExamWithRules(r, navigate)}>{r.can_resume ? 'Tiếp tục thi' : 'Vào thi'}</Button>}
+          {receipt && <Button onClick={() => navigate('/student/exam-result/' + receipt.id)}>Xem biên nhận</Button>}
+        </Space>;
         return <span className="app-pill app-pill--slate">Chưa mở</span>;
       },
     },

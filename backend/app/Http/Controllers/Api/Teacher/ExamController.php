@@ -69,7 +69,7 @@ class ExamController extends Controller
         $user = $request->user();
 
         $query = Exam::with(['subject:id,code,name', 'teacher:id,full_name'])
-            ->withCount(['classrooms', 'examQuestions', 'matrices', 'attempts']);
+            ->withCount(['classrooms', 'examQuestions', 'matrices', 'attempts', 'attempts as valid_attempts_count' => fn ($q) => $q->notCancelled()]);
 
         if ($user->isTeacher()) {
             $query->where('teacher_id', $user->id);
@@ -124,6 +124,8 @@ class ExamController extends Controller
         $validated['total_score_scale'] = $validated['total_score_scale'] ?? 10.0;
         $validated['max_cheat_warnings'] = $validated['max_cheat_warnings'] ?? (int) SystemSetting::getValue('default_max_cheat_warnings', 3);
         $validated['grading_method'] = $validated['grading_method'] ?? 'highest';
+        $validated['violation_policy'] = 'proctor_review';
+        $validated['single_writer'] = true;
         $validated['review_mode'] = $validated['review_mode'] ?? ReviewMode::AfterClosed->value;
         $validated['access_password'] = ! empty($validated['access_password'])
             ? Hash::make($validated['access_password'])
@@ -316,6 +318,8 @@ class ExamController extends Controller
                 'shuffle_options' => $original->shuffle_options,
                 'review_mode' => $original->review_mode,
                 'max_cheat_warnings' => $original->max_cheat_warnings,
+                'violation_policy' => 'proctor_review',
+                'single_writer' => true,
                 'access_password' => $original->access_password,
                 'status' => 'draft',
             ]);
@@ -612,7 +616,7 @@ class ExamController extends Controller
         app(GradingService::class)->closeExam($exam);
 
         return response()->json([
-            'message' => 'Đã đóng kỳ thi thành công.',
+            'message' => 'Đã đóng kỳ thi và khóa nhận đáp án. Các bài đang mở được chấm theo từng nhóm bởi lịch nền.',
             'exam' => $exam,
         ]);
     }

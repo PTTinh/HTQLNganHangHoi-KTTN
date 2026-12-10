@@ -36,8 +36,8 @@ class DashboardController extends Controller
             'pending_public_questions' => Question::where('visibility', Question::VISIBILITY_PENDING)->count(),
             'exams' => Exam::count(),
             'active_exams' => Exam::where('status', 'published')->count(),
-            'in_progress_attempts' => ExamAttempt::where('status', AttemptStatus::InProgress)->count(),
-            'completed_attempts' => ExamAttempt::whereIn('status', [
+            'in_progress_attempts' => ExamAttempt::notCancelled()->where('status', AttemptStatus::InProgress)->count(),
+            'completed_attempts' => ExamAttempt::notCancelled()->whereIn('status', [
                 AttemptStatus::Submitted,
                 AttemptStatus::AutoSubmitted,
                 AttemptStatus::Violated,
@@ -48,10 +48,10 @@ class DashboardController extends Controller
 
         // Status distribution
         $statusDistribution = [
-            'submitted' => ExamAttempt::where('status', AttemptStatus::Submitted)->count(),
-            'auto_submitted' => ExamAttempt::where('status', AttemptStatus::AutoSubmitted)->count(),
-            'violated' => ExamAttempt::where('status', AttemptStatus::Violated)->count(),
-            'in_progress' => ExamAttempt::where('status', AttemptStatus::InProgress)->count(),
+            'submitted' => ExamAttempt::notCancelled()->where('status', AttemptStatus::Submitted)->count(),
+            'auto_submitted' => ExamAttempt::notCancelled()->where('status', AttemptStatus::AutoSubmitted)->count(),
+            'violated' => ExamAttempt::notCancelled()->where('status', AttemptStatus::Violated)->count(),
+            'in_progress' => ExamAttempt::notCancelled()->where('status', AttemptStatus::InProgress)->count(),
         ];
 
         // 7-day attempt trends
@@ -61,7 +61,7 @@ class DashboardController extends Controller
             $dateStr = $date->format('Y-m-d');
             $displayDate = $date->format('d/m');
 
-            $attempts = ExamAttempt::whereDate('created_at', $dateStr)->get();
+            $attempts = ExamAttempt::notCancelled()->whereDate('created_at', $dateStr)->get();
             $sevenDays[] = [
                 'date' => $displayDate,
                 'total' => $attempts->count(),
@@ -78,14 +78,15 @@ class DashboardController extends Controller
             ->where('start_time', '<=', $now)
             ->where('end_time', '>=', $now)
             ->withCount([
-                'attempts as in_progress_count' => fn ($q) => $q->where('status', AttemptStatus::InProgress),
-                'attempts as finished_count' => fn ($q) => $q->where('status', '!=', AttemptStatus::InProgress),
+                'attempts as in_progress_count' => fn ($q) => $q->notCancelled()->where('status', AttemptStatus::InProgress),
+                'attempts as finished_count' => fn ($q) => $q->notCancelled()->where('status', '!=', AttemptStatus::InProgress),
             ])
             ->orderBy('end_time')
             ->limit(8)
             ->get();
 
         $recentAttempts = ExamAttempt::with(['student:id,full_name,student_code', 'exam:id,title,exam_type'])
+            ->notCancelled()
             ->orderBy('id', 'desc')
             ->limit(10)
             ->get();

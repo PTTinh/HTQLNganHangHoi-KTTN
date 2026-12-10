@@ -7,6 +7,7 @@ import {
   Card,
   Col,
   Drawer,
+  Input,
   Modal,
   Radio,
   Row,
@@ -23,11 +24,11 @@ import {
   CloudSyncOutlined,
   ExclamationCircleOutlined,
   FlagOutlined,
-  FullscreenOutlined,
   SendOutlined,
-  WarningOutlined,
 } from '@ant-design/icons';
 import api from '../../api/client';
+import { useAuthStore } from '../../stores/authStore';
+import { acknowledgeAnswers, buildAttemptDraft, draftKeyFor, getWriteSessionId } from '../../utils/examSession';
 import { BrandMark } from '../../components/BrandLogo';
 import ColorModeControl from '../../components/ColorModeControl';
 import MathContent from '../../components/MathContent';
@@ -37,13 +38,73 @@ import {
   getFullscreenElement,
   isFullscreenSupported,
   requestAppFullscreen,
+  watchFullscreenChanges,
 } from '../../utils/fullscreen';
+
+import { createDepartureTracker, watchReducedViewport, decisionLabel } from '../../utils/examActivity';
+import '../../styles/exam-privacy.css';
+import { examRulesText } from '../../utils/enterExam';
+
+function examWatermark(attemptId) {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="180" height="104"><text x="12" y="74" transform="rotate(-22 12 74)" font-size="15" fill="#78889a">Lượt thi #' + Number(attemptId) + '</text></svg>';
+  return 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
+}
 
 export default function ExamRoomPage() {
   const { examId } = useParams();
+  const location = useLocation();
+  return location.state?.rulesExamId === examId ? <ActiveExamRoom key={examId} /> : <ExamRulesEntry key={examId} examId={examId} />;
+}
+
+function ExamRulesEntry({ examId }) {
+  const navigate = useNavigate();
+  const [rules, setRules] = useState(null);
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    api.get('/student/exams/' + examId + '/rules', { signal: controller.signal })
+      .then(({ data }) => { if (!controller.signal.aborted) { setRules(data); setError(''); } })
+      .catch((err) => { if (!controller.signal.aborted) setError(err.response?.data?.message || 'Không thể tải quy chế kỳ thi.'); });
+    return () => controller.abort();
+  }, [examId, retry]);
+  return <Card className="app-card" title="Quy chế phòng thi">
+    {error ? <p role="alert">{error}</p> : rules ? <p>{examRulesText(rules)}</p> : <Spin />}
+    <Space wrap>
+      <Button onClick={() => navigate('/student/exams')}>Về danh sách kỳ thi</Button>
+      {error && <Button onClick={() => { setError(''); setRetry((n) => n + 1); }}>Thử lại</Button>}
+      {rules && <Button type="primary" onClick={() => {
+        void requestAppFullscreen();
+        navigate('/student/exam-room/' + examId, { replace: true, state: { examTitle: rules.title, rulesExamId: examId } });
+      }}>Đã hiểu, vào phòng thi</Button>}
+    </Space>
+  </Card>;
+}
+
+function ActiveExamRoom() {
+  const { examId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const localDraftKey = `exam_draft_${examId}`;
+  const userId = useAuthStore((state) => state.user?.id);
+  const draftKeyRef = useRef(null);
+  const [writeSessionId] = useState(() => {
+    try { return getWriteSessionId(localStorage, userId); }
+    catch { return crypto.randomUUID(); }
+  });
+  const revisionRef = useRef(0);
+  const [lastSavedAt, setLastSavedAt] = useState(null);
+  const [pendingCount, setPendingCount] = useState(0);
+  const [initError, setInitError] = useState('');
+  const [transferAttemptId, setTransferAttemptId] = useState(null);
+  const [sessionBlocked, setSessionBlocked] = useState(false);
+  const [storageError, setStorageError] = useState(false);
+  const eventQueueRef = useRef([]);
+  const eventInFlightRef = useRef(false);
+  const [notices, setNotices] = useState([]);
+  const acknowledgedNotices = useRef(new Set());
+  const [readingNotice, setReadingNotice] = useState(false);
+  const [away, setAway] = useState(() => document.hidden || !document.hasFocus());
+  const [explanation, setExplanation] = useState('');
 
   const [loading, setLoading] = useState(true);
   const [paper, setPaper] = useState(null);
@@ -71,6 +132,13 @@ export default function ExamRoomPage() {
   const submissionInProgressRef = useRef(false);
   const deadlineAtRef = useRef(null);
 
+  const finishDraft = useCallback((acceptedFinalAnswers) => {
+    // A forced/expired submission can ignore pending answers; retain them for reconciliation.
+    try {
+      if (acceptedFinalAnswers || (!Object.keys(pendingChangesRef.current).length && !Object.keys(draftConflictsRef.current).length)) localStorage.removeItem(draftKeyRef.current);
+    } catch { setStorageError(true); }
+  }, []);
+
   const syncCountdownDeadline = useCallback((seconds) => {
     const safeSeconds = Math.max(0, Number(seconds) || 0);
     deadlineAtRef.current = Date.now() + safeSeconds * 1000;
@@ -79,9 +147,10 @@ export default function ExamRoomPage() {
 
   const [violationCount, setViolationCount] = useState(0);
   const [maxWarnings, setMaxWarnings] = useState(3);
+  const [proctorReviewPending, setProctorReviewPending] = useState(false);
   const [warningModalOpen, setWarningModalOpen] = useState(false);
   const [warningModalText, setWarningModalText] = useState('');
-  const lastViolationTimeRef = useRef(0);
+
 
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -92,18 +161,37 @@ export default function ExamRoomPage() {
   const completedRef = useRef(false);
   const wasFullscreenRef = useRef(Boolean(getFullscreenElement()));
   const fullscreenTransitionUntilRef = useRef(0);
+  const [requestingFullscreen, setRequestingFullscreen] = useState(false);
+  const fullscreenRequired = Boolean(paper && fullscreenSupported && !fullscreen);
+  const paperCovered = away || fullscreenRequired || sessionBlocked;
+
+  const leaveForResult = useCallback((attemptId, acceptedFinalAnswers = false) => {
+    if (completedRef.current) return;
+    completedRef.current = true;
+    clearTimeout(debounceTimerRef.current);
+    if (draftKeyRef.current) finishDraft(acceptedFinalAnswers);
+    void exitAppFullscreen();
+    navigate(`/student/exam-result/${attemptId}`, { replace: true });
+  }, [finishDraft, navigate]);
+
+  const handleUnavailableAttempt = useCallback((error, attemptId) => {
+    if (error.response?.data?.code === 'ATTEMPT_CANCELLED' || error.response?.status === 404) {
+      leaveForResult(attemptId);
+      return true;
+    }
+    return false;
+  }, [leaveForResult]);
 
   useEffect(() => {
     // Allow initial fullscreen request triggered on the previous page to settle without false blur warnings.
     fullscreenTransitionUntilRef.current = Date.now() + 2000;
   }, []);
 
-  const requestFullscreen = useCallback(async ({ silent = false } = {}) => {
-    if (!isFullscreenSupported()) return false;
-    if (getFullscreenElement()) {
-      wasFullscreenRef.current = true;
-      setFullscreen(true);
-      return true;
+  const acknowledgeWarning = async () => {
+    if (!fullscreenSupported || getFullscreenElement()) {
+      setWarningModalOpen(false);
+      setWarningModalText('');
+      return;
     }
 
     fullscreenTransitionUntilRef.current = Date.now() + 2500;
@@ -112,62 +200,91 @@ export default function ExamRoomPage() {
       blurTimerRef.current = null;
     }
 
-    const entered = await requestAppFullscreen();
-    if (entered || getFullscreenElement()) {
-      wasFullscreenRef.current = true;
-      setFullscreen(true);
+    setRequestingFullscreen(true);
+    await requestAppFullscreen();
+    setRequestingFullscreen(false);
+    if (completedRef.current) {
+      void exitAppFullscreen();
+      return;
+    }
+    if (getFullscreenElement()) {
       fullscreenTransitionUntilRef.current = Date.now() + 1500;
+      setWarningModalOpen(false);
+      setWarningModalText('');
       window.focus?.();
-      return true;
+    } else {
+      message.info('Trình duyệt chưa cho phép toàn màn hình. Vui lòng bấm nút bật toàn màn hình để thử lại.');
     }
+  };
 
-    fullscreenTransitionUntilRef.current = Date.now() + 400;
-    if (!silent) {
-      message.info('Trình duyệt chưa cho phép toàn màn hình. Bạn có thể thử lại bằng nút bên trên.');
+  const flushEvents = useCallback(async () => {
+    if (!paper || eventInFlightRef.current || sessionBlocked || completedRef.current) return;
+    eventInFlightRef.current = true;
+    try {
+      while (!completedRef.current && eventQueueRef.current.length) {
+        const event = eventQueueRef.current[0];
+        let data;
+        try {
+          ({ data } = await api.post(`/student/attempts/${paper.attempt_id}/cheat-log`, { ...event, write_session_id: writeSessionId }, { timeout: 8000 }));
+        } catch (error) {
+          if (!error.response?.data?.force_submitted) throw error;
+          data = error.response.data;
+        }
+        eventQueueRef.current = eventQueueRef.current.filter((item) => item.event_id !== event.event_id);
+        try { localStorage.setItem(`${draftKeyRef.current}_events`, JSON.stringify(eventQueueRef.current)); }
+        catch { setStorageError(true); }
+        setViolationCount(data.violation_count);
+        setProctorReviewPending(Boolean(data.needs_review));
+        if (data.force_submitted) {
+          leaveForResult(paper.attempt_id);
+          break;
+        }
+        if (!data.duplicate && data.counted !== false && event.violation_type !== 'exit_fullscreen') {
+          setWarningModalText(data.message);
+          setWarningModalOpen(true);
+        }
+      }
+    } catch (error) {
+      if (handleUnavailableAttempt(error, paper.attempt_id)) return;
+      if (error.response?.data?.code === 'WRITE_SESSION_CONFLICT') setSessionBlocked(true);
+    } finally {
+      eventInFlightRef.current = false;
     }
-    return false;
-  }, []);
+  }, [paper, writeSessionId, sessionBlocked, leaveForResult, handleUnavailableAttempt]);
 
   useEffect(() => {
-    if (paper) return undefined;
-    const syncFullscreen = () => {
-      const active = Boolean(getFullscreenElement());
-      setFullscreen(active);
-      wasFullscreenRef.current = active;
-      if (active) {
-        fullscreenTransitionUntilRef.current = Math.max(
-          fullscreenTransitionUntilRef.current,
-          Date.now() + 1500,
-        );
-      }
-    };
-    document.addEventListener('fullscreenchange', syncFullscreen);
-    document.addEventListener('webkitfullscreenchange', syncFullscreen);
+    const retry = setInterval(() => void flushEvents(), 10000);
+    window.addEventListener('online', flushEvents);
     return () => {
-      document.removeEventListener('fullscreenchange', syncFullscreen);
-      document.removeEventListener('webkitfullscreenchange', syncFullscreen);
+      clearInterval(retry);
+      window.removeEventListener('online', flushEvents);
     };
-  }, [paper]);
+  }, [flushEvents]);
 
   useEffect(() => {
     if (!paper) return;
     const controller = new AbortController();
+    const flight = { running: false };
     const refresh = async () => {
+      if (flight.running || completedRef.current || submissionInProgressRef.current || syncInFlightRef.current || sessionBlocked) return;
+      flight.running = true;
       try {
-        const { data } = await api.get(`/student/attempts/${paper.attempt_id}`, {
-          signal: controller.signal,
+        const { data } = await api.post(`/student/attempts/${paper.attempt_id}/heartbeat`, {
+          answers_revision: revisionRef.current, write_session_id: writeSessionId,
+        }, {
+          signal: controller.signal, timeout: 8000,
         });
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || completedRef.current || submissionInProgressRef.current) return;
         if (data.status !== 'in_progress') {
-          completedRef.current = true;
-          localStorage.removeItem(localDraftKey);
-          void exitAppFullscreen();
-          navigate(`/student/exam-result/${paper.attempt_id}`, { replace: true });
+          leaveForResult(paper.attempt_id);
         } else {
+          setProctorReviewPending(data.needs_review);
+          setNotices((data.notices || []).filter((notice) => !acknowledgedNotices.current.has(notice.id)));
           syncCountdownDeadline(data.remaining_seconds);
+          revisionRef.current = data.answers_revision;
           const nextAnswers = { ...answersRef.current };
           const nextFlags = { ...flagsRef.current };
-          const updatedQuestions = (data.questions || []).filter((q) => {
+          const updatedQuestions = (data.answers || []).filter((q) => {
             const qId = q.question_id;
             const serverVer = Number(q.sync_version ?? 0);
             const knownVer = Number(serverVersionsRef.current[qId] ?? 0);
@@ -191,22 +308,29 @@ export default function ExamRoomPage() {
             setFlags(nextFlags);
           }
         }
-      } catch {
-        // Keep the local draft during a temporary connection issue.
+      } catch (error) {
+        if (controller.signal.aborted || handleUnavailableAttempt(error, paper.attempt_id)) return;
+        if (error.response?.data?.code === 'WRITE_SESSION_CONFLICT') setSessionBlocked(true);
+      } finally {
+        flight.running = false;
       }
     };
-    const timer = setInterval(refresh, 15000);
+    const timer = setInterval(refresh, 12500 + Math.random() * 5000);
+    const onVisible = () => { if (!document.hidden) void refresh(); };
+    void refresh();
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', refresh);
     window.addEventListener('focus', refresh);
     return () => {
       controller.abort();
       clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', refresh);
       window.removeEventListener('focus', refresh);
     };
-  }, [paper, localDraftKey, navigate, syncCountdownDeadline]);
+  }, [paper, syncCountdownDeadline, writeSessionId, sessionBlocked, leaveForResult, handleUnavailableAttempt]);
 
   useEffect(() => {
-    if (!paper) return;
-
     const isInFullscreenTransition = () => Date.now() < fullscreenTransitionUntilRef.current;
 
     const clearPendingBlur = () => {
@@ -216,62 +340,32 @@ export default function ExamRoomPage() {
       }
     };
 
-    const recordViolation = async (type, details) => {
-      if (completedRef.current) return;
-      const now = Date.now();
-      if (now - lastViolationTimeRef.current < 2000) return;
-      lastViolationTimeRef.current = now;
-
-      try {
-        const res = await api.post(`/student/attempts/${paper.attempt_id}/cheat-log`, {
-          violation_type: type,
-          details,
-        });
-
-        const newCount = res.data.violation_count;
-        setViolationCount(newCount);
-
-        if (res.data.force_submitted) {
-          completedRef.current = true;
-          localStorage.removeItem(localDraftKey);
-          Modal.error({
-            title: 'Bài thi bị đình chỉ!',
-            content: res.data.message,
-            okText: 'Xem kết quả',
-            onOk: () => {
-              void exitAppFullscreen();
-              navigate(`/student/exam-result/${paper.attempt_id}`);
-            },
-          });
-        } else {
-          setWarningModalText(res.data.message);
-          setWarningModalOpen(true);
-        }
-      } catch (err) {
-        if (err.response?.status === 403 && err.response?.data?.force_submitted) {
-          completedRef.current = true;
-          localStorage.removeItem(localDraftKey);
-          Modal.error({
-            title: 'Bài thi bị đình chỉ!',
-            content: err.response.data.message,
-            okText: 'Xem kết quả',
-            onOk: () => {
-              void exitAppFullscreen();
-              navigate(`/student/exam-result/${paper.attempt_id}`);
-            },
-          });
-        }
-      }
+    const departures = createDepartureTracker();
+    const onReturn = () => {
+      clearPendingBlur();
+      const visible = !document.hidden && document.hasFocus();
+      setAway(!visible);
+      departures.returned(visible && (!isFullscreenSupported() || Boolean(getFullscreenElement())));
+    };
+    const recordViolation = (type, details) => {
+      if (completedRef.current || sessionBlocked) return;
+      if (['exit_fullscreen', 'tab_switch'].includes(type) && !departures.leave()) return;
+      eventQueueRef.current.push({ event_id: crypto.randomUUID(), client_detected_at: new Date().toISOString(), violation_type: type, details });
+      try { localStorage.setItem(`${draftKeyRef.current}_events`, JSON.stringify(eventQueueRef.current)); }
+      catch { setStorageError(true); }
+      void flushEvents();
     };
 
     const handleVisibilityChange = () => {
       if (document.hidden) {
         clearPendingBlur();
-        recordViolation('tab_switch', 'Thí sinh chuyển sang tab hoặc cửa sổ khác');
-      }
+        setAway(true);
+        recordViolation('tab_switch', 'Trang làm bài chuyển sang nền');
+      } else onReturn();
     };
 
     const handleWindowBlur = () => {
+      setAway(true);
       clearPendingBlur();
       if (completedRef.current || isInFullscreenTransition()) return;
       blurTimerRef.current = setTimeout(() => {
@@ -286,28 +380,30 @@ export default function ExamRoomPage() {
       }, 3000);
     };
 
-    const handleFullscreenChange = () => {
-      const active = Boolean(getFullscreenElement());
+    const stopWatchingFullscreen = watchFullscreenChanges((active) => {
+      wasFullscreenRef.current = active;
       setFullscreen(active);
 
       if (active) {
-        wasFullscreenRef.current = true;
         fullscreenTransitionUntilRef.current = Math.max(
           fullscreenTransitionUntilRef.current,
           Date.now() + 1500,
         );
         clearPendingBlur();
         window.focus?.();
+        onReturn();
         return;
       }
 
-      if (wasFullscreenRef.current && !isInFullscreenTransition() && !completedRef.current) {
-        wasFullscreenRef.current = false;
+      if (paper && !completedRef.current && !sessionBlocked) {
+        setSubmitModalOpen(false);
+        setPaletteOpen(false);
+        setWarningModalText('Bạn vừa thoát chế độ toàn màn hình. Bật lại để tiếp tục làm bài.');
         recordViolation('exit_fullscreen', 'Thí sinh thoát chế độ toàn màn hình');
-      } else {
-        wasFullscreenRef.current = false;
       }
-    };
+    }, wasFullscreenRef.current);
+
+    if (!paper) return stopWatchingFullscreen;
 
     const isEditableTarget = (target) =>
       target instanceof Element
@@ -319,19 +415,23 @@ export default function ExamRoomPage() {
     };
 
     const handleCopyPaste = (e) => {
-      if (isEditableTarget(e.target)) return;
+      const selection = document.getSelection()?.anchorNode;
+      const selectedElement = selection?.nodeType === Node.ELEMENT_NODE ? selection : selection?.parentElement;
+      const inQuestion = e.target.closest?.('.exam-question-card') || selectedElement?.closest('.exam-question-card');
+      if (!inQuestion || isEditableTarget(e.target)) return;
       e.preventDefault();
-      recordViolation('copy_paste', 'Thí sinh thực hiện sao chép hoặc dán nội dung trong phòng thi');
+      const label = { copy: 'Sao chép', cut: 'Cắt', paste: 'Dán' }[e.type];
+      recordViolation('copy_paste', label + ' trong vùng đề');
     };
 
+    onReturn();
+    const stopResize = watchReducedViewport(() => recordViolation('viewport_reduced', 'Vùng hiển thị thu nhỏ kéo dài'));
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('blur', handleWindowBlur);
-    window.addEventListener('focus', clearPendingBlur);
+    window.addEventListener('focus', onReturn);
     document.addEventListener('pointerdown', clearPendingBlur, { passive: true });
     document.addEventListener('touchstart', clearPendingBlur, { passive: true });
     window.addEventListener('keydown', clearPendingBlur, { passive: true });
-    document.addEventListener('fullscreenchange', handleFullscreenChange);
-    document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
     document.addEventListener('contextmenu', handleContextMenu);
     document.addEventListener('copy', handleCopyPaste);
     document.addEventListener('cut', handleCopyPaste);
@@ -341,18 +441,18 @@ export default function ExamRoomPage() {
       clearPendingBlur();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('blur', handleWindowBlur);
-      window.removeEventListener('focus', clearPendingBlur);
+      window.removeEventListener('focus', onReturn);
+      stopResize();
       document.removeEventListener('pointerdown', clearPendingBlur);
       document.removeEventListener('touchstart', clearPendingBlur);
       window.removeEventListener('keydown', clearPendingBlur);
-      document.removeEventListener('fullscreenchange', handleFullscreenChange);
-      document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
+      stopWatchingFullscreen();
       document.removeEventListener('contextmenu', handleContextMenu);
       document.removeEventListener('copy', handleCopyPaste);
       document.removeEventListener('cut', handleCopyPaste);
       document.removeEventListener('paste', handleCopyPaste);
     };
-  }, [paper, localDraftKey, navigate]);
+  }, [paper, navigate, sessionBlocked, flushEvents]);
 
   const initExam = useCallback(async (passwordAttempt = null) => {
     const isPasswordRetry = passwordAttempt !== null;
@@ -364,14 +464,26 @@ export default function ExamRoomPage() {
     setPasswordError('');
 
     try {
-      const payload = passwordAttempt ? { access_password: passwordAttempt } : {};
-      const res = await api.post(`/student/exams/${examId}/start`, payload);
+      const payload = { write_session_id: writeSessionId, ...(passwordAttempt ? { access_password: passwordAttempt } : {}) };
+      const res = await api.post(`/student/exams/${examId}/start`, payload, { timeout: 20000 });
       const data = res.data;
+      draftKeyRef.current = draftKeyFor(userId, data.attempt_id);
+      revisionRef.current = data.answers_revision ?? 0;
+      setLastSavedAt(data.last_saved_at);
+      setInitError('');
+      setTransferAttemptId(null);
+      setSessionBlocked(false);
+      try {
+        const cachedEvents = JSON.parse(localStorage.getItem(`${draftKeyRef.current}_events`));
+        eventQueueRef.current = Array.isArray(cachedEvents) ? cachedEvents : [];
+      }
+      catch { eventQueueRef.current = []; }
 
       setPasswordModalOpen(false);
       syncCountdownDeadline(data.remaining_seconds);
       setPaper(data);
       setViolationCount(data.violation_count);
+      setProctorReviewPending(Boolean(data.needs_review));
       setMaxWarnings(data.max_cheat_warnings);
 
       const initialAnswers = {};
@@ -390,9 +502,12 @@ export default function ExamRoomPage() {
 
       const restoredPending = {};
       const restoredConflicts = {};
+      let migratingLegacy = false;
       try {
-        const draft = JSON.parse(localStorage.getItem(localDraftKey));
+        const currentDraft = localStorage.getItem(draftKeyRef.current);
+        const draft = JSON.parse(currentDraft || localStorage.getItem(`exam_draft_${examId}`));
         if (draft?.attempt_id === data.attempt_id) {
+          migratingLegacy = !currentDraft;
           for (const q of data.questions || []) {
             const id = q.question_id;
             const savedOption = q.selected_option_id ?? null;
@@ -439,57 +554,60 @@ export default function ExamRoomPage() {
       try {
         if (Object.keys(restoredPending).length || Object.keys(restoredConflicts).length) {
           localStorage.setItem(
-            localDraftKey,
-            JSON.stringify({ attempt_id: data.attempt_id, pending: restoredPending, review: restoredConflicts }),
+            draftKeyRef.current,
+            JSON.stringify(buildAttemptDraft(data, restoredPending, restoredConflicts)),
           );
         } else {
-          localStorage.removeItem(localDraftKey);
+          localStorage.removeItem(draftKeyRef.current);
         }
+        if (migratingLegacy) localStorage.removeItem(`exam_draft_${examId}`);
       } catch {
-        // Ignore storage errors.
+        setStorageError(true);
       }
 
+      setPendingCount(Object.keys(restoredPending).length);
       setSyncStatus(Object.keys(restoredPending).length ? 'saving' : 'synced');
     } catch (err) {
       const errors = err.response?.data?.errors;
-      if (err.response?.status === 422 && errors?.access_password) {
+      if (err.response?.data?.code === 'ATTEMPT_CANCELLED') {
+        leaveForResult(err.response.data.attempt_id);
+      } else if (err.response?.status === 422 && errors?.access_password) {
         setPasswordModalOpen(true);
         if (passwordAttempt !== null) {
           setPasswordError(errors.access_password[0] || 'Mật khẩu phòng thi không chính xác.');
         }
+      } else if (err.response?.data?.code === 'WRITE_SESSION_CONFLICT') {
+        setTransferAttemptId(err.response.data.attempt_id);
+        setInitError(err.response.data.message);
       } else {
+        setInitError(err.response?.data?.message || err.message);
         message.error(err.response?.data?.message || 'Không thể bắt đầu làm bài.');
-        navigate('/student/exams');
       }
     } finally {
       setLoading(false);
       setPasswordSubmitting(false);
     }
-  }, [examId, localDraftKey, navigate, syncCountdownDeadline]);
+  }, [examId, syncCountdownDeadline, userId, writeSessionId, leaveForResult]);
 
   const persistLocalDraft = useCallback(() => {
     const attemptId = paper?.attempt_id;
     if (!attemptId) return;
     try {
       const pending = pendingChangesRef.current;
+      setPendingCount(Object.keys(pending).length);
       const review = draftConflictsRef.current;
       if (Object.keys(pending).length || Object.keys(review).length) {
         localStorage.setItem(
-          localDraftKey,
-          JSON.stringify({
-            attempt_id: attemptId,
-            pending,
-            review,
-            updated_at: Date.now(),
-          }),
+          draftKeyRef.current,
+          JSON.stringify(buildAttemptDraft(paper, pending, review)),
         );
       } else {
-        localStorage.removeItem(localDraftKey);
+        localStorage.removeItem(draftKeyRef.current);
       }
     } catch {
-      // Ignore quota errors.
+      setStorageError(true);
     }
-  }, [paper, localDraftKey]);
+  }, [paper]);
 
   const getPendingAnswers = useCallback(() => (
     Object.entries(pendingChangesRef.current).map(([id, change]) => ({ question_id: Number(id), ...change }))
@@ -520,32 +638,21 @@ export default function ExamRoomPage() {
   }, [persistLocalDraft]);
 
   const triggerAutoSave = useCallback(() => {
-    if (!paper || loading || submissionInProgressRef.current || completedRef.current) return;
+    if (!paper || loading || submissionInProgressRef.current || completedRef.current || sessionBlocked) return;
     setSyncStatus('saving');
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
 
     debounceTimerRef.current = setTimeout(() => {
-      if (syncInFlightRef.current || submissionInProgressRef.current || completedRef.current) return;
+      if (syncInFlightRef.current || submissionInProgressRef.current || completedRef.current || sessionBlocked) return;
       const payload = getPendingAnswers();
       if (!payload.length) return;
 
-      syncInFlightRef.current = api.put(`/student/attempts/${paper.attempt_id}/sync-answers`, { answers: payload })
+      syncInFlightRef.current = api.put(`/student/attempts/${paper.attempt_id}/sync-answers`, { answers: payload, write_session_id: writeSessionId }, { timeout: 10000 })
         .then(({ data }) => {
           if (completedRef.current) return true;
-          for (const item of payload) {
-            const id = item.question_id;
-            const version = data.versions?.[id];
-            if (typeof version !== 'number') continue;
-
-            serverVersionsRef.current[id] = version;
-            const pending = pendingChangesRef.current[id];
-            if (!pending) continue;
-            if (pending.selected_option_id === item.selected_option_id && pending.is_flagged === item.is_flagged) {
-              delete pendingChangesRef.current[id];
-            } else {
-              pending.base_version = version;
-            }
-          }
+          pendingChangesRef.current = acknowledgeAnswers(pendingChangesRef.current, data.versions, payload);
+          for (const [id, version] of Object.entries(data.versions || {})) serverVersionsRef.current[id] = version;
+          if (data.saved_at) setLastSavedAt(data.saved_at);
 
           if (data.conflicts?.length) {
             applyAnswerConflicts(data.conflicts);
@@ -556,13 +663,15 @@ export default function ExamRoomPage() {
           if (typeof data.remaining_seconds === 'number') syncCountdownDeadline(data.remaining_seconds);
           return !data.conflicts?.length;
         })
-        .catch(() => {
+        .catch((error) => {
+          if (handleUnavailableAttempt(error, paper.attempt_id)) return false;
+          if (error.response?.data?.code === 'WRITE_SESSION_CONFLICT') setSessionBlocked(true);
           setSyncStatus('error');
           return true;
         })
         .finally(() => { syncInFlightRef.current = null; });
     }, 2000);
-  }, [paper, loading, getPendingAnswers, applyAnswerConflicts, persistLocalDraft, syncCountdownDeadline]);
+  }, [paper, loading, getPendingAnswers, applyAnswerConflicts, persistLocalDraft, syncCountdownDeadline, writeSessionId, sessionBlocked, handleUnavailableAttempt]);
 
   const dismissDraftConflict = useCallback((questionId) => {
     if (!draftConflictsRef.current[questionId]) return;
@@ -574,7 +683,8 @@ export default function ExamRoomPage() {
   }, [persistLocalDraft]);
 
   const updateAnswer = useCallback((questionId, optionId, flagged) => {
-    if (submissionInProgressRef.current || completedRef.current) return;
+    if (submissionInProgressRef.current || completedRef.current || sessionBlocked) return;
+    if (fullscreenSupported && !getFullscreenElement()) return;
     const nextAnswers = { ...answersRef.current };
     if (optionId === null) delete nextAnswers[questionId];
     else nextAnswers[questionId] = optionId;
@@ -591,7 +701,7 @@ export default function ExamRoomPage() {
     dismissDraftConflict(questionId);
     persistLocalDraft();
     triggerAutoSave();
-  }, [dismissDraftConflict, persistLocalDraft, triggerAutoSave]);
+  }, [dismissDraftConflict, persistLocalDraft, triggerAutoSave, sessionBlocked, fullscreenSupported]);
 
   const handleSelectOption = useCallback((questionId, optionId) => {
     updateAnswer(questionId, optionId, Boolean(flagsRef.current[questionId]));
@@ -602,7 +712,7 @@ export default function ExamRoomPage() {
   }, [updateAnswer]);
 
   useEffect(() => {
-    if (!paper || loading || submitting || warningModalOpen || submitModalOpen || paletteOpen) return;
+    if (!paper || loading || submitting || away || warningModalOpen || fullscreenRequired || submitModalOpen || paletteOpen) return;
     const handleKeyDown = (event) => {
       if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.repeat) return;
       if (
@@ -637,7 +747,7 @@ export default function ExamRoomPage() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [paper, loading, submitting, warningModalOpen, submitModalOpen, paletteOpen, currentQIndex, handleSelectOption, handleToggleFlag]);
+  }, [paper, loading, submitting, away, warningModalOpen, fullscreenRequired, submitModalOpen, paletteOpen, currentQIndex, handleSelectOption, handleToggleFlag]);
 
   useEffect(() => {
     if (!paper || loading) return;
@@ -655,16 +765,13 @@ export default function ExamRoomPage() {
   }, [paper, loading, triggerAutoSave]);
 
   const handleAutoSubmitTimeOut = useCallback(async () => {
-    if (!paper || submissionInProgressRef.current || completedRef.current) return;
+    if (!paper || submissionInProgressRef.current || completedRef.current || sessionBlocked) return;
     submissionInProgressRef.current = true;
     clearTimeout(debounceTimerRef.current);
     try {
-      const { data } = await api.get(`/student/attempts/${paper.attempt_id}`);
+      const { data } = await api.post(`/student/attempts/${paper.attempt_id}/heartbeat`, { write_session_id: writeSessionId, answers_revision: revisionRef.current }, { timeout: 8000 });
       if (data.status !== 'in_progress') {
-        completedRef.current = true;
-        localStorage.removeItem(localDraftKey);
-        void exitAppFullscreen();
-        navigate(`/student/exam-result/${paper.attempt_id}`, { replace: true });
+        leaveForResult(paper.attempt_id);
         return;
       }
       if (data.remaining_seconds > 0) {
@@ -673,21 +780,20 @@ export default function ExamRoomPage() {
       }
       message.warning('Hết thời gian làm bài! Hệ thống đang tự động nộp bài...');
       await syncInFlightRef.current;
-      await api.post(`/student/attempts/${paper.attempt_id}/submit`, {
-        answers: getPendingAnswers(),
-      });
-      completedRef.current = true;
-      localStorage.removeItem(localDraftKey);
-      void exitAppFullscreen();
-      navigate(`/student/exam-result/${paper.attempt_id}`);
+      if (completedRef.current) return;
+      const submitted = await api.post(`/student/attempts/${paper.attempt_id}/submit`, {
+        answers: getPendingAnswers(), write_session_id: writeSessionId,
+      }, { timeout: 15000 });
+      leaveForResult(paper.attempt_id, submitted.data.accepted_final_answers === true);
     } catch (error) {
+      if (handleUnavailableAttempt(error, paper.attempt_id)) return;
       applyAnswerConflicts(error.response?.data?.conflicts ?? []);
       setSyncStatus('error');
       syncCountdownDeadline(1);
     } finally {
       submissionInProgressRef.current = false;
     }
-  }, [paper, localDraftKey, navigate, getPendingAnswers, applyAnswerConflicts, syncCountdownDeadline]);
+  }, [paper, getPendingAnswers, applyAnswerConflicts, syncCountdownDeadline, writeSessionId, sessionBlocked, leaveForResult, handleUnavailableAttempt]);
 
   useEffect(() => {
     const initialLoad = setTimeout(() => {
@@ -717,7 +823,8 @@ export default function ExamRoomPage() {
   }, [paper, loading, handleAutoSubmitTimeOut]);
 
   const handleFinalSubmit = async () => {
-    if (!paper || submissionInProgressRef.current || completedRef.current) return;
+    if (!paper || submissionInProgressRef.current || completedRef.current || sessionBlocked) return;
+    if (fullscreenSupported && !getFullscreenElement()) return;
     submissionInProgressRef.current = true;
     clearTimeout(debounceTimerRef.current);
     setSubmitting(true);
@@ -726,14 +833,14 @@ export default function ExamRoomPage() {
         setSubmitModalOpen(false);
         return;
       }
-      await api.post(`/student/attempts/${paper.attempt_id}/submit`, { answers: getPendingAnswers() });
-      completedRef.current = true;
-      localStorage.removeItem(localDraftKey);
-      message.success('Nộp bài thi thành công!');
-      await exitAppFullscreen();
-      navigate(`/student/exam-result/${paper.attempt_id}`);
+      const submitted = await api.post(`/student/attempts/${paper.attempt_id}/submit`, { answers: getPendingAnswers(), write_session_id: writeSessionId }, { timeout: 15000 });
+      if (completedRef.current) return;
+      if (submitted.data.accepted_final_answers) message.success('Nộp bài thi thành công!');
+      leaveForResult(paper.attempt_id, submitted.data.accepted_final_answers === true);
     } catch (err) {
+      if (handleUnavailableAttempt(err, paper.attempt_id)) return;
       if (err.response?.status === 409) {
+        if (err.response.data?.code === 'WRITE_SESSION_CONFLICT') setSessionBlocked(true);
         applyAnswerConflicts(err.response.data?.conflicts ?? []);
         setSyncStatus(Object.keys(pendingChangesRef.current).length ? 'saving' : 'synced');
         setSubmitModalOpen(false);
@@ -769,6 +876,24 @@ export default function ExamRoomPage() {
     );
   }
 
+  if (initError && !paper) {
+    return (
+      <Card className="app-card">
+        <Alert type="warning" showIcon title={initError} description="Bản nháp đang chờ gửi vẫn được giữ trên thiết bị. Kết nối lại rồi thử vào phòng thi." />
+        <Space wrap style={{ marginTop: 16 }}>
+          <Button type="primary" onClick={() => void initExam()}>Thử lại</Button>
+          {transferAttemptId && <Button onClick={async () => {
+            try {
+              const { data } = await api.post(`/student/attempts/${transferAttemptId}/request-transfer`, { write_session_id: writeSessionId });
+              message.info(data.message);
+            } catch (error) { message.error(error.response?.data?.message || 'Không thể gửi yêu cầu chuyển máy.'); }
+          }}>Yêu cầu giám thị chuyển máy</Button>}
+          <Button onClick={() => navigate('/student/exams')}>Về danh sách kỳ thi</Button>
+        </Space>
+      </Card>
+    );
+  }
+
   if (passwordModalOpen && !paper) {
     return (
       <div className="exam-room" style={{ minHeight: '100vh' }}>
@@ -779,7 +904,7 @@ export default function ExamRoomPage() {
           open={true}
           onOk={() => {
             if (accessPassword.trim()) {
-              void requestFullscreen({ silent: true });
+              void requestAppFullscreen();
             }
             void initExam(accessPassword);
           }}
@@ -807,7 +932,7 @@ export default function ExamRoomPage() {
             }}
             onPressEnter={() => {
               if (accessPassword.trim()) {
-                void requestFullscreen({ silent: true });
+                void requestAppFullscreen();
               }
               void initExam(accessPassword);
             }}
@@ -835,7 +960,7 @@ export default function ExamRoomPage() {
   };
 
   return (
-    <div className="exam-room student-exam-room">
+    <div className="exam-room student-exam-room exam-room-private">
       <Card
         className="app-card exam-topbar"
         styles={{ body: { padding: '14px 20px' } }}
@@ -887,15 +1012,15 @@ export default function ExamRoomPage() {
             >
               {needsReview ? <><ExclamationCircleOutlined /> Cần đối chiếu đáp án</> : syncStatus === 'synced' ? (
                 <>
-                  <CheckCircleOutlined /> Đã lưu
+                  <CheckCircleOutlined /> {lastSavedAt ? `Máy chủ đã lưu lúc ${new Date(lastSavedAt).toLocaleTimeString('vi-VN')}` : 'Chưa có thay đổi cần lưu'}
                 </>
               ) : syncStatus === 'saving' ? (
                 <>
-                  <CloudSyncOutlined spin /> Đang lưu...
+                  <CloudSyncOutlined spin /> Còn {pendingCount} câu trên thiết bị, đang gửi...
                 </>
               ) : (
                 <>
-                  <ExclamationCircleOutlined /> Lỗi kết nối
+                  <ExclamationCircleOutlined /> Còn {pendingCount} câu trên thiết bị, đang chờ gửi
                 </>
               )}
             </span>
@@ -904,6 +1029,10 @@ export default function ExamRoomPage() {
               <span className="app-pill-dot" />
               Vi phạm: {violationCount}/{maxWarnings}
             </span>
+            {proctorReviewPending && <>
+              <span role="status" className="app-pill app-pill--amber">Chờ giám thị xem xét</span>
+              <Button size="small" onClick={() => { setWarningModalText('Bạn có thể gửi giải trình cho giám thị.'); setWarningModalOpen(true); }}>Giải trình</Button>
+            </>}
 
             <div
               role="timer"
@@ -930,6 +1059,7 @@ export default function ExamRoomPage() {
               type="primary"
               size="large"
               icon={<SendOutlined />}
+              disabled={sessionBlocked || fullscreenRequired}
               onClick={() => setSubmitModalOpen(true)}
               className="student-exam-submit"
             >
@@ -939,32 +1069,26 @@ export default function ExamRoomPage() {
         </div>
       </Card>
 
-      {!fullscreen && fullscreenSupported ? (
-        <div
-          className="soft-banner soft-banner--blue"
-          style={{
-            marginBottom: 16,
-            display: 'flex',
-            flexWrap: 'wrap',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: 10,
-          }}
-        >
-          <span>Bật chế độ toàn màn hình để tập trung làm bài thi và tránh ghi nhận thoát màn hình.</span>
-          <Button
-            aria-label="Bật toàn màn hình"
-            icon={<FullscreenOutlined />}
-            onClick={() => void requestFullscreen()}
-          >
-            Bật toàn màn hình
-          </Button>
-        </div>
-      ) : !fullscreenSupported ? (
+      {notices.length > 0 && !sessionBlocked && <Alert type="info" showIcon role="status" style={{ marginBottom: 16 }}
+        title={decisionLabel(notices[0].type)} description={notices[0].public_message}
+        action={<Button loading={readingNotice} onClick={async () => {
+          const event = notices[0];
+          setReadingNotice(true);
+          try {
+            await api.post(`/student/attempts/${paper.attempt_id}/notices/${event.id}/read`, { write_session_id: writeSessionId });
+            acknowledgedNotices.current.add(event.id);
+            setNotices((items) => items.filter((item) => item.id !== event.id));
+          } catch { message.error('Chưa gửi được xác nhận đã đọc. Vui lòng thử lại.'); }
+          finally { setReadingNotice(false); }
+        }}>Đã đọc</Button>} />}
+      {sessionBlocked && <Alert style={{ marginBottom: 16 }} type="error" showIcon title="Thiết bị này đã mất quyền ghi bài sau khi chuyển máy." description="Bản nháp được giữ lại để đối chiếu. Tiếp tục thi trên thiết bị được giám thị duyệt." />}
+      {storageError && <Alert style={{ marginBottom: 16 }} type="error" showIcon title="Trình duyệt không lưu được bản nháp trên thiết bị." description="Giữ trang đang mở, kiểm tra trạng thái máy chủ đã lưu và báo giám thị trước khi tải lại." />}
+
+      {!fullscreenSupported && (
         <div className="soft-banner soft-banner--blue" style={{ marginBottom: 16, fontSize: 13 }}>
           <span>Thiết bị này không hỗ trợ toàn màn hình trình duyệt. Vui lòng giữ nguyên tab làm bài và không chuyển sang ứng dụng khác.</span>
         </div>
-      ) : null}
+      )}
 
       {firstDraftConflictIndex >= 0 && (
         <Alert
@@ -976,10 +1100,12 @@ export default function ExamRoomPage() {
         />
       )}
 
-      <Row gutter={[20, 20]}>
+      <div className={'exam-protected-content' + (paperCovered ? ' exam-shielded' : '')}>
+      <Row gutter={[20, 20]} inert={paperCovered}>
         <Col xs={24} lg={16}>
           {currentQ ? (
             <Card className="app-card exam-question-card" styles={{ body: { padding: 24 } }}>
+              <div aria-hidden="true" className="exam-watermark" style={{ '--exam-mark': examWatermark(paper.attempt_id) }} />
               <div
                 className="exam-question-heading"
                 style={{
@@ -1048,7 +1174,8 @@ export default function ExamRoomPage() {
                         if (!event.target.closest('label, input')) handleSelectOption(currentQ.question_id, opt.id);
                       }}
                     >
-                      <Radio
+              <Radio
+                        disabled={sessionBlocked}
                         name={`question-${currentQ.question_id}`}
                         checked={isSelected}
                         aria-labelledby={`option-label-${opt.id} option-content-${opt.id}`}
@@ -1134,6 +1261,8 @@ export default function ExamRoomPage() {
           </Card>
         </Col>
       </Row>
+      {paperCovered && <div className="exam-privacy-notice">{sessionBlocked ? 'Quyền làm bài đã chuyển sang thiết bị khác.' : 'Đề đang được che. Quay lại phòng thi để tiếp tục.'}</div>}
+      </div>
 
       <div className="exam-palette-bar">
         <span>
@@ -1165,28 +1294,40 @@ export default function ExamRoomPage() {
       </Drawer>
 
       <Modal
-        title={
-          <Space>
-            <WarningOutlined style={{ color: 'var(--danger)', fontSize: 20 }} />
-            <span style={{ color: 'var(--danger)', fontWeight: 700 }}>CẢNH BÁO VI PHẠM QUY CHẾ THI</span>
-          </Space>
-        }
-        open={warningModalOpen}
-        onOk={() => {
-          setWarningModalOpen(false);
-          void requestFullscreen({ silent: true });
-        }}
-        okText="Tôi cam kết quay lại bài thi ngay"
+        title={fullscreenRequired && !warningModalText ? 'Bật toàn màn hình để làm bài' : 'Cảnh báo vi phạm quy chế thi'}
+        open={!sessionBlocked && (warningModalOpen || fullscreenRequired)}
+        onOk={acknowledgeWarning}
+        okText={fullscreenRequired ? 'Bật toàn màn hình' : 'Tiếp tục làm bài'}
+        confirmLoading={requestingFullscreen}
         cancelButtonProps={{ style: { display: 'none' } }}
         closable={false}
+        keyboard={false}
+        mask={{ closable: false }}
         width={620}
       >
         <div style={{ fontSize: 15, color: 'var(--text-primary)', lineHeight: 1.6, marginBottom: 14 }}>
-          {warningModalText}
+          {warningModalText || 'Đồng hồ vẫn chạy trong lúc chờ bật toàn màn hình.'}
         </div>
         <div className="soft-banner soft-banner--red" style={{ fontSize: 13.5 }}>
-          Nếu bạn vi phạm quá <strong>{maxWarnings}</strong> lần, bài thi sẽ bị hệ thống tự động thu hồi và đình chỉ ngay lập tức!
+          {paper?.violation_policy === 'proctor_review'
+            ? `Từ ${maxWarnings} cảnh báo, giám thị sẽ xem xét và quyết định. Bạn tiếp tục làm bài trong lúc chờ.`
+            : `Đạt ${maxWarnings} cảnh báo, hệ thống tự động thu bài theo chính sách của kỳ thi này.`}
         </div>
+        {warningModalText && <>
+        <label htmlFor="attempt-explanation">Giải trình với giám thị</label>
+        <Input.TextArea id="attempt-explanation" maxLength={2000} value={explanation} onChange={(event) => setExplanation(event.target.value)} />
+        <Button style={{ marginTop: 8 }} disabled={!explanation.trim()} onClick={async () => {
+          try {
+            const { data } = await api.post(`/student/attempts/${paper.attempt_id}/explanation`, { details: explanation });
+            message.success(data.message);
+            setExplanation('');
+          } catch (error) {
+            if (!handleUnavailableAttempt(error, paper.attempt_id)) {
+              message.error(error.response?.data?.message || 'Không thể gửi giải trình.');
+            }
+          }
+        }}>Gửi giải trình</Button>
+        </>}
       </Modal>
 
       <Modal

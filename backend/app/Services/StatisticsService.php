@@ -4,10 +4,12 @@ namespace App\Services;
 
 use App\Enums\AttemptStatus;
 use App\Models\AttemptAnswer;
+use App\Models\CheatLog;
 use App\Models\ClassroomMember;
 use App\Models\Exam;
 use App\Models\ExamAttempt;
 use App\Models\ExamQuestionSnapshot;
+use Carbon\Carbon;
 
 class StatisticsService
 {
@@ -24,7 +26,7 @@ class StatisticsService
             ->count('student_id');
 
         // 2. Attempts counts
-        $attempts = ExamAttempt::where('exam_id', $exam->id)->get();
+        $attempts = ExamAttempt::where('exam_id', $exam->id)->notCancelled()->get();
         $attemptedStudentCount = $attempts->pluck('student_id')->unique()->count();
         $submittedAttempts = $attempts->filter(fn ($a) => in_array($a->status, [AttemptStatus::Submitted, AttemptStatus::AutoSubmitted, AttemptStatus::Violated]));
         $inProgressCount = $attempts->where('status', AttemptStatus::InProgress)->count();
@@ -79,6 +81,7 @@ class StatisticsService
     public function getScoreDistribution(Exam $exam): array
     {
         $submittedAttempts = ExamAttempt::where('exam_id', $exam->id)
+            ->notCancelled()
             ->whereIn('status', [AttemptStatus::Submitted, AttemptStatus::AutoSubmitted, AttemptStatus::Violated])
             ->whereNotNull('total_score')
             ->get();
@@ -118,6 +121,7 @@ class StatisticsService
     {
         // 1. Get completed attempt IDs
         $attempts = ExamAttempt::where('exam_id', $exam->id)
+            ->notCancelled()
             ->whereIn('status', [AttemptStatus::Submitted, AttemptStatus::AutoSubmitted, AttemptStatus::Violated])
             ->orderBy('total_score', 'desc')
             ->get();
@@ -247,14 +251,19 @@ class StatisticsService
     public function getMonitorData(Exam $exam): array
     {
         $inProgress = ExamAttempt::with(['student:id,full_name,student_code,email'])
+            ->notCancelled()
             ->withCount([
                 'answers as answered_count' => fn ($q) => $q->whereNotNull('selected_option_id'),
             ])
+            ->withMax('cheatLogs', 'detected_at')
+            ->addSelect(['latest_activity_type' => CheatLog::select('violation_type')->whereColumn('attempt_id', 'exam_attempts.id')->latest('id')->limit(1)])
             ->where('exam_id', $exam->id)
             ->where('status', AttemptStatus::InProgress)
             ->get();
 
-        return $inProgress->map(function ($att) {
+        return $inProgress->map(function ($att) use ($exam) {
+            $att->setRelation('exam', $exam);
+
             return [
                 'attempt_id' => $att->id,
                 'student_id' => $att->student_id,
@@ -264,7 +273,15 @@ class StatisticsService
                 'remaining_seconds' => $att->remainingSeconds(),
                 'total_questions' => $att->total_questions,
                 'answered_count' => (int) $att->answered_count,
+                'answers_revision' => $att->answers_revision,
                 'violation_count' => $att->violation_count,
+                'last_seen_at' => $att->last_seen_at?->toISOString(),
+                'connection_stale' => ! $att->last_seen_at || $att->last_seen_at->lt(now()->subSeconds(45)),
+                'needs_review_at' => $att->needs_review_at?->toISOString(),
+                'transfer_requested' => $att->pending_session_hash !== null,
+                'latest_activity_type' => $att->latest_activity_type,
+                'latest_warning_at' => $att->cheat_logs_max_detected_at
+                    ? Carbon::parse($att->cheat_logs_max_detected_at, config('app.timezone'))->toISOString() : null,
             ];
         })->all();
     }

@@ -36,6 +36,9 @@ class Exam extends Model
         'max_cheat_warnings',
         'access_password',
         'status',
+        'violation_policy',
+        'single_writer',
+        'closed_at',
     ];
 
     protected $hidden = [
@@ -54,6 +57,8 @@ class Exam extends Model
     protected function casts(): array
     {
         return [
+            'single_writer' => 'boolean',
+            'closed_at' => 'datetime',
             'exam_type' => ExamType::class,
             'review_mode' => ReviewMode::class,
             'start_time' => 'datetime',
@@ -139,6 +144,7 @@ class Exam extends Model
         $threshold = $now->copy()->subSeconds($graceSeconds);
 
         return $this->attempts()
+            ->notCancelled()
             ->where('status', AttemptStatus::InProgress)
             ->where(function ($query) use ($now, $threshold) {
                 $query->where('expires_at', '>', $now)
@@ -164,6 +170,19 @@ class Exam extends Model
         return $now->gte($this->start_time) && $now->lte($this->end_time);
     }
 
+    public function isAvailableToStudent(int $studentId): bool
+    {
+        return ! $this->classrooms()->exists() || ClassroomMember::whereIn('classroom_id', $this->classrooms()->select('classrooms.id'))
+            ->where('student_id', $studentId)
+            ->where('status', 'approved')
+            ->exists();
+    }
+
+    public function hasRemainingAttempts(int $count): bool
+    {
+        return $this->max_attempts === 0 || $count < $this->max_attempts;
+    }
+
     /**
      * Resolve the final score from a student's attempts according to grading_method
      * (highest | latest | average). In-progress attempts are ignored.
@@ -171,7 +190,7 @@ class Exam extends Model
     public function resolveFinalScore(iterable $attempts): ?float
     {
         $finished = collect($attempts)
-            ->filter(fn ($a) => $a->status !== AttemptStatus::InProgress && $a->total_score !== null)
+            ->filter(fn ($a) => ! $a->isCancelled() && ! $a->isInProgress() && $a->total_score !== null)
             ->sortBy('attempt_number')
             ->values();
 

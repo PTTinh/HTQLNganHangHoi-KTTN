@@ -26,6 +26,7 @@ class StudentDashboardController extends Controller
 
         // Completed attempts
         $completedAttempts = ExamAttempt::with('exam:id,title,exam_code,total_score_scale,review_mode')
+            ->notCancelled()
             ->where('student_id', $studentId)
             ->whereIn('status', [AttemptStatus::Submitted, AttemptStatus::AutoSubmitted, AttemptStatus::Violated])
             ->whereNotNull('total_score')
@@ -72,6 +73,7 @@ class StudentDashboardController extends Controller
 
             // Attach user attempt count
             $attemptsMap = ExamAttempt::whereIn('exam_id', $openExams->pluck('id'))
+                ->notCancelled()
                 ->where('student_id', $studentId)
                 ->get()
                 ->groupBy('exam_id');
@@ -79,7 +81,7 @@ class StudentDashboardController extends Controller
             $openExams->transform(function ($e) use ($attemptsMap) {
                 $userAttempts = $attemptsMap->get($e->id, collect());
                 $e->my_attempts_count = $userAttempts->count();
-                $e->can_take = ($e->max_attempts === 0 || $userAttempts->count() < $e->max_attempts) && $e->isOpen();
+                $e->can_take = $e->hasRemainingAttempts($userAttempts->count()) && $e->isOpen();
 
                 return $e;
             });

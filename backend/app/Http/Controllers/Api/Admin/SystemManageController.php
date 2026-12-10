@@ -87,7 +87,7 @@ class SystemManageController extends Controller
         app(GradingService::class)->closeExam($exam);
 
         return response()->json([
-            'message' => "Đã đóng khẩn cấp kỳ thi '{$exam->title}' (Mã: {$exam->exam_code}).",
+            'message' => "Đã khóa nhận đáp án kỳ thi '{$exam->title}' (Mã: {$exam->exam_code}). Lịch nền tiếp tục chấm các lượt đang mở.",
             'exam' => $exam,
         ]);
     }

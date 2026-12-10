@@ -33,6 +33,19 @@ export function isFullscreenSupported() {
   return true;
 }
 
+export function watchFullscreenChanges(onChange, active = Boolean(getFullscreenElement())) {
+  const events = ['fullscreenchange', 'webkitfullscreenchange', 'MSFullscreenChange'];
+  const handleChange = () => {
+    const next = Boolean(getFullscreenElement());
+    if (next === active) return;
+    active = next;
+    onChange(next);
+  };
+  events.forEach((event) => document.addEventListener(event, handleChange));
+  handleChange();
+  return () => events.forEach((event) => document.removeEventListener(event, handleChange));
+}
+
 export async function requestAppFullscreen() {
   if (typeof document === 'undefined' || !isFullscreenSupported()) return false;
   if (getFullscreenElement()) return true;

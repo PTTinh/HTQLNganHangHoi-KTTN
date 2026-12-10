@@ -53,6 +53,7 @@
             "npx --yes concurrently@9.2.3 --names api,account-mail --kill-others \"php artisan serve --host=127.0.0.1 --tries=0\" \"php artisan queue:work database --queue=account-mail --sleep=1\""
         ],
         "test": [
+            "Composer\\Config::disableProcessTimeout",
             "@php artisan config:clear --ansi",
             "@php artisan test"
         ],

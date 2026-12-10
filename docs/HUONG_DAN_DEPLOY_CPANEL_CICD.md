@@ -2,6 +2,11 @@
 
 GitHub Actions kiểm thử và đóng gói Laravel cùng React. Có thể cập nhật website từ Git™ Version Control trong trình duyệt, tự động qua SSH hoặc FTP/FTPS, hoặc đưa gói đã build lên qua File Manager.
 
+**Bản nâng cấp ca thi 11/12/2026:** xem [runbook triển khai, API và nghiệm thu dưới 100 người](nang_cap_thi_duoi_100_nguoi_2026_12_11.md). Backend và bốn migration ngày 11/12 cần lên trước frontend; chỉ tạo kỳ thi mới sau khi frontend hỗ trợ UUID phiên ghi đã lên. Giữ APP_KEY và cấu hình hiện có. Đóng đề khóa đáp án ngay, cron `attempts:auto-submit` chấm tiếp theo nhóm nên phải xác nhận cron mỗi phút hoạt động. AI rà đề mặc định tắt, chỉ bật sau nghiệm thu tải và cấu hình ngân sách.
+
+Trước khi mở ca, kiểm tra `php artisan migrate:status` có đủ các bước `000001` đến `000004` ngày 11/12. Thử bằng một lượt thử trên staging. Gửi nhắc nhở, bấm **Đã đọc** ở máy sinh viên, kiểm tra giờ xác nhận ở máy giám thị, sau đó thu bài và đối chiếu lý do công khai trên biên nhận. Cả hai thao tác ghi thành công khi máy chủ trả kết quả. Nếu cần lùi frontend, giữ schema mở rộng cùng nhật ký đã phát sinh.
+
+
 ---
 
 ## 1. Kiến Trúc Triển Khai Trên cPanel (Unified Same-Origin)

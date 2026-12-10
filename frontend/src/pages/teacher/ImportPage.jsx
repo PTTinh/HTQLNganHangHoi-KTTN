@@ -42,6 +42,7 @@ import PageHeader from '../../components/PageHeader';
 import DateTimeField from '../../components/DateTimeField';
 import ExamReviewCard from '../../components/import/ExamReviewCard';
 import ExamTextEditor from '../../components/import/ExamTextEditor';
+import { patchReviewedQuestion } from '../../utils/questionReviewPatch';
 import {
   findQuestionIndexAtOffset,
   parseTextToQuestions,
@@ -426,6 +427,20 @@ export default function ImportPage() {
   }, [defaultCategoryId]);
 
   const handleQuestionMetaChange = useCallback((qIndex, field, value) => {
+    if (['content', 'explanation', 'options'].includes(field)) {
+      const result = patchReviewedQuestion(editorTextRef.current, questionsRef.current, qIndex, field, value, defaultCategoryId);
+      if (!result) {
+        message.warning('Gợi ý làm thay đổi cấu trúc câu hỏi. Hãy đối chiếu và sửa trực tiếp trong trình soạn thảo.');
+        return false;
+      }
+      editorTextRef.current = result.text;
+      questionsRef.current = result.questions;
+      questionRangesRef.current = result.ranges;
+      setEditorText(result.text);
+      setQuestions(result.questions);
+      setQuestionRanges(result.ranges);
+      return true;
+    }
     setQuestions((prev) => {
       const next = prev.map((question, idx) =>
         idx === qIndex ? { ...question, [field]: value } : question,
@@ -433,7 +448,7 @@ export default function ImportPage() {
       questionsRef.current = next;
       return next;
     });
-  }, []);
+  }, [defaultCategoryId]);
 
   const handleJumpToEditor = useCallback((qIndex, shouldFocus = false) => {
     setActiveQuestionIndex(qIndex);

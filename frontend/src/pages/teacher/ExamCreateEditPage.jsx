@@ -663,7 +663,7 @@ export default function ExamCreateEditPage() {
 
                 <Row gutter={12}>
                   <Col xs={12}>
-                    <Form.Item name="max_cheat_warnings" label="Ngưỡng cảnh báo">
+                    <Form.Item name="max_cheat_warnings" label="Ngưỡng cảnh báo" extra="Đề mới: đạt ngưỡng thì giám thị xem xét; học sinh tiếp tục làm trong lúc chờ. Đề cũ giữ chính sách đã công bố.">
                       <InputNumber
                         disabled={structureLocked}
                         min={1}

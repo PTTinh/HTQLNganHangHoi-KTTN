@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\Student\AttemptController as StudentAttemptControll
 use App\Http\Controllers\Api\Student\ClassroomController as StudentClassroomController;
 use App\Http\Controllers\Api\Student\PracticeController as StudentPracticeController;
 use App\Http\Controllers\Api\Student\StudentDashboardController;
+use App\Http\Controllers\Api\Teacher\AiQuestionReviewController;
 use App\Http\Controllers\Api\Teacher\ClassroomController as TeacherClassroomController;
 use App\Http\Controllers\Api\Teacher\ExamController as TeacherExamController;
 use App\Http\Controllers\Api\Teacher\ExamReportController as TeacherExamReportController;
@@ -22,7 +23,7 @@ use Illuminate\Support\Facades\Route;
 // Public Auth routes
 Route::prefix('auth')->group(function () {
     Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
-    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:exam-login');
     Route::post('/email/verification/resend', [AccountSecurityController::class, 'resendVerification'])->middleware('throttle:account-mail');
     Route::post('/email/verification/confirm', [AccountSecurityController::class, 'confirmVerification'])->middleware('throttle:account-confirm');
     Route::post('/forgot-password', [AccountSecurityController::class, 'forgotPassword'])->middleware('throttle:account-mail');
@@ -86,6 +87,10 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Teacher routes (Admin can also access)
     Route::prefix('teacher')->middleware('role:teacher,admin')->group(function () {
+        Route::get('/ai-reviews/config', [AiQuestionReviewController::class, 'config']);
+        Route::post('/ai-reviews', [AiQuestionReviewController::class, 'store'])->middleware('throttle:6,1');
+        Route::get('/ai-reviews/{id}', [AiQuestionReviewController::class, 'show']);
+        Route::post('/ai-reviews/{id}/feedback', [AiQuestionReviewController::class, 'feedback']);
         // Teacher Dashboard
         Route::get('/dashboard', [TeacherDashboardController::class, 'index']);
 
@@ -154,6 +159,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('/exams/{id}/attempts/{attemptId}/reset', [TeacherExamReportController::class, 'resetAttempt']);
         Route::post('/exams/{id}/attempts/{attemptId}/add-time', [TeacherExamReportController::class, 'addTime']);
         Route::post('/exams/{id}/attempts/{attemptId}/force-submit', [TeacherExamReportController::class, 'forceSubmit']);
+        Route::post('/exams/{id}/attempts/{attemptId}/proctor-decision', [TeacherExamReportController::class, 'proctorDecision']);
         Route::get('/exams/{id}/monitor', [TeacherExamReportController::class, 'monitor']);
         Route::get('/exams/{id}/export', [TeacherExamReportController::class, 'export']);
     });
@@ -171,8 +177,13 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/exams/find-by-code', [StudentClassroomController::class, 'findByCode'])->middleware('throttle:20,1');
 
         // Exam Room & Attempts
+        Route::get('/exams/{id}/rules', [StudentAttemptController::class, 'rules']);
         Route::post('/exams/{id}/start', [StudentAttemptController::class, 'start'])->middleware('throttle:20,1');
         Route::get('/attempts/{id}', [StudentAttemptController::class, 'show']);
+        Route::post('/attempts/{id}/notices/{eventId}/read', [StudentAttemptController::class, 'acknowledgeNotice']);
+        Route::post('/attempts/{id}/heartbeat', [StudentAttemptController::class, 'heartbeat']);
+        Route::post('/attempts/{id}/request-transfer', [StudentAttemptController::class, 'requestTransfer'])->middleware('throttle:6,1');
+        Route::post('/attempts/{id}/explanation', [StudentAttemptController::class, 'explanation'])->middleware('throttle:6,1');
         Route::put('/attempts/{id}/sync-answers', [StudentAttemptController::class, 'syncAnswers']);
         Route::post('/attempts/{id}/cheat-log', [StudentAttemptController::class, 'cheatLog']);
         Route::post('/attempts/{id}/submit', [StudentAttemptController::class, 'submit']);

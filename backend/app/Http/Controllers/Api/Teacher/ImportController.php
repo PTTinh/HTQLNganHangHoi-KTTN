@@ -352,6 +352,8 @@ class ImportController extends Controller
                     'start_time' => $examData['start_time'],
                     'end_time' => $examData['end_time'],
                     'max_attempts' => 1,
+                    'violation_policy' => 'proctor_review',
+                    'single_writer' => true,
                     'total_score_scale' => 10.0,
                     'shuffle_questions' => true,
                     'shuffle_options' => true,

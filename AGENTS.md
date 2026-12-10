@@ -6,8 +6,9 @@ This is a Vietnamese question-bank and online examination system with admin, tea
 
 - `backend/`: Laravel 12 REST API, PHP 8.2+, Eloquent, MySQL, Sanctum bearer-token authentication.
 - `frontend/`: React 19 JavaScript application, Vite 8, Ant Design, React Router, Zustand, Axios, Recharts, CodeMirror 6 (`@uiw/react-codemirror`), KaTeX, DOMPurify, and `docx-preview`.
-- `docs/t_i_li_u_thi_t_k_h_th_ng_thi_tr_c_nghi_m.md` and `docs/tai_lieu_thiet_ke_he_thong_cap_nhat.md`: baseline and updated system design documents. `docs/bao_cao_du_an_ra_soat_2026_12_07.md` records the latest review and verification results, `docs/bao_cao_du_an_ra_soat_2026_11_06.md` records the November review, and `docs/HUONG_DAN_DEPLOY_CPANEL_CICD.md` covers cPanel + GitHub Actions deployment. Consult them for domain context; check the implementation before assuming a feature or contract exists.
+- `docs/t_i_li_u_thi_t_k_h_th_ng_thi_tr_c_nghi_m.md` and `docs/tai_lieu_thiet_ke_he_thong_cap_nhat.md`: baseline and updated system design documents. `docs/bao_cao_du_an_ra_soat_2026_12_07.md` records the December 7 review, `docs/bao_cao_du_an_ra_soat_2026_11_06.md` records the November review, and `docs/HUONG_DAN_DEPLOY_CPANEL_CICD.md` covers cPanel + GitHub Actions deployment. Consult them for domain context; check the implementation before assuming a feature or contract exists.
 - The READMEs inside both applications are framework templates rather than project setup guides.
+- `docs/nang_cap_thi_duoi_100_nguoi_2026_12_11.md` documents heartbeat, single-writer sessions, proctor decisions, deferred close grading, optional AI review, and the 25/50/99-user staging rehearsal. `docs/bao_cao_nang_cap_2026_12_11.md` records verification of that upgrade; hosting load acceptance remains separate.
 
 ## Code map
 
@@ -15,6 +16,7 @@ This is a Vietnamese question-bank and online examination system with admin, tea
 - Controllers: `backend/app/Http/Controllers/Api/{Admin,Teacher,Student}/`, `AuthController.php`, and `AccountSecurityController.php`.
 - Domain entities and values: `backend/app/Models/` (including `ExamQuestionSnapshot`) and `backend/app/Enums/`.
 - Exam lifecycle & account mail: `AttemptService`, `GradingService`, `GradebookService`, `MatrixGeneratorService`, `StatisticsService`, and `AccountEmailService` in `backend/app/Services/`.
+- Attempt write sessions: `AttemptSessionService`; proctor audit: `ProctorEvent`; optional teacher AI: `AiQuestionReviewService`, `ReviewQuestionWithAi`, and `config/ai_review.php` (disabled by default). `exams:prepare-rehearsal` requires staging and a dedicated `*_loadtest` database; load driver: `scripts/loadtest/exam-rehearsal.mjs`.
 - Word/PDF extraction and question parsing: `DocxExtractor`, `PdfExtractor`, `OmmlToLatexConverter`, and `QuestionTextParser` in `backend/app/Services/DocumentParser/`.
 - Schema and seed data: `backend/database/migrations/` and `backend/database/seeders/`.
 - Scheduled commands: `AutoSubmitExpiredAttempts.php` and `PrunePendingRegistrations.php` in `backend/app/Console/Commands/`, scheduled in `backend/routes/console.php`.
@@ -53,6 +55,7 @@ Vite defaults to port 5173 and proxies `/api` and `/storage` to `http://127.0.0.
 ## Verification
 
 - For frontend changes, run `npm run lint` and `npm run build` in `frontend/`. Run `node --test tests/practiceExamText.test.js` in `frontend/` to check the practice editor parser.
+- Run `node --test tests/*.test.js` in `frontend/` for all frontend utility regressions. From the repository root, `node --test scripts/loadtest/exam-rehearsal.test.mjs` checks the load driver against a local mock API; it does not measure hosting capacity.
 - For backend changes, run relevant tests with `php artisan test --filter=TestClassName` in `backend/`; use `composer test` for the complete backend suite.
 - `backend/phpunit.xml` configures MySQL at `127.0.0.1:3306` with the dedicated database `doan2_exam_test`. Feature tests use database migrations and can reset the configured database. Verify that testing resolves to the dedicated test database before running them; never point them at application data.
 - Existing feature coverage includes authentication/RBAC, account email security, attempts, matrix exams, import parsing and confirmation, statistics, and system/security/business-rule regressions. Unit coverage includes question-text parsing, DOCX extraction, PDF extraction, and OMML-to-LaTeX conversion.

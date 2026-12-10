@@ -20,7 +20,8 @@ class ExamScoresExport extends SafeExcelValueBinder implements FromCollection, S
 
     public function collection()
     {
-        return ExamAttempt::with(['student', 'exam'])
+        return ExamAttempt::with(['student', 'exam', 'terminalDecision'])
+            ->notCancelled()
             ->where('exam_id', $this->exam->id)
             ->orderBy('total_score', 'desc')
             ->orderBy('submitted_at')
@@ -50,7 +51,7 @@ class ExamScoresExport extends SafeExcelValueBinder implements FromCollection, S
         $this->stt++;
 
         $statusStr = match ($attempt->status->value) {
-            'submitted' => 'Đã nộp bài',
+            'submitted' => $attempt->interventionReceipt() ? 'Giáo viên thu bài' : 'Đã nộp bài',
             'auto_submitted' => 'Hết giờ tự nộp',
             'violated' => 'Đình chỉ vi phạm',
             default => 'Đang làm bài',

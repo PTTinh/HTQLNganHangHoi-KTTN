@@ -4,10 +4,12 @@ namespace App\Models;
 
 use App\Enums\AttemptStatus;
 use App\Models\Concerns\NormalizesAppTimezone;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class ExamAttempt extends Model
 {
@@ -21,22 +23,61 @@ class ExamAttempt extends Model
         'expires_at',
         'is_time_extended',
         'submitted_at',
+        'cancelled_at',
         'total_questions',
         'correct_count',
         'total_score',
         'violation_count',
         'ip_address',
         'status',
+        'answers_revision',
+        'last_seen_at',
+        'needs_review_at',
+        'write_session_hash',
+        'pending_session_hash',
     ];
+
+    protected $hidden = ['write_session_hash', 'pending_session_hash'];
+
+    public function proctorEvents(): HasMany
+    {
+        return $this->hasMany(ProctorEvent::class, 'attempt_id');
+    }
+
+    public function terminalDecision(): HasOne
+    {
+        return $this->hasOne(ProctorEvent::class, 'attempt_id')
+            ->ofMany(['id' => 'max'], fn ($query) => $query->whereIn('type', ProctorEvent::TERMINAL_DECISIONS));
+    }
+
+    public function interventionReceipt(): ?array
+    {
+        $event = $this->terminalDecision;
+        if (! $event) {
+            return null;
+        }
+        $suspended = in_array($event->type, ['suspended', 'collect'], true)
+            || ($event->type === 'force_submit' && $this->status === AttemptStatus::Violated);
+
+        return [
+            'action' => $suspended ? 'suspended' : 'collected',
+            'reason' => $event->public_message,
+            'handled_at' => $event->created_at->toISOString(),
+        ];
+    }
 
     protected function casts(): array
     {
         return [
+            'answers_revision' => 'integer',
+            'last_seen_at' => 'datetime',
+            'needs_review_at' => 'datetime',
             'status' => AttemptStatus::class,
             'started_at' => 'datetime',
             'expires_at' => 'datetime',
             'is_time_extended' => 'boolean',
             'submitted_at' => 'datetime',
+            'cancelled_at' => 'datetime',
             'total_score' => 'float',
             'correct_count' => 'integer',
             'total_questions' => 'integer',
@@ -65,9 +106,19 @@ class ExamAttempt extends Model
         return $this->hasMany(CheatLog::class, 'attempt_id');
     }
 
+    public function scopeNotCancelled(Builder $query): Builder
+    {
+        return $query->whereNull('exam_attempts.cancelled_at');
+    }
+
+    public function isCancelled(): bool
+    {
+        return $this->cancelled_at !== null;
+    }
+
     public function isInProgress(): bool
     {
-        return $this->status === AttemptStatus::InProgress;
+        return ! $this->isCancelled() && $this->status === AttemptStatus::InProgress;
     }
 
     public function isExamClosedForAttempt(): bool
