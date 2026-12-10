@@ -27,7 +27,7 @@ const POLICY_MODALS = {
       },
       {
         heading: 'Giám sát chống gian lận',
-        body: 'Hệ thống ghi nhận các hành vi rời tab thi, ẩn cửa sổ hoặc thoát chế độ toàn màn hình ngoài ý muốn. Khi vượt quá số lần cảnh báo tối đa do giáo viên cấu hình, bài thi sẽ bị thu hồi tự động.',
+        body: 'Rời tab thi, thoát toàn màn hình hoặc sao chép, cắt, dán trong vùng đề được tính cảnh báo. Khi đủ ngưỡng cảnh báo, hệ thống tự kết thúc lượt thi hoặc chuyển cho giám thị xem xét, tùy quy chế của kỳ thi. Nếu chờ giám thị xem xét, bạn vẫn có thể tiếp tục làm bài.',
       },
       {
         heading: 'Bảo mật đề thi',

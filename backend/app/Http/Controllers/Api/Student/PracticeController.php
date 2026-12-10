@@ -193,12 +193,18 @@ class PracticeController extends Controller
     public function indexDecks(Request $request): JsonResponse
     {
         $studentId = $request->user()->id;
+        $search = $request->validate(['search' => 'nullable|string|max:255'])['search'] ?? '';
+        $query = StudentPracticeDeck::where('student_id', $studentId);
 
-        $decks = StudentPracticeDeck::where('student_id', $studentId)
-            ->orderBy('id', 'desc')
-            ->paginate($request->input('per_page', 10));
+        if ($search !== '') {
+            $pattern = '%'.strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+            $query->where(function ($decks) use ($pattern) {
+                $decks->whereRaw("title LIKE ? ESCAPE '!'", [$pattern])
+                    ->orWhereRaw("original_filename LIKE ? ESCAPE '!'", [$pattern]);
+            });
+        }
 
-        return response()->json($decks);
+        return response()->json($query->orderByDesc('id')->paginate($request->input('per_page', 10)));
     }
 
     public function storeDeck(Request $request): JsonResponse

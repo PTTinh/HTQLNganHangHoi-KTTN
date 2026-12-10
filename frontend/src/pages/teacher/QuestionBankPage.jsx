@@ -825,6 +825,7 @@ export default function QuestionBankPage() {
                   </Col>
                   <Col xs={12} sm={7} className={'question-filter-field' + (filtersOpen ? ' is-open' : '')}>
                     <Select
+                      aria-label="Mức độ Bloom"
                       placeholder="Mức độ Bloom"
                       value={difficultyFilter || undefined}
                       onChange={(v) => setDifficultyFilter(v || '')}
@@ -841,6 +842,7 @@ export default function QuestionBankPage() {
                   </Col>
                   <Col xs={12} sm={7} className={'question-filter-field' + (filtersOpen ? ' is-open' : '')}>
                     <Select
+                      aria-label="Phạm vi câu hỏi"
                       value={scopeFilter}
                       onChange={setScopeFilter}
                       style={{ width: '100%' }}

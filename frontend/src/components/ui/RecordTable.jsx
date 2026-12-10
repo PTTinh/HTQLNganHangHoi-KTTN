@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Alert, Button, Checkbox, Empty, Grid, Pagination, Spin, Table } from 'antd';
 
-export default function RecordTable({ columns, headingKey, error, onRetry, collapsible, mobileRender, ...props }) {
+export default function RecordTable({ columns, headingKey, error, onRetry, collapsible, mobileRender, mobileSelecting, ...props }) {
   const screens = Grid.useBreakpoint();
   const [localPage, setLocalPage] = useState(1);
   const [selecting, setSelecting] = useState(false);
@@ -14,6 +14,7 @@ export default function RecordTable({ columns, headingKey, error, onRetry, colla
   const current = pagination?.current || Math.min(localPage, Math.max(1, Math.ceil(data.length / pageSize)));
   const rows = pagination && pagination.total === undefined ? data.slice((current - 1) * pageSize, current * pageSize) : data;
   const selection = props.rowSelection;
+  const showMobileCheckboxes = mobileSelecting ?? selecting;
   const selected = selection?.selectedRowKeys || [];
   const keyOf = record => typeof props.rowKey === 'function' ? props.rowKey(record) : record[props.rowKey || 'key'];
   const cell = (key, record, index) => {
@@ -34,7 +35,7 @@ export default function RecordTable({ columns, headingKey, error, onRetry, colla
   </>;
 
   return <section className="mobile-record-list">
-    {selection && <div className="record-selection-toolbar">
+    {selection && mobileSelecting === undefined && <div className="record-selection-toolbar">
       <Button onClick={() => { setSelecting(!selecting); if (selecting) selection.onChange?.([], []); }}>
         {selecting ? 'Xong' : 'Chọn nhiều'}
       </Button>
@@ -42,7 +43,7 @@ export default function RecordTable({ columns, headingKey, error, onRetry, colla
     </div>}
     <Spin spinning={Boolean(props.loading)}>
       {rows.map((record, index) => <article className="mobile-record" key={keyOf(record)}>
-        {selection && selecting && <Checkbox
+        {selection && showMobileCheckboxes && <Checkbox
           {...selection.getCheckboxProps?.(record)}
           checked={selected.includes(keyOf(record))}
           aria-label={'Chọn ' + (record.full_name || record.title || 'câu hỏi ' + record.id)}

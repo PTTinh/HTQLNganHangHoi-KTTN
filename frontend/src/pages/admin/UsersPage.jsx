@@ -18,6 +18,7 @@ import {
   PlusOutlined,
   UploadOutlined,
   SearchOutlined,
+  SlidersOutlined,
   DownloadOutlined,
   EditOutlined,
   KeyOutlined,
@@ -49,6 +50,7 @@ export default function UsersPage() {
   const [roleFilter, setRoleFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [selectedRowKeys, setSelectedRowKeys] = useState([]);
+  const [mobileSelecting, setMobileSelecting] = useState(false);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
@@ -347,12 +349,9 @@ export default function UsersPage() {
           },
         ];
 
-        return <Space className="record-actions" size={8}>
-          {r.teacher_approval_pending && <Button type="primary" disabled={items[0].disabled} onClick={items[0].onClick}>Duyệt</Button>}
-          <RecordActions trigger={['click']} menu={{ items: items.filter(item => item.key !== 'approve-teacher') }}>
-            <Button icon={<MoreOutlined />} aria-label={'Thao tác với ' + r.full_name}>Thao tác</Button>
-          </RecordActions>
-        </Space>;
+        return <RecordActions menu={{ items }}>
+          <Button icon={<MoreOutlined />} aria-label={'Thao tác với ' + r.full_name} />
+        </RecordActions>;
       },
     },
   ];
@@ -363,17 +362,17 @@ export default function UsersPage() {
         title="Quản lý người dùng"
         subtitle="Tìm, duyệt, khóa hoặc đặt lại mật khẩu tài khoản."
         extra={
-          <>
-            <Button icon={<DownloadOutlined />} onClick={handleDownloadTemplate}>
-              Tải mẫu Excel
-            </Button>
-            <Button className="pill-btn--blue" icon={<UploadOutlined />} onClick={() => setIsImportOpen(true)}>
-              Nhập danh sách
-            </Button>
+          <div className="admin-user-header-actions">
             <Button type="primary" icon={<PlusOutlined />} onClick={handleOpenCreate}>
               Thêm tài khoản
             </Button>
-          </>
+            <Button className="admin-import-action" icon={<UploadOutlined />} onClick={() => setIsImportOpen(true)}>
+              Nhập danh sách
+            </Button>
+            <Button className="pill-btn--blue" icon={<DownloadOutlined />} onClick={handleDownloadTemplate}>
+              Tải mẫu Excel
+            </Button>
+          </div>
         }
       />
 
@@ -382,7 +381,7 @@ export default function UsersPage() {
           <span>
             Đã chọn <strong>{selectedRowKeys.length}</strong> tài khoản
           </span>
-          <Space>
+          <Space wrap>
             <Button size="small" type="primary" loading={bulkLoading} onClick={() => handleBulkStatus('active')}>
               Kích hoạt hàng loạt
             </Button>
@@ -401,7 +400,7 @@ export default function UsersPage() {
       )}
 
       <Card
-        className="app-card"
+        className="app-card admin-user-search"
         variant="borderless"
         styles={{ body: { padding: 0 } }}
       >
@@ -410,10 +409,17 @@ export default function UsersPage() {
             <Input id="users-search" placeholder="Tên, email hoặc mã học viên" prefix={<SearchOutlined />}
               value={search} onChange={event => setSearch(event.target.value)} allowClear />
           </div>
-          <Button className="mobile-filter-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
-            Bộ lọc ({Number(Boolean(roleFilter)) + Number(Boolean(statusFilter))})
-          </Button>
-          <div className={'record-filter-fields' + (filtersOpen ? ' is-open' : '')}>
+          <div className="admin-users-mobile-controls">
+            <Button icon={<SlidersOutlined aria-hidden="true" />} aria-expanded={filtersOpen} aria-controls="admin-user-filters"
+              onClick={() => setFiltersOpen(!filtersOpen)}>
+              Bộ lọc ({Number(Boolean(roleFilter)) + Number(Boolean(statusFilter))})
+            </Button>
+            <Button aria-pressed={mobileSelecting} onClick={() => {
+              setMobileSelecting(!mobileSelecting);
+              if (mobileSelecting) setSelectedRowKeys([]);
+            }}>{mobileSelecting ? 'Xong' : 'Chọn nhiều'}</Button>
+          </div>
+          <div id="admin-user-filters" className={'record-filter-fields' + (filtersOpen ? ' is-open' : '')}>
           <div><label htmlFor="users-role">Vai trò</label>
             <Select id="users-role" value={roleFilter} onChange={setRoleFilter} options={[
               { label: 'Tất cả vai trò', value: '' }, { label: 'Quản trị viên', value: 'admin' },
@@ -429,13 +435,25 @@ export default function UsersPage() {
           <Button className="record-clear-filter" onClick={() => { setRoleFilter(''); setStatusFilter(''); }}>Xóa bộ lọc</Button>
           </div>
         </div>
+      </Card>
+      <Card className="app-card admin-user-list" variant="borderless" styles={{ body: { padding: 0 } }}>
         <RecordTable error={loadError} onRetry={() => fetchUsers(pagination.current)} headingKey="full_name"
+          mobileSelecting={mobileSelecting}
           mobileRender={(record, cell) => <>
-            <h3>{record.full_name}</h3>
-            <p className="record-secondary">{record.email}</p>
-            {record.student_code && <p className="record-secondary">Mã học viên {record.student_code}{!record.student_code_verified && ' · Chưa xác thực'}</p>}
-            <div className="record-facts">{cell('role')}{cell('status')}</div>
-            {cell('actions')}
+            <div className="record-heading admin-record-heading">
+              <div>
+                <h3>{record.full_name}</h3>
+                <p className="record-secondary">{record.email}</p>
+                {record.student_code && <p className="record-secondary">Mã học viên {record.student_code}</p>}
+              </div>
+              {cell('actions')}
+            </div>
+            <div className="record-facts">
+              {cell('role')}{cell('status')}
+              {record.student_code && <span className={`app-pill ${record.student_code_verified ? 'app-pill--green' : 'app-pill--amber'}`}>
+                <span className="app-pill-dot" />{record.student_code_verified ? 'Đã xác thực' : 'Chưa xác thực'}
+              </span>}
+            </div>
           </>}
           className="app-table"
           dataSource={users}
@@ -454,6 +472,7 @@ export default function UsersPage() {
           }}
           pagination={{
             ...pagination,
+            hideOnSinglePage: true,
             showSizeChanger: false,
             onChange: (p) => fetchUsers(p),
             showTotal: (total) => `Tổng số ${total} tài khoản`,

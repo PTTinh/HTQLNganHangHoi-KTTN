@@ -9,12 +9,18 @@ export function examRulesText(exam) {
 }
 
 export function enterExamWithRules(exam, navigate) {
+  const roomPath = '/student/exam-room/' + exam.id;
+  if (exam.max_cheat_warnings == null || exam.violation_policy == null) {
+    navigate(roomPath);
+    return;
+  }
+
   Modal.confirm({
     title: 'Quy chế phòng thi', content: examRulesText(exam),
     okText: 'Đã hiểu, vào phòng thi', cancelText: 'Quay lại',
     onOk: () => {
       void requestAppFullscreen();
-      navigate('/student/exam-room/' + exam.id, { state: { examTitle: exam.title, rulesExamId: String(exam.id) } });
+      navigate(roomPath, { state: { examTitle: exam.title, rulesExamId: String(exam.id) } });
     },
   });
 }

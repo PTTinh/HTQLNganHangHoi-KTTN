@@ -65,7 +65,9 @@ Sau đóng đề, một số dòng có thể tạm còn trạng thái `in_progre
 
 ### 2.6. Biên nhận và thi lại
 
-Sinh viên mở **Kỳ thi → Lịch sử → Chi tiết** để xem từng lượt, kể cả đề đã vào bằng mã phòng. Biên nhận chứa mã lượt, thời điểm kết thúc, quyết định và lý do công khai nếu có. Nhật ký hiển thị tối đa 20 hoạt động gần nhất theo thứ tự máy chủ nhận. Chính sách `no_review` vẫn cho xem biên nhận và giữ kín điểm, câu hỏi, đáp án. Lượt cũ thiếu lý do công khai hiển thị đúng tình trạng dữ liệu.
+Trong **Kỳ thi trực tuyến**, sinh viên có thể tìm theo tên đề, mã phòng hoặc lớp và lọc theo tiến độ. Chọn **Vào bằng mã phòng** ở đầu trang nếu đã có mã. Từ bảng danh sách, chọn **Xem biên nhận** để mở lượt đã nộp gần nhất hoặc chọn **Lịch sử → Chi tiết** để mở từng lượt, kể cả lượt đã hủy.
+
+Màn hình **Kết quả bài thi** hiển thị thẻ điểm và thẻ trạng thái, kèm giờ máy chủ xác nhận và lý do công khai nếu có. Bên dưới, **Nhật ký hoạt động** nhóm tối đa 20 hoạt động mới nhất theo ngày và ghi rõ hoạt động nào tính cảnh báo. Chính sách `no_review` vẫn cho xem biên nhận và giữ kín điểm, câu hỏi, đáp án. Lượt cũ thiếu lý do công khai hiển thị đúng tình trạng dữ liệu.
 
 **Cho thi lại** đánh dấu thời điểm hủy, giữ bài làm và các quyết định trước đó. Trang thi và bảng điểm loại lượt hủy khỏi số lượt hợp lệ. Sinh viên có thể vào lượt mới khi đề còn mở, còn quyền và chưa có lượt đang làm. Nếu giám thị kết thúc bài khi máy còn đáp án chưa xác nhận, biên nhận báo số câu còn trên thiết bị. Giữ nguyên trình duyệt để giám thị đối chiếu. Điểm chỉ tính các đáp án máy chủ đã nhận.
 
@@ -98,7 +100,9 @@ Thi tại trường vẫn cần đối chiếu danh tính, chỗ ngồi, đảo 
 
 ### 3.3. Thao tác trong ca thi
 
-Mở **Báo cáo kỳ thi → Giám sát trực tiếp**, tìm dòng thí sinh và bấm tên hoặc **Nhật ký** để đối chiếu hoạt động, giải trình và quyết định theo giờ máy chủ. Cột tiến độ đếm câu có đáp án đã lưu. Cờ **Chưa nhận tín hiệu** xuất hiện sau 45 giây kể từ liên lạc cuối. Số liệu đã quá hạn vẫn mang giờ cập nhật cuối khi máy giáo viên mất mạng.
+Mở **Báo cáo kỳ thi → Giám sát trực tiếp** và tìm dòng thí sinh. Lượt chờ xử lý cảnh báo có nút **Xem xét** và dải thông tin ngay dưới dòng. Menu **⋮** ở cột **Thao tác** chứa những việc giáo viên có thể thực hiện với lượt đó. Bấm tên thí sinh hoặc chọn **Nhật ký** để đối chiếu hoạt động, giải trình và quyết định theo giờ máy chủ. Cột tiến độ đếm câu có đáp án đã lưu. Cờ **Chưa nhận tín hiệu** xuất hiện sau 45 giây kể từ liên lạc cuối. Khi máy giáo viên mất mạng, bảng giữ số liệu và giờ cập nhật cuối.
+
+Trong **Diễn biến gần đây**, dùng bộ lọc loại sự kiện để tìm hoạt động cần xem. Bấm tên sinh viên để mở đúng lượt thi hoặc chọn **Xem thêm hoạt động** để xem tiếp trong 50 sự kiện gần nhất.
 
 | Nút | Điều kiện | Kết quả quan sát được |
 | --- | --- | --- |
@@ -110,7 +114,11 @@ Mở **Báo cáo kỳ thi → Giám sát trực tiếp**, tìm dòng thí sinh v
 | Đình chỉ | Lượt đang làm | Dừng nhận đáp án, chấm phần đã lưu và ghi **Đình chỉ do vi phạm**. |
 | Cho thi lại | Chọn lượt trong bảng điểm | Hủy hiệu lực điểm của lượt đó, giữ lịch sử và kiểm tra điều kiện vào lượt mới. |
 
-Thu bài và đình chỉ có mặt ở cả tab giám sát và bảng điểm. Kiểm tra tên, mã lượt và nhập lý do trước khi xác nhận. Ô lý do được ghi rõ **hiển thị cho sinh viên**. Lúc xử lý, máy chủ khóa kỳ thi và lượt thi, kiểm tra lại trạng thái. Khi sinh viên đã nộp trước, hệ thống báo lượt đã kết thúc và giữ nguyên biên nhận tự nộp.
+Trong tab **Giám sát trực tiếp**, mở menu **⋮** của sinh viên đang làm bài và chọn **Thu bài** hoặc **Đình chỉ**. Kiểm tra tên, mã lượt và nhập lý do hiển thị cho sinh viên trước khi xác nhận. Máy chủ kiểm tra lại trạng thái trong giao dịch. Nếu sinh viên đã tự nộp, hệ thống báo lượt đã kết thúc và giữ nguyên biên nhận tự nộp.
+
+Trong **Bảng điểm & Nhật ký vi phạm**, phần **Chi tiết lượt thi** cho phép tìm theo tên, MSSV hoặc email và lọc theo trạng thái. Danh sách mặc định xếp theo giờ nộp hoặc hủy mới nhất. Bấm **Nộp / hủy** trên desktop hoặc nút sắp xếp trên điện thoại để đổi thứ tự. Mỗi thẻ trên điện thoại gom điểm, số câu đúng, vi phạm và giờ nộp hoặc hủy vào một khung. Giáo viên dùng **Xem bài làm** để đối chiếu kết quả và **Cho thi lại** khi cần hủy hiệu lực của lượt cũ.
+
+Trong **Xem bài làm**, phần đầu hiển thị tên sinh viên, điểm, trạng thái, số câu đúng và số cảnh báo. **Nhật ký lượt thi** hiển thị từng quyết định của giám thị và nhóm hoạt động trình duyệt theo loại. Chọn **Xem … lần ghi nhận** để mở từng bản ghi, đối chiếu giờ máy chủ, giờ thiết bị và xác định bản ghi nào tính cảnh báo. Chi tiết câu hỏi và đáp án nằm bên dưới.
 
 Bảng giám sát lấy dữ liệu mỗi 3 giây. Mục tiêu 5 giây tính từ lúc máy chủ nhận sự kiện tới khi bảng giám sát quan sát được. Sinh viên nhận thông báo trong heartbeat khoảng 12,5–17,5 giây, hoặc khi quay lại tab và khi có mạng. Máy giáo viên thấy **Chưa xác nhận đọc** cho đến khi máy chủ nhận xác nhận của sinh viên. Trạng thái đọc được giữ khi tải lại trang.
 
@@ -144,6 +152,7 @@ Tất cả đường dẫn dưới đây có tiền tố `/api`, dùng Sanctum B
 | `POST student/attempts/{id}/explanation` | `details` tối đa 2.000 ký tự | Ghi giải trình; chỉ chủ lượt; 6 yêu cầu/phút |
 | `GET teacher/exams/{id}/monitor?version=2` | — | Envelope attempts, events, completed_students_count, completed_attempts_count, server_time, exam_closed_at |
 | `GET teacher/exams/{id}/monitor` | Không có version=2 | Giữ response mảng cũ, thêm trường tương thích |
+| `GET teacher/exams/{id}/attempts` | `page`, `per_page`, `search`, `status`, `sort` | `ended_at_desc` hoặc `ended_at_asc` sắp theo giờ nộp hoặc hủy trước khi phân trang. Lượt đang làm nằm cuối. Khi bỏ qua `sort`, API dùng thứ tự điểm của báo cáo cũ. |
 | `POST teacher/exams/{id}/attempts/{attemptId}/proctor-decision` | `action` nhận reminder, continue, collected, suspended, approve_transfer, reject_transfer. Giao diện gửi `request_id` UUID và `reason` tối đa 2.000 ký tự | Quyết định có nhật ký; chỉ lượt còn được làm |
 | `POST teacher/exams/{id}/attempts/{attemptId}/force-submit` | `as_violated?`, `reason` bắt buộc với policy mới | Thu bài và ghi người/lý do; đề cũ nhận thiếu reason để tương thích |
 

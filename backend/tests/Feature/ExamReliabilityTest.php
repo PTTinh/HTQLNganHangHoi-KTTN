@@ -253,6 +253,37 @@ class ExamReliabilityTest extends TestCase
         $this->postJson("/api/student/attempts/$id/heartbeat", ['write_session_id' => $this->device])->assertConflict();
     }
 
+    public function test_gradebook_sorts_by_submission_or_cancellation_before_pagination(): void
+    {
+        $now = now()->startOfSecond();
+        $create = fn (array $fields = []) => $this->exam->attempts()->create([
+            'student_id' => $this->student->id,
+            'started_at' => $now->copy()->subHour(),
+            'expires_at' => $now->copy()->addHour(),
+            'total_questions' => 1,
+            ...$fields,
+        ]);
+
+        $submitted = $create(['status' => 'submitted', 'submitted_at' => $now->copy()->subMinutes(20), 'total_score' => 10]);
+        $cancelled = $create([
+            'status' => 'submitted', 'submitted_at' => $now->copy()->subMinutes(30),
+            'cancelled_at' => $now->copy()->subMinute(), 'total_score' => 2,
+        ]);
+        $active = $create();
+
+        Sanctum::actingAs($this->teacher);
+        $url = "/api/teacher/exams/{$this->exam->id}/attempts";
+        $this->getJson($url)->assertOk()->assertJsonPath('data.0.id', $submitted->id);
+        $this->getJson("$url?sort=ended_at_desc&per_page=1")->assertOk()
+            ->assertJsonPath('total', 3)->assertJsonPath('data.0.id', $cancelled->id);
+        $this->getJson("$url?sort=ended_at_desc&per_page=1&page=2")->assertOk()->assertJsonPath('data.0.id', $submitted->id);
+        $this->getJson("$url?sort=ended_at_asc")->assertOk()
+            ->assertJsonPath('data.0.id', $submitted->id)->assertJsonPath('data.2.id', $active->id);
+        $this->getJson("$url?sort=ended_at_desc&status=cancelled")->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $cancelled->id);
+        $this->getJson("$url?sort=unsupported")->assertUnprocessable();
+    }
+
     public function test_monitor_marks_45_second_silence_and_retains_submission_events_and_unique_students(): void
     {
         $id = $this->start();

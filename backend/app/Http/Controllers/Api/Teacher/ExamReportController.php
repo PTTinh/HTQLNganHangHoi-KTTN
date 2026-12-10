@@ -88,11 +88,16 @@ class ExamReportController extends Controller
         }
 
         $perPage = min(100, max(1, (int) $request->input('per_page', 20)));
+        $sort = $request->validate(['sort' => 'nullable|in:ended_at_desc,ended_at_asc'])['sort'] ?? null;
 
-        $attempts = $query->orderBy('total_score', 'desc')
-            ->orderBy('submitted_at')
-            ->orderBy('id', 'desc')
-            ->paginate($perPage);
+        if ($sort) {
+            $direction = $sort === 'ended_at_asc' ? 'asc' : 'desc';
+            $query->orderByRaw('COALESCE(cancelled_at, submitted_at) IS NULL')
+                ->orderByRaw('COALESCE(cancelled_at, submitted_at) '.$direction);
+        } else {
+            $query->orderByDesc('total_score')->orderBy('submitted_at');
+        }
+        $attempts = $query->orderByDesc('id')->paginate($perPage);
 
         $attempts->getCollection()->each(function ($attempt) {
             $attempt->intervention = $attempt->interventionReceipt();

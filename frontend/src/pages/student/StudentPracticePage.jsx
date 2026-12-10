@@ -9,18 +9,14 @@ import {
   Select,
   Space,
   Table,
-  List,
   Tabs,
   Upload,
   message,
 } from 'antd';
 import {
-  ArrowRightOutlined,
-  BookOutlined,
   CheckCircleOutlined,
   DeleteOutlined,
   EditOutlined,
-  FileWordOutlined,
   PlayCircleOutlined,
   ReloadOutlined,
   SearchOutlined,
@@ -32,9 +28,13 @@ import MathContent from '../../components/MathContent';
 import { useAuthStore } from '../../stores/authStore';
 import { practiceDraftKey } from '../../utils/practiceRoomUtils';
 import PageHeader from '../../components/PageHeader';
+import PracticeDeckBrowser from '../../components/practice/PracticeDeckBrowser';
 import PracticeDeckEditor from '../../components/practice/PracticeDeckEditor';
+import useDebouncedValue from '../../hooks/useDebouncedValue';
 import { normalizeDraftQuestions } from '../../utils/practiceDeckUtils';
 import { serializePracticeExam } from '../../utils/practiceExamText';
+
+const DECK_PAGE_SIZE = 8;
 
 export default function StudentPracticePage() {
   const location = useLocation();
@@ -45,9 +45,15 @@ export default function StudentPracticePage() {
   );
 
   const [decks, setDecks] = useState([]);
-  const [loadingDecks, setLoadingDecks] = useState(false);
+  const [loadingDecks, setLoadingDecks] = useState(true);
   const [decksError, setDecksError] = useState('');
   const [deckSearch, setDeckSearch] = useState('');
+  const normalizedDeckSearch = deckSearch.trim();
+  const debouncedDeckSearch = useDebouncedValue(normalizedDeckSearch, 300);
+  const [deckPage, setDeckPage] = useState(1);
+  const [deckTotal, setDeckTotal] = useState(0);
+  const [selectedDeckId, setSelectedDeckId] = useState(null);
+  const deckRequestRef = useRef(0);
   const [loadingEditDeckId, setLoadingEditDeckId] = useState(null);
   const [deletingDeckId, setDeletingDeckId] = useState(null);
 
@@ -68,20 +74,28 @@ export default function StudentPracticePage() {
   const [mistakeSearch, setMistakeSearch] = useState('');
   const [subjectFilter, setSubjectFilter] = useState('all');
 
-  const fetchDecks = useCallback(async () => {
+  const fetchDecks = useCallback(async (signal) => {
+    const requestId = ++deckRequestRef.current;
     setLoadingDecks(true);
     setDecksError('');
     try {
-      const res = await api.get('/student/practice/decks');
-      setDecks(res.data?.data || []);
+      const { data } = await api.get('/student/practice/decks', {
+        params: { page: deckPage, per_page: DECK_PAGE_SIZE, search: debouncedDeckSearch || undefined },
+        signal,
+      });
+      if (signal?.aborted || requestId !== deckRequestRef.current) return;
+      setDecks(data?.data || []);
+      setDeckTotal(data?.total ?? 0);
+      if (data?.last_page && deckPage > data.last_page) setDeckPage(data.last_page);
     } catch (err) {
+      if (signal?.aborted || requestId !== deckRequestRef.current) return;
       const msg = err.response?.data?.message || 'Không thể tải danh sách bộ đề ôn tập.';
       setDecksError(msg);
       message.error(msg);
     } finally {
-      setLoadingDecks(false);
+      if (!signal?.aborted && requestId === deckRequestRef.current) setLoadingDecks(false);
     }
-  }, []);
+  }, [deckPage, debouncedDeckSearch]);
 
   const fetchMistakes = useCallback(async () => {
     setLoadingMistakes(true);
@@ -99,12 +113,19 @@ export default function StudentPracticePage() {
   }, []);
 
   useEffect(() => {
-    const load = setTimeout(() => {
-      void fetchDecks();
-      void fetchMistakes();
-    }, 0);
+    if (normalizedDeckSearch !== debouncedDeckSearch) return;
+    const controller = new AbortController();
+    const load = setTimeout(() => void fetchDecks(controller.signal), 0);
+    return () => {
+      clearTimeout(load);
+      controller.abort();
+    };
+  }, [fetchDecks, normalizedDeckSearch, debouncedDeckSearch]);
+
+  useEffect(() => {
+    const load = setTimeout(fetchMistakes, 0);
     return () => clearTimeout(load);
-  }, [fetchDecks, fetchMistakes]);
+  }, [fetchMistakes]);
 
   const handleUploadFile = async (file) => {
     const formData = new FormData();
@@ -195,13 +216,17 @@ export default function StudentPracticePage() {
     try {
       if (editorState.mode === 'edit' && editorState.deckId) {
         await api.put(`/student/practice/decks/${editorState.deckId}`, payload);
+        void fetchDecks();
         message.success('Đã cập nhật bộ đề ôn tập thành công!');
       } else {
-        await api.post('/student/practice/decks', payload);
+        const { data } = await api.post('/student/practice/decks', payload);
+        setSelectedDeckId(data.deck?.id ?? null);
+        setDeckSearch('');
+        setDeckPage(1);
+        if (deckPage === 1 && !debouncedDeckSearch) void fetchDecks();
         message.success('Đã lưu bộ đề ôn tập thành công!');
       }
       setEditorState(null);
-      void fetchDecks();
     } catch (err) {
       message.error(err.response?.data?.message || 'Lỗi khi lưu bộ đề.');
     } finally {
@@ -217,7 +242,8 @@ export default function StudentPracticePage() {
         setEditorState(null);
       }
       message.success('Đã xóa bộ đề ôn tập.');
-      void fetchDecks();
+      setSelectedDeckId((current) => current === id ? null : current);
+      await fetchDecks();
     } catch (err) {
       message.error(err.response?.data?.message || 'Không thể xóa bộ đề.');
     } finally {
@@ -230,16 +256,6 @@ export default function StudentPracticePage() {
       state: { deckTitle: deck.title, fromTab: 'decks' },
     });
   };
-
-  const filteredDecks = useMemo(() => {
-    const q = deckSearch.trim().toLowerCase();
-    if (!q) return decks;
-    return decks.filter(
-      (d) =>
-        (d.title || '').toLowerCase().includes(q)
-        || (d.original_filename || '').toLowerCase().includes(q),
-    );
-  }, [decks, deckSearch]);
 
   const subjectOptions = useMemo(() => {
     const names = Array.from(new Set(mistakes.map((m) => m.subject || 'Chung')));
@@ -276,24 +292,25 @@ export default function StudentPracticePage() {
       // The room validates drafts again against the current question set.
     }
     return (
-        <Space size={6}>
+      <div className="practice-deck-detail-actions">
+        <Button
+          type="primary"
+          block
+          icon={<PlayCircleOutlined aria-hidden="true" />}
+          disabled={!r.question_count || deletingDeckId === r.id}
+          onClick={() => handleStartPractice(r)}
+        >
+          {continuing ? 'Tiếp tục luyện tập' : 'Luyện tập'}
+        </Button>
+        <div>
           <Button
-            size="small"
-            className="pill-btn pill-btn--blue"
-            icon={<PlayCircleOutlined />}
-            disabled={!r.question_count}
-            onClick={() => handleStartPractice(r)}
-          >
-            {continuing ? 'Tiếp tục' : 'Luyện'}
-          </Button>
-          <Button
-            size="small"
-            className="pill-btn pill-btn--amber"
-            icon={<EditOutlined />}
+            type="text"
+            icon={<EditOutlined aria-hidden="true" />}
             loading={loadingEditDeckId === r.id}
+            disabled={deletingDeckId === r.id || (loadingEditDeckId !== null && loadingEditDeckId !== r.id)}
             onClick={() => handleStartEditDeck(r)}
           >
-            Sửa
+            Sửa bộ đề
           </Button>
           <Popconfirm
             title="Xóa bộ đề ôn tập này?"
@@ -304,15 +321,17 @@ export default function StudentPracticePage() {
             onConfirm={() => handleDeleteDeck(r.id)}
           >
             <Button
-              size="small"
-              className="pill-btn pill-btn--red"
-              icon={<DeleteOutlined />}
+              type="text"
+              danger
+              icon={<DeleteOutlined aria-hidden="true" />}
               loading={deletingDeckId === r.id}
+              disabled={loadingEditDeckId === r.id || (deletingDeckId !== null && deletingDeckId !== r.id)}
             >
-              Xóa
+              Xóa bộ đề
             </Button>
           </Popconfirm>
-        </Space>
+        </div>
+      </div>
     );
   };
 
@@ -424,7 +443,6 @@ export default function StudentPracticePage() {
     <div className="student-page student-practice">
       <PageHeader
         title="Tự ôn tập & Sổ tay câu sai"
-        subtitle="Tải lên đề thi cá nhân để tự luyện hoặc làm lại các câu hỏi từng trả lời sai."
         extra={
           <Space wrap>
             <Button
@@ -458,107 +476,36 @@ export default function StudentPracticePage() {
         items={[
           {
             key: 'decks',
-            label: (
-              <Space size={6}>
-                <FileWordOutlined />
-                <span>Tự tạo đề từ file & Bộ đề của tôi</span>
-              </Space>
-            ),
+            label: 'Bộ đề của tôi',
             children: (
-              <div className="student-practice-decks">
-                <Card className="app-card" title="Tạo bộ đề từ file">
-                  <div className="upload-dropzone">
-                    <Upload.Dragger
-                      accept=".docx,.pdf"
-                      disabled={parsing}
-                      beforeUpload={(file) => {
-                        handleUploadFile(file);
-                        return false;
-                      }}
-                      showUploadList={false}
-                      style={{ background: 'transparent', border: 'none' }}
-                    >
-                      <div className="upload-dropzone-icon">
-                        <FileWordOutlined />
-                      </div>
-                      <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 6 }}>
-                        Kéo thả file đề trắc nghiệm Word (.docx) hoặc PDF (.pdf) vào đây
-                      </div>
-                      <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', maxWidth: 560, margin: '0 auto 18px' }}>
-                        Hệ thống tự động bóc tách câu hỏi, cho phép bạn chọn hoặc chỉnh sửa đáp án đúng trước khi lưu thành bộ đề tự luyện.
-                      </div>
-                      <Button type="primary" icon={<UploadOutlined />} loading={parsing}>
-                        {parsing ? 'Đang bóc tách đề...' : 'Chọn file ôn tập của bạn'}
-                      </Button>
-                    </Upload.Dragger>
-                  </div>
-                </Card>
-
-                <Card className="app-card student-practice-notebook" title={<Space><BookOutlined /> Sổ tay câu sai</Space>}>
-                  <span className="student-notebook-count">{mistakes.length}</span>
-                  <h3>Câu hỏi cần ôn lại</h3>
-                  <p>Xem lại lời giải và luyện tập các câu hỏi bạn từng trả lời sai để củng cố kiến thức.</p>
-                  <Button block icon={<ArrowRightOutlined />} onClick={() => setActiveTab('mistakes')}>Mở sổ tay câu sai</Button>
-                  <div className="student-practice-hint"><CheckCircleOutlined /> Ôn tập từng chút, tiến bộ mỗi ngày.</div>
-                </Card>
-
-                {decksError ? (
-                  <div
-                    className="soft-banner soft-banner--red"
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: 12,
-                    }}
+              <PracticeDeckBrowser
+                decks={decks}
+                selectedId={selectedDeckId}
+                onSelect={setSelectedDeckId}
+                search={deckSearch}
+                onSearch={(value) => { setDeckSearch(value); setDeckPage(1); }}
+                pagination={{ current: deckPage, total: deckTotal, pageSize: DECK_PAGE_SIZE, onChange: setDeckPage }}
+                loading={loadingDecks}
+                error={decksError}
+                onRetry={() => void fetchDecks()}
+                renderActions={renderDeckActions}
+                upload={
+                  <Upload.Dragger
+                    className="practice-deck-upload"
+                    accept=".docx,.pdf"
+                    disabled={parsing}
+                    beforeUpload={(file) => { void handleUploadFile(file); return false; }}
+                    showUploadList={false}
                   >
-                    <span>{decksError}</span>
-                    <Button size="small" icon={<ReloadOutlined />} onClick={fetchDecks}>
-                      Thử lại
-                    </Button>
-                  </div>
-                ) : null}
-
-                <Card
-                  className="app-card student-practice-saved"
-                  title="Bộ đề của tôi"
-                  extra={
-                    <Input
-                      allowClear
-                      prefix={<SearchOutlined style={{ color: 'var(--text-muted)' }} />}
-                      aria-label="Tìm bộ đề ôn tập"
-                      placeholder="Tìm bộ đề..."
-                      value={deckSearch}
-                      onChange={(e) => setDeckSearch(e.target.value)}
-                      style={{ width: 220, maxWidth: '100%' }}
-                    />
-                  }
-                  styles={{ body: { padding: 0 } }}
-                >
-                  <List
-                    dataSource={filteredDecks} loading={loadingDecks}
-                    pagination={{ pageSize: 8, showSizeChanger: false, hideOnSinglePage: true }}
-                    locale={{ emptyText: decks.length ? 'Không tìm thấy bộ đề phù hợp.' : 'Bạn chưa tạo bộ đề ôn tập nào.' }}
-                    renderItem={deck => <li className="kttn-list-record">
-                      <header><h3>{deck.title}</h3><div className="kttn-exam-facts">{deck.original_filename || (deck.question_count ? 'Bộ đề cá nhân' : 'Chưa có câu hỏi')}</div></header>
-                      <div className="kttn-exam-facts"><span>{deck.question_count} câu</span><span>Đã luyện {deck.attempts_count || 0} lần</span>
-                        {deck.best_score != null && <span>Cao nhất {Number(deck.best_score).toLocaleString('vi-VN')}</span>}
-                      </div>
-                      <div className="kttn-exam-actions">{renderDeckActions(deck)}</div>
-                    </li>}
-                  />
-                </Card>
-              </div>
+                    <UploadOutlined aria-hidden="true" /> {parsing ? 'Đang bóc tách đề...' : 'Tạo từ file'}
+                  </Upload.Dragger>
+                }
+              />
             ),
           },
           {
             key: 'mistakes',
-            label: (
-              <Space size={6}>
-                <BookOutlined />
-                <span>Sổ tay câu sai</span>
-              </Space>
-            ),
+            label: 'Sổ tay câu sai',
             children: (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                 <div className="soft-banner soft-banner--blue">

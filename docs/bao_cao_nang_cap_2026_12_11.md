@@ -66,7 +66,7 @@ Số bản ghi trước/sau vẫn là 7 đề, 8 lượt thi, 89 đáp án và 3
 
 - Phòng thi theo dõi lần rời đề. Các sự kiện toàn màn hình chuẩn và sự kiện có tiền tố của trình duyệt cho cùng một lần thoát chỉ cộng một cảnh báo. Giữ Esc khi hộp cảnh báo đang mở vẫn giữ nguyên bộ đếm.
 - Lượt bị hủy được giữ bằng `cancelled_at`. Bảng điểm, thống kê hợp lệ và điều kiện thi lại loại lượt đó khỏi phép tính. Sinh viên vẫn mở được lịch sử đề vào bằng mã phòng, kể cả khi đã mất quyền vào lại lớp.
-- API nộp bài xác nhận riêng việc nhận bộ đáp án cuối. Nhịp kiểm tra trạng thái, yêu cầu nộp lại và quyết định thu bài giữ các thay đổi chưa gửi trong nháp tại máy sinh viên. Đã thử ngắt riêng đường lưu đáp án, thu bài từ bảng điểm, hủy lượt rồi mở lại biên nhận. Trang kết quả vẫn báo đúng một câu chưa xác nhận và cho vào thi lại.
+- API nộp bài xác nhận riêng việc nhận bộ đáp án cuối. Nhịp kiểm tra trạng thái, yêu cầu nộp lại và quyết định thu bài giữ các thay đổi chưa gửi trong nháp tại máy sinh viên. Đã thử ngắt riêng đường lưu đáp án, thu bài, hủy lượt rồi mở lại biên nhận. Trang kết quả vẫn báo đúng một câu chưa xác nhận và cho vào thi lại.
 
 ## 7. Giám sát và biên nhận can thiệp
 

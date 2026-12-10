@@ -11,6 +11,7 @@ use App\Models\Exam;
 use App\Models\ExamAttempt;
 use App\Models\Question;
 use App\Models\QuestionCategory;
+use App\Models\StudentPracticeDeck;
 use App\Models\Subject;
 use App\Models\SystemSetting;
 use App\Models\User;
@@ -222,6 +223,30 @@ class BusinessRulesRegressionTest extends TestCase
         $this->postJson("/api/teacher/imports/{$import->id}/confirm", ['questions' => [$this->questionPayload()]])->assertCreated();
         $this->postJson("/api/teacher/imports/{$import->id}/confirm", ['questions' => [$this->questionPayload()]])->assertUnprocessable();
         $this->assertSame(1, Question::where('import_id', $import->id)->count());
+    }
+
+    public function test_practice_deck_search_filters_owned_decks_before_pagination(): void
+    {
+        $create = fn (User $owner, string $title, ?string $filename = null) => StudentPracticeDeck::create([
+            'student_id' => $owner->id, 'title' => $title, 'original_filename' => $filename,
+            'questions_json' => [$this->questionPayload()], 'question_count' => 1,
+        ]);
+
+        $old = $create($this->student, 'Bộ đề đầu tiên', 'OnTap_100%.docx');
+        $create($this->student, 'Bộ đề tên gần giống', 'OnTapA100X.docx');
+        for ($index = 0; $index < 9; $index++) {
+            $create($this->student, 'Bộ đề mới '.$index);
+        }
+        $create($this->student, 'Ôn tập OnTap theo tên');
+        $create(User::factory()->create(['role' => 'student']), 'OnTap của sinh viên khác', 'OnTap_100%.docx');
+
+        Sanctum::actingAs($this->student);
+        $url = '/api/student/practice/decks';
+        $this->getJson($url)->assertOk()->assertJsonPath('total', 12)->assertJsonCount(10, 'data');
+        $this->getJson("$url?search=ontap&per_page=2")->assertOk()->assertJsonPath('total', 3)->assertJsonCount(2, 'data');
+        $this->getJson("$url?search=ontap&per_page=2&page=2")->assertOk()->assertJsonPath('data.0.id', $old->id);
+        $this->getJson("$url?search=".rawurlencode('_100%'))->assertOk()
+            ->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $old->id);
     }
 
     public function test_practice_deck_requires_exactly_one_correct_option(): void

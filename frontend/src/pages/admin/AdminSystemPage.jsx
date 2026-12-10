@@ -1,4 +1,5 @@
-import React, { useCallback, useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Card,
   Tabs,
@@ -26,6 +27,7 @@ import {
   InboxOutlined,
   FileTextOutlined,
   ReloadOutlined,
+  RightOutlined,
   SaveOutlined,
   SettingOutlined,
   TeamOutlined,
@@ -53,8 +55,27 @@ const LOG_CATEGORY_META = {
   feedback: { label: 'Báo lỗi câu hỏi', cls: 'app-pill--amber' },
 };
 
+const CLASSROOM_PAGE_SIZE = 10;
+
+function SettingsSwitch({ checked, ...props }) {
+  return (
+    <Space>
+      <Switch {...props} checked={checked} />
+      {typeof checked === 'boolean' && <span aria-hidden="true">{checked ? 'Bật' : 'Tắt'}</span>}
+    </Space>
+  );
+}
+
 export default function AdminSystemPage() {
-  const [activeTab, setActiveTab] = useState('questions');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [defaultTab] = useState(() => window.matchMedia('(max-width: 991px)').matches ? 'classrooms' : 'questions');
+  const requestedTab = searchParams.get('tab');
+  const activeTab = ['questions', 'classrooms', 'audit', 'settings'].includes(requestedTab) ? requestedTab : defaultTab;
+  const setActiveTab = (tab) => setSearchParams((current) => {
+    const next = new URLSearchParams(current);
+    next.set('tab', tab);
+    return next;
+  }, { replace: true });
 
   const [pendingQuestions, setPendingQuestions] = useState([]);
   const [loadingQuestions, setLoadingQuestions] = useState(false);
@@ -68,6 +89,8 @@ export default function AdminSystemPage() {
   const [loadErrors, setLoadErrors] = useState({});
   const showLoadError = (key, value) => setLoadErrors(prev => ({ ...prev, [key]: value }));
   const [classrooms, setClassrooms] = useState([]);
+  const [classroomPagination, setClassroomPagination] = useState({ current: 1, pageSize: CLASSROOM_PAGE_SIZE, total: 0 });
+  const classroomRequestRef = useRef(0);
   const [loadingClassrooms, setLoadingClassrooms] = useState(false);
   const [teachersList, setTeachersList] = useState([]);
   const [assignModal, setAssignModal] = useState({ visible: false, classroom: null });
@@ -127,16 +150,23 @@ export default function AdminSystemPage() {
     }
   };
 
-  const fetchClassrooms = useCallback(async () => {
+  const fetchClassrooms = useCallback(async (page = 1) => {
+    const requestId = ++classroomRequestRef.current;
     setLoadingClassrooms(true);
     showLoadError('classrooms', '');
     try {
-      const res = await client.get('/admin/system/classrooms');
+      const res = await client.get('/admin/system/classrooms', { params: { page, per_page: CLASSROOM_PAGE_SIZE } });
+      if (requestId !== classroomRequestRef.current) return;
       setClassrooms(res.data.data || []);
+      setClassroomPagination({
+        current: res.data.current_page ?? page,
+        pageSize: res.data.per_page ?? CLASSROOM_PAGE_SIZE,
+        total: res.data.total ?? 0,
+      });
     } catch {
-      showLoadError('classrooms', 'Không thể tải danh sách lớp học toàn trường.');
+      if (requestId === classroomRequestRef.current) showLoadError('classrooms', 'Không thể tải danh sách lớp học toàn trường.');
     } finally {
-      setLoadingClassrooms(false);
+      if (requestId === classroomRequestRef.current) setLoadingClassrooms(false);
     }
   }, []);
 
@@ -159,7 +189,7 @@ export default function AdminSystemPage() {
       );
       message.success(res.data.message || 'Đổi giáo viên phụ trách thành công.');
       setAssignModal({ visible: false, classroom: null });
-      fetchClassrooms();
+      fetchClassrooms(classroomPagination.current);
     } catch (err) {
       message.error(err.response?.data?.message || 'Không thể đổi giáo viên.');
     } finally {
@@ -251,8 +281,8 @@ export default function AdminSystemPage() {
       key: 'teacher',
       width: 220,
       render: (teacher) => (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-          <span className="user-avatar-chip" style={{ width: 30, height: 30, fontSize: 11, background: getAvatarColor(teacher?.email || teacher?.full_name) }}>
+        <div className="admin-classroom-teacher">
+          <span className="user-avatar-chip" aria-hidden="true" style={{ background: getAvatarColor(teacher?.email || teacher?.full_name) }}>
             {getInitials(teacher?.full_name)}
           </span>
           <div>
@@ -292,8 +322,10 @@ export default function AdminSystemPage() {
       render: (_, r) => (
         <Button
           size="small"
-          className="pill-btn pill-btn--blue"
-          icon={<SwapOutlined />}
+          className="admin-classroom-transfer"
+          color="primary"
+          variant="outlined"
+          icon={<SwapOutlined aria-hidden="true" />}
           onClick={() => {
             setAssignModal({ visible: true, classroom: r });
             assignForm.setFieldsValue({ teacher_id: r.teacher_id });
@@ -443,11 +475,39 @@ export default function AdminSystemPage() {
         title="Kiểm duyệt & Cấu hình"
         subtitle="Quản lý kho câu hỏi chung, điều phối lớp học và thiết lập tham số vận hành."
         extra={
-          <Button type="primary" icon={<ReloadOutlined />} onClick={refreshAll}>
+          <Button className="admin-system-desktop-refresh" type="primary" icon={<ReloadOutlined />} onClick={refreshAll}>
             Làm mới
           </Button>
         }
       />
+
+      <nav className="admin-system-mobile-nav" aria-label="Các mục kiểm duyệt và cấu hình">
+        <div className="admin-system-mobile-picker">
+          <Select
+            aria-label="Chọn mục quản trị"
+            value={activeTab}
+            onChange={setActiveTab}
+            virtual={false}
+            options={[
+              { value: 'questions', label: 'Kiểm duyệt kho chung' },
+              { value: 'classrooms', label: 'Lớp học toàn trường' },
+              { value: 'audit', label: 'Nhật ký & Vi phạm' },
+              { value: 'settings', label: 'Cấu hình hệ thống' },
+            ]}
+          />
+          <Button icon={<ReloadOutlined />} aria-label="Làm mới dữ liệu quản trị"
+            loading={loadingQuestions || loadingClassrooms || loadingLogs} onClick={refreshAll} />
+        </div>
+        <Button
+          className="admin-system-audit-link"
+          icon={<SafetyCertificateOutlined aria-hidden="true" />}
+          aria-current={activeTab === 'audit' ? 'page' : undefined}
+          onClick={() => setActiveTab('audit')}
+        >
+          <span>Nhật ký & Vi phạm</span>
+          <RightOutlined aria-hidden="true" />
+        </Button>
+      </nav>
 
       <Tabs
         className="app-tabs admin-system-tabs"
@@ -498,15 +558,15 @@ export default function AdminSystemPage() {
           },
           {
             key: 'classrooms',
-            label: <span className="admin-tab-label"><TeamOutlined /><span>Lớp học toàn trường</span><span className="admin-tab-count">{classrooms.length}</span></span>,
+            label: <span className="admin-tab-label"><TeamOutlined /><span>Lớp học toàn trường</span><span className="admin-tab-count">{classroomPagination.total}</span></span>,
             children: (
               <Card
-                className="app-card"
+                className="app-card admin-classroom-directory"
                 variant="borderless"
-                title="Danh sách lớp học toàn trường"
+                title={<h2 className="admin-classroom-heading">Danh sách lớp <span>{classroomPagination.total}</span></h2>}
                 styles={{ body: { padding: 0 } }}
               >
-                <RecordTable error={loadErrors.classrooms} onRetry={fetchClassrooms}
+                <RecordTable error={loadErrors.classrooms} onRetry={() => fetchClassrooms(classroomPagination.current)}
                   className="app-table"
                   columns={classroomColumns}
                   dataSource={classrooms}
@@ -516,7 +576,22 @@ export default function AdminSystemPage() {
                   locale={{
                     emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có lớp học nào" />,
                   }}
-                  pagination={{ pageSize: 10 }}
+                  pagination={{ ...classroomPagination, onChange: fetchClassrooms, hideOnSinglePage: true, showSizeChanger: false }}
+                  mobileRender={(classroom, cell) => (
+                    <>
+                      {cell('class_code')}
+                      <h3>{classroom.name}</h3>
+                      <p className="record-secondary">{[classroom.subject?.name, classroom.academic_year].filter(Boolean).join(' · ')}</p>
+                      {cell('teacher')}
+                      <dl className="admin-classroom-stats">
+                        <div><dt>Sĩ số</dt><dd>{classroom.approved_students_count ?? 0} học sinh
+                          {classroom.pending_students_count > 0 && <span className="record-secondary">+{classroom.pending_students_count} chờ duyệt</span>}
+                        </dd></div>
+                        <div><dt>Số đề thi</dt><dd>{classroom.exams_count ?? 0} đề thi</dd></div>
+                      </dl>
+                      {cell('actions')}
+                    </>
+                  )}
                 />
               </Card>
             ),
@@ -660,7 +735,7 @@ export default function AdminSystemPage() {
                         name="student_practice_enabled"
                         valuePropName="checked"
                       >
-                        <Switch checkedChildren="Bật" unCheckedChildren="Tắt" />
+                        <SettingsSwitch />
                       </Form.Item>
                     </Col>
                   </Row>

@@ -15,18 +15,17 @@ import {
   Popconfirm,
   Empty,
   message,
-  Alert,
   Spin,
 } from 'antd';
 import {
+  ArrowDownOutlined,
+  ArrowUpOutlined,
   CheckCircleOutlined,
-  ClockCircleOutlined,
   DownloadOutlined,
   ExclamationCircleOutlined,
   EyeOutlined,
   ReloadOutlined,
   SearchOutlined,
-  TrophyOutlined,
 } from '@ant-design/icons';
 import {
   BarChart,
@@ -40,13 +39,16 @@ import {
 } from 'recharts';
 import { chartTooltipProps } from '../../theme/chartStyle';
 import api from '../../api/client';
-import { activityLabel, decisionLabel as proctorEventLabel } from '../../utils/examActivity';
+import { decisionLabel as proctorEventLabel } from '../../utils/examActivity';
 import MathContent from '../../components/MathContent';
+import ExamMonitor from '../../components/ExamMonitor';
+import ExamAttemptDetail from '../../components/ExamAttemptDetail';
 import RecordTable from '../../components/ui/RecordTable';
 import PageHeader from '../../components/PageHeader';
 import StatCard from '../../components/StatCard';
 import useDebouncedValue from '../../hooks/useDebouncedValue';
 import { getAvatarColor, getInitials } from '../../utils/ui';
+import '../../styles/exam-report-views.css';
 
 const ATTEMPT_STATUS_META = {
   submitted: { label: 'Đã nộp bài', cls: 'app-pill--green' },
@@ -56,8 +58,15 @@ const ATTEMPT_STATUS_META = {
   cancelled: { label: 'Đã hủy', cls: 'app-pill--slate' },
 };
 
+const attemptEndTime = (attempt) => attempt.cancelled_at || attempt.submitted_at;
+const scoreFormat = new Intl.NumberFormat('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 export default function ExamReportPage() {
   const { id } = useParams();
+  return <ExamReport key={id} id={id} />;
+}
+
+function ExamReport({ id }) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab');
@@ -69,15 +78,18 @@ export default function ExamReportPage() {
   const [actionAttemptId, setActionAttemptId] = useState(null);
 
   const [overview, setOverview] = useState(null);
-  const [distribution, setDistribution] = useState([]);
-  const [itemAnalysis, setItemAnalysis] = useState([]);
+  const [distribution, setDistribution] = useState(null);
+  const [itemAnalysis, setItemAnalysis] = useState(null);
+  const reportRequestRef = useRef(0);
   const [attempts, setAttempts] = useState([]);
   const [attemptsError, setAttemptsError] = useState('');
-  const [attemptsLoading, setAttemptsLoading] = useState(false);
+  const [attemptsLoading, setAttemptsLoading] = useState(true);
   const [attemptsPagination, setAttemptsPagination] = useState({ current: 1, pageSize: 20, total: 0 });
+  const [unfilteredAttemptsTotal, setUnfilteredAttemptsTotal] = useState(null);
   const [attemptSearch, setAttemptSearch] = useState('');
   const debouncedAttemptSearch = useDebouncedValue(attemptSearch, 350);
   const [attemptStatusFilter, setAttemptStatusFilter] = useState('');
+  const [attemptSort, setAttemptSort] = useState('ended_at_desc');
   const attemptsRequestRef = useRef(0);
   const [liveMonitor, setLiveMonitor] = useState([]);
   const [monitorEvents, setMonitorEvents] = useState([]);
@@ -89,18 +101,7 @@ export default function ExamReportPage() {
   const [decisionReason, setDecisionReason] = useState('');
 
   const [selectedAttempt, setSelectedAttempt] = useState(null);
-  const timeline = [
-    ...(selectedAttempt?.cheat_logs || []).map((log) => ({
-      key: 'activity-' + log.id, at: log.detected_at, label: activityLabel(log.violation_type),
-      note: [log.counted ? 'Tính cảnh báo' : 'Tham khảo', log.details,
-        log.client_detected_at && 'Thiết bị ghi lúc ' + new Date(log.client_detected_at).toLocaleString('vi-VN')].filter(Boolean).join(' · '),
-    })),
-    ...(selectedAttempt?.proctor_events || []).map((event) => ({
-      key: 'decision-' + event.id, at: event.created_at, label: proctorEventLabel(event.type),
-      note: [event.actor_id ? 'Người thực hiện #' + event.actor_id : 'Hệ thống', event.details,
-        event.type === 'reminder' && (event.read_at ? 'Đã đọc lúc ' + new Date(event.read_at).toLocaleString('vi-VN') : 'Chưa xác nhận đọc')].filter(Boolean).join(' · '),
-    })),
-  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  const detailRequestRef = useRef(0);
   const [detailLoading, setDetailLoading] = useState(false);
 
   const fetchAttempts = useCallback(
@@ -111,6 +112,7 @@ export default function ExamReportPage() {
       statusVal = attemptStatusFilter,
     ) => {
       const requestId = ++attemptsRequestRef.current;
+      const search = searchVal.trim();
       setAttemptsError('');
       setAttemptsLoading(true);
       try {
@@ -118,12 +120,14 @@ export default function ExamReportPage() {
           params: {
             page,
             per_page: pageSize,
-            search: searchVal || undefined,
+            search: search || undefined,
             status: statusVal || undefined,
+            sort: attemptSort,
           },
         });
         if (requestId !== attemptsRequestRef.current) return;
         setAttempts(res.data.data || []);
+        if (!search && !statusVal) setUnfilteredAttemptsTotal(res.data.total ?? null);
         setAttemptsPagination({
           current: res.data.current_page || page,
           pageSize: res.data.per_page || pageSize,
@@ -137,7 +141,7 @@ export default function ExamReportPage() {
         if (requestId === attemptsRequestRef.current) setAttemptsLoading(false);
       }
     },
-    [id, attemptsPagination.pageSize, debouncedAttemptSearch, attemptStatusFilter],
+    [id, attemptsPagination.pageSize, debouncedAttemptSearch, attemptStatusFilter, attemptSort],
   );
 
   const fetchMonitor = useCallback(async (signal) => {
@@ -180,23 +184,28 @@ export default function ExamReportPage() {
   }, [activeTab, fetchMonitor]);
 
   const fetchData = useCallback(async () => {
+    const requestId = ++reportRequestRef.current;
     setLoading(true);
     setErrorMsg('');
-    try {
-      const requests = [api.get(`/teacher/exams/${id}/report/overview`)];
-      if (activeTab === '1') requests.push(api.get(`/teacher/exams/${id}/report/distribution`));
-      if (activeTab === '2') requests.push(api.get(`/teacher/exams/${id}/report/items`));
-      const [overRes, tabRes] = await Promise.all(requests);
-      setOverview(overRes.data);
-      if (activeTab === '1') setDistribution(tabRes.data || []);
-      if (activeTab === '2') setItemAnalysis(tabRes.data || []);
-    } catch (err) {
-      const msg = err.response?.data?.message || 'Không thể tải dữ liệu thống kê kỳ thi.';
+    const requests = [api.get(`/teacher/exams/${id}/report/overview`)];
+    if (activeTab === '1') requests.push(api.get(`/teacher/exams/${id}/report/distribution`));
+    if (activeTab === '2') requests.push(api.get(`/teacher/exams/${id}/report/items`));
+    const results = await Promise.allSettled(requests);
+    if (requestId !== reportRequestRef.current) return;
+
+    const [overviewResult, tabResult] = results;
+    if (overviewResult.status === 'fulfilled') setOverview(overviewResult.value.data);
+    if (tabResult?.status === 'fulfilled') {
+      if (activeTab === '1') setDistribution(tabResult.value.data || []);
+      if (activeTab === '2') setItemAnalysis(tabResult.value.data || []);
+    }
+    const failure = results.find((result) => result.status === 'rejected');
+    if (failure) {
+      const msg = failure.reason?.response?.data?.message || 'Không thể tải dữ liệu thống kê kỳ thi.';
       setErrorMsg(msg);
       message.error(msg);
-    } finally {
-      setLoading(false);
     }
+    setLoading(false);
   }, [id, activeTab]);
 
   useEffect(() => {
@@ -222,6 +231,7 @@ export default function ExamReportPage() {
 
   const exam = overview?.exam;
   const stats = overview?.overview;
+  const inProgressCount = monitorUpdatedAt ? liveMonitor.length : stats?.in_progress_count;
 
   const handleExportExcel = async () => {
     try {
@@ -264,11 +274,6 @@ export default function ExamReportPage() {
       action, requestId: crypto.randomUUID(), minutes: 5 });
   };
 
-  const endAttemptButtons = (row) => <>
-    <Button size="small" onClick={() => openDecision(row, 'collected')}>Thu bài</Button>
-    <Button size="small" danger onClick={() => openDecision(row, 'suspended')}>Đình chỉ</Button>
-  </>;
-
   const handleResetAttempt = async (attemptId) => {
     setActionAttemptId(attemptId);
     try {
@@ -296,15 +301,23 @@ export default function ExamReportPage() {
   };
 
   const handleViewAttemptDetail = async (attemptId) => {
+    const requestId = ++detailRequestRef.current;
+    setSelectedAttempt(null);
     setDetailLoading(true);
     try {
       const res = await api.get(`/teacher/exams/${id}/attempts/${attemptId}`);
-      setSelectedAttempt(res.data);
+      if (requestId === detailRequestRef.current) setSelectedAttempt(res.data);
     } catch {
-      message.error('Không thể tải chi tiết bài làm.');
+      if (requestId === detailRequestRef.current) message.error('Không thể tải chi tiết bài làm.');
     } finally {
-      setDetailLoading(false);
+      if (requestId === detailRequestRef.current) setDetailLoading(false);
     }
+  };
+
+  const closeAttemptDetail = () => {
+    detailRequestRef.current++;
+    setSelectedAttempt(null);
+    setDetailLoading(false);
   };
 
   if (loading && !overview) {
@@ -315,108 +328,113 @@ export default function ExamReportPage() {
     );
   }
 
+  const isLatestFirst = attemptSort === 'ended_at_desc';
+  const toggleAttemptSort = () => setAttemptSort(isLatestFirst ? 'ended_at_asc' : 'ended_at_desc');
+  const sortIcon = isLatestFirst ? <ArrowDownOutlined aria-hidden="true" /> : <ArrowUpOutlined aria-hidden="true" />;
+  const dates = new Set(attempts.map(attemptEndTime).filter(Boolean).map((time) => new Date(time).toLocaleDateString('vi-VN')));
+  const sharedDate = dates.size === 1 ? [...dates][0] : null;
+
   const attemptColumns = [
     {
       title: 'Học sinh',
       dataIndex: ['student', 'full_name'],
       key: 'name',
-      render: (name, r) => (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span
-            className="user-avatar-chip"
-            style={{ background: getAvatarColor(r.student?.email || name) }}
-          >
+      width: '22%',
+      render: (name, attempt) => (
+        <div className="exam-report-student">
+          <span className="user-avatar-chip" aria-hidden="true" style={{ background: getAvatarColor(attempt.student?.email || name) }}>
             {getInitials(name)}
           </span>
           <div>
-            <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{name}</div>
-            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              {r.student?.student_code || r.student?.email}
-            </div>
+            <strong>{name}</strong>
+            <span className="exam-report-muted">{attempt.student?.student_code || attempt.student?.email}</span>
           </div>
         </div>
       ),
     },
     {
-      title: 'Điểm số',
+      title: 'Điểm',
       dataIndex: 'total_score',
       key: 'score',
-      width: 110,
-      render: (s, r) =>
-        !r.cancelled_at && s != null ? (
-          <strong style={{ fontSize: 15, color: 'var(--brand-primary)' }}>
-            {Number(s).toFixed(2)}
-          </strong>
-        ) : (
-          '—'
-        ),
+      width: '8%',
+      align: 'center',
+      render: (score, attempt) => (
+        !attempt.cancelled_at && score != null ? <strong className="exam-gradebook-score">{scoreFormat.format(score)}</strong> : '—'
+      ),
     },
     {
-      title: 'Số câu đúng',
+      title: 'Câu đúng',
       key: 'correct',
-      width: 120,
-      render: (_, r) => r.cancelled_at ? '—' : `${r.correct_count} / ${r.total_questions}`,
+      width: '9%',
+      align: 'center',
+      render: (_, attempt) => attempt.cancelled_at || attempt.correct_count == null ? '—' : attempt.correct_count + ' / ' + attempt.total_questions,
     },
     {
-      title: 'Vi phạm quy chế',
+      title: 'Vi phạm',
       dataIndex: 'violation_count',
       key: 'violations',
-      width: 140,
+      width: '9%',
+      align: 'center',
       render: (count) => (
-        <span className={`app-pill ${count > 0 ? 'app-pill--red' : 'app-pill--green'}`}>
-          {count || 0} lần
-        </span>
+        <span className={'app-pill ' + (count > 0 ? 'app-pill--amber' : 'app-pill--slate')}>{count || 0} lần</span>
       ),
     },
     {
       title: 'Trạng thái',
       dataIndex: 'status',
       key: 'status',
-      width: 145,
-      render: (st, r) => {
-        const s = ATTEMPT_STATUS_META[r.cancelled_at ? 'cancelled' : st] || { label: st, cls: 'app-pill--slate' };
-        return <span className={`app-pill ${s.cls}`}>{!r.cancelled_at && r.intervention ? proctorEventLabel(r.intervention.action) : s.label}</span>;
+      width: '14%',
+      render: (status, attempt) => {
+        const meta = ATTEMPT_STATUS_META[attempt.cancelled_at ? 'cancelled' : status] || { label: status, cls: 'app-pill--slate' };
+        const label = !attempt.cancelled_at && attempt.intervention ? proctorEventLabel(attempt.intervention.action) : meta.label;
+        return <span className={'app-pill app-pill--wrap ' + meta.cls}>{label}</span>;
       },
     },
     {
-      title: 'Thời điểm nộp / hủy',
-      dataIndex: 'submitted_at',
-      key: 'submitted_at',
-      width: 175,
-      render: (t, r) => r.cancelled_at || t ? new Date(r.cancelled_at || t).toLocaleString('vi-VN') : '—',
+      title: (
+        <button type="button" className="exam-gradebook-sort" onClick={toggleAttemptSort}
+          aria-label={'Nộp / hủy · ' + (isLatestFirst ? 'Sắp xếp cũ nhất trước' : 'Sắp xếp mới nhất trước')}>
+          Nộp / hủy {sortIcon}
+        </button>
+      ),
+      key: 'ended_at',
+      width: '13%',
+      onHeaderCell: () => ({ 'aria-sort': isLatestFirst ? 'descending' : 'ascending' }),
+      render: (_, attempt) => {
+        const value = attemptEndTime(attempt);
+        if (!value) return '—';
+        const date = new Date(value);
+        const day = date.toLocaleDateString('vi-VN');
+        return (
+          <time dateTime={value} title={date.toLocaleString('vi-VN')}>
+            {date.toLocaleTimeString('vi-VN')}
+            {!sharedDate && <span className="exam-report-muted">{day}</span>}
+          </time>
+        );
+      },
     },
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 230,
       align: 'right',
-      render: (_, r) => (
-        <Space wrap size={6}>
-          <Button
-            size="small"
-            className="pill-btn pill-btn--blue"
-            icon={<EyeOutlined />}
-            onClick={() => handleViewAttemptDetail(r.id)}
-          >
+      render: (_, attempt) => (
+        <div className="exam-gradebook-actions">
+          <Button size="small" className="pill-btn pill-btn--blue" icon={<EyeOutlined aria-hidden="true" />}
+            onClick={() => handleViewAttemptDetail(attempt.id)}>
             Xem bài làm
           </Button>
-          {!r.cancelled_at && r.status === 'in_progress' && endAttemptButtons(r)}
-          {!r.cancelled_at && <Popconfirm
+          {!attempt.cancelled_at && <Popconfirm
             title="Hủy lượt này để thí sinh có thể làm lại?"
             description="Bài làm và nhật ký được giữ trong lịch sử. Lượt đã hủy không tính điểm."
-            onConfirm={() => handleResetAttempt(r.id)}
+            onConfirm={() => handleResetAttempt(attempt.id)}
             okText="Cho thi lại"
             cancelText="Hủy"
           >
-            <Button
-              size="small"
-              className="pill-btn pill-btn--red"
-              loading={actionAttemptId === r.id}
-            >
+            <Button size="small" className="pill-btn pill-btn--red" loading={actionAttemptId === attempt.id}>
               Cho thi lại
             </Button>
           </Popconfirm>}
-        </Space>
+        </div>
       ),
     },
   ];
@@ -522,14 +540,14 @@ export default function ExamReportPage() {
   return (
     <div className="teacher-page teacher-exam-report">
       <PageHeader
-        title={exam?.title || 'Báo cáo & Giám sát'}
-        subtitle={[exam?.exam_code && 'Mã phòng ' + exam.exam_code, exam?.classrooms?.map(item => item.name).join(', '),
+        title={activeTab === '3' ? 'Báo cáo kỳ thi' : exam?.title || 'Báo cáo & Giám sát'}
+        subtitle={[activeTab === '3' && exam?.title, exam?.exam_code && 'Mã phòng ' + exam.exam_code, exam?.classrooms?.map(item => item.name).join(', '),
           exam?.start_time && new Date(exam.start_time).toLocaleString('vi-VN'), exam?.end_time && new Date(exam.end_time).toLocaleString('vi-VN')].filter(Boolean).join(' · ')}
         backText="Quay lại danh sách kỳ thi"
         onBack={() => navigate('/teacher/exams')}
         extra={
           <Space wrap>
-            <Button icon={<ReloadOutlined />} loading={loading || attemptsLoading} onClick={refreshAllReportData}>
+            <Button icon={<ReloadOutlined />} loading={loading || (activeTab === '3' && attemptsLoading)} onClick={refreshAllReportData}>
               Làm mới
             </Button>
             <Button type="primary" icon={<DownloadOutlined />} onClick={handleExportExcel}>
@@ -561,17 +579,17 @@ export default function ExamReportPage() {
             label: 'Tổng quan & Phổ điểm',
             children: (
               <div>
-                <Row className="kttn-kpis" gutter={[14, 14]}>
+                {stats && <Row className="kttn-kpis" gutter={[14, 14]}>
                   <Col xs={12} lg={6}><StatCard value={(stats?.completed_students_count || 0) + '/' + (stats?.total_assigned_students || 0)} label="Đã nộp" sub={(stats?.completed_count || 0) + ' lượt thi, ' + (stats?.in_progress_count || 0) + ' đang làm'} /></Col>
                   <Col xs={12} lg={6}><StatCard value={Number(stats?.avg_score || 0).toFixed(2)} label="Điểm trung bình" sub={'Trung vị ' + Number(stats?.median_score || 0).toFixed(2)} /></Col>
                   <Col xs={12} lg={6}><StatCard value={Number(stats?.max_score || 0).toFixed(2) + ' / ' + Number(stats?.min_score || 0).toFixed(2)}
                     label="Cao nhất / Thấp nhất" sub={'Thang ' + (exam?.total_score_scale || 10)} /></Col>
                   <Col xs={12} lg={6}><StatCard value={Number(stats?.std_deviation || 0).toFixed(2)} label="Độ lệch chuẩn" /></Col>
-                </Row>
+                </Row>}
 
-                <div className="teacher-distribution-layout kttn-report-grid">
+                {distribution && <div className="teacher-distribution-layout kttn-report-grid">
                   <Card className="app-card" title="Phổ điểm" extra={<span>Số học sinh theo khoảng điểm</span>}>
-                  {distribution && distribution.length > 0 ? (
+                  {distribution.length > 0 ? (
                     <div role="img" aria-label="Biểu đồ phân bố số thí sinh theo khoảng điểm" style={{ height: 280, width: '100%', minWidth: 0 }}>
                       <ResponsiveContainer width="100%" height="100%">
                         <BarChart
@@ -630,7 +648,7 @@ export default function ExamReportPage() {
                       {exam.classrooms.map(classroom => <li key={classroom.id}>{classroom.name}</li>)}
                     </ul> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có lớp được giao" />}
                   </Card>
-                </div>
+                </div>}
               </div>
             ),
           },
@@ -655,7 +673,7 @@ export default function ExamReportPage() {
                   </Button>
                 </div>
 
-                <Card
+                {itemAnalysis && <Card
                   className="app-card"
                   variant="borderless"
                   title="Bảng phân tích từng câu hỏi"
@@ -677,36 +695,34 @@ export default function ExamReportPage() {
                       ),
                     }}
                   />
-                </Card>
+                </Card>}
               </div>
             ),
           },
           {
             key: '3',
-            label: `Bảng điểm chi tiết & Nhật ký vi phạm (${attemptsPagination.total})`,
+            label: 'Bảng điểm & Nhật ký vi phạm' + (unfilteredAttemptsTotal == null ? '' : ' (' + unfilteredAttemptsTotal + ')'),
             children: (
-              <Card
-                className="app-card"
-                variant="borderless"
-                title="Bảng điểm chi tiết & Nhật ký vi phạm"
-                extra={
-                  <Space wrap size={8}>
+              <Card className="app-card exam-report-panel exam-gradebook" role="region" aria-labelledby="exam-gradebook-heading">
+                <header className="exam-report-toolbar">
+                  <div>
+                    <h2 id="exam-gradebook-heading">Chi tiết lượt thi</h2>
+                    {sharedDate && <span className="exam-report-muted">{sharedDate}</span>}
+                  </div>
+                  <div className="exam-report-toolbar-controls exam-gradebook-filters">
                     <Input
                       allowClear
                       aria-label="Tìm kiếm thí sinh theo tên, MSSV hoặc email"
                       placeholder="Tìm tên, MSSV, email..."
-                      prefix={<SearchOutlined style={{ color: 'var(--text-muted)' }} />}
+                      prefix={<SearchOutlined aria-hidden="true" />}
                       value={attemptSearch}
-                      onChange={(e) => setAttemptSearch(e.target.value)}
-                      style={{ width: 220 }}
+                      onChange={(event) => setAttemptSearch(event.target.value)}
                     />
                     <Select
                       aria-label="Lọc theo trạng thái lượt thi"
-                      placeholder="Tất cả trạng thái"
-                      allowClear
-                      value={attemptStatusFilter || undefined}
-                      onChange={(val) => setAttemptStatusFilter(val || '')}
-                      style={{ width: 170 }}
+                      virtual={false}
+                      value={attemptStatusFilter}
+                      onChange={setAttemptStatusFilter}
                       options={[
                         { label: 'Tất cả trạng thái', value: '' },
                         { label: 'Đã nộp bài', value: 'submitted' },
@@ -716,35 +732,44 @@ export default function ExamReportPage() {
                         { label: 'Đang làm bài', value: 'in_progress' },
                       ]}
                     />
-                  </Space>
-                }
-                styles={{ body: { padding: 0 } }}
-              >
+                    <Button className="exam-gradebook-mobile-sort" onClick={toggleAttemptSort} icon={sortIcon}>
+                      {isLatestFirst ? 'Mới nhất trước' : 'Cũ nhất trước'}
+                    </Button>
+                  </div>
+                </header>
                 <RecordTable
                   error={attemptsError}
                   onRetry={() => fetchAttempts(attemptsPagination.current, attemptsPagination.pageSize)}
-                  className="app-table"
+                  className="app-table exam-report-table"
                   dataSource={attempts}
                   columns={attemptColumns}
                   rowKey="id"
                   loading={attemptsLoading}
-                  scroll={{ x: 'max-content' }}
+                  tableLayout="fixed"
+                  mobileRender={(_, cell) => (
+                    <div className="exam-gradebook-record">
+                      <div className="exam-report-mobile-header">{cell('name')}{cell('status')}</div>
+                      <dl className="exam-gradebook-record-facts">
+                        <div><dt>Điểm</dt><dd>{cell('score')}</dd></div>
+                        <div><dt>Câu đúng</dt><dd>{cell('correct')}</dd></div>
+                        <div><dt>Vi phạm</dt><dd>{cell('violations')}</dd></div>
+                        <div><dt>Nộp / hủy</dt><dd>{cell('ended_at')}</dd></div>
+                      </dl>
+                      {cell('actions')}
+                    </div>
+                  )}
                   pagination={{
                     current: attemptsPagination.current,
                     pageSize: attemptsPagination.pageSize,
                     total: attemptsPagination.total,
                     showSizeChanger: true,
                     pageSizeOptions: ['15', '20', '50', '100'],
-                    showTotal: (total, range) => `${range[0]}–${range[1]} / ${total} lượt thi`,
+                    showTotal: (total, range) => range[0] + '–' + range[1] + ' / ' + total + ' lượt thi',
                     onChange: (page, pageSize) => fetchAttempts(page, pageSize),
                   }}
                   locale={{
-                    emptyText: (
-                      <Empty
-                        image={Empty.PRESENTED_IMAGE_SIMPLE}
-                        description="Chưa có lượt làm bài nào"
-                      />
-                    ),
+                    emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
+                      description={debouncedAttemptSearch || attemptStatusFilter ? 'Không tìm thấy lượt thi phù hợp' : 'Chưa có lượt làm bài nào'} />,
                   }}
                 />
               </Card>
@@ -752,134 +777,18 @@ export default function ExamReportPage() {
           },
           {
             key: '4',
-            label: `Giám sát trực tiếp (${liveMonitor.length})`,
+            label: 'Giám sát trực tiếp' + (inProgressCount == null ? '' : ' (' + inProgressCount + ')'),
             children: (
-              <div>
-              {monitorError && <Alert role="status" type="warning" showIcon title={monitorError} style={{ marginBottom: 12 }} />}
-              <p>Đã nộp: <strong>{monitorCounts.students} học sinh</strong> · {monitorCounts.attempts} lượt thi. Tự cập nhật mỗi 3 giây khi tab đang hiển thị.</p>
-              <Card
-                className="app-card"
-                variant="borderless"
-                title={`Thí sinh đang làm bài (${liveMonitor.length})`}
-                extra={
-                  <Space wrap>{monitorUpdatedAt && <time dateTime={monitorUpdatedAt.toISOString()}>Máy chủ cập nhật lúc {monitorUpdatedAt.toLocaleTimeString('vi-VN')}</time>}
-                  <Button icon={<ReloadOutlined />} onClick={() => void fetchMonitor()}>
-                    Làm mới
-                  </Button></Space>
-                }
-                styles={{ body: { padding: 0 } }}
-              >
-                <RecordTable
-                  className="app-table"
-                  dataSource={liveMonitor}
-                  rowKey="attempt_id"
-                  pagination={false}
-                  scroll={{ x: 'max-content' }}
-                  locale={{
-                    emptyText: (
-                      <Empty
-                        image={Empty.PRESENTED_IMAGE_SIMPLE}
-                        description="Hiện không có thí sinh nào đang trong phòng thi"
-                      />
-                    ),
-                  }}
-                  columns={[
-                    {
-                      title: 'Học sinh',
-                      dataIndex: 'full_name',
-                      render: (name, r) => (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                          <span
-                            className="user-avatar-chip"
-                            style={{ background: getAvatarColor(r.student_code || name) }}
-                          >
-                            {getInitials(name)}
-                          </span>
-                          <div>
-                            <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
-                              <Button type="link" size="small" onClick={() => handleViewAttemptDetail(r.attempt_id)}>{name}</Button>
-                            </div>
-                            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                              {r.student_code}
-                            </div>
-                          </div>
-                        </div>
-                      ),
-                    },
-                    {
-                      title: 'Đáp án đã lưu',
-                      render: (_, r) => (
-                        <div style={{ width: 150 }}>
-                          <div style={{ fontSize: 12, marginBottom: 2 }}>
-                            {r.answered_count} / {r.total_questions} câu
-                          </div>
-                          <Progress
-                            percent={
-                              r.total_questions
-                                ? Math.round((r.answered_count / r.total_questions) * 100)
-                                : 0
-                            }
-                            size="small"
-                            strokeColor="var(--brand-primary)"
-                          />
-                        </div>
-                      ),
-                    },
-                    {
-                      title: 'Thời gian còn lại',
-                      dataIndex: 'remaining_seconds',
-                      render: (sec) => (
-                        <span className={`app-pill ${sec < 300 ? 'app-pill--red' : 'app-pill--blue'}`}>
-                          <ClockCircleOutlined /> {Math.floor(sec / 60)}p {sec % 60}s
-                        </span>
-                      ),
-                    },
-                    {
-                      title: 'Số lần vi phạm',
-                      dataIndex: 'violation_count',
-                      render: (c) => (
-                        <span className={`app-pill ${c > 0 ? 'app-pill--red' : 'app-pill--green'}`}>
-                          {c || 0} lần
-                        </span>
-                      ),
-                    },
-                    {
-                      title: 'Kết nối / cảnh báo mới',
-                      render: (_, row) => <Space orientation="vertical" size={4}>
-                        <span className={`app-pill ${row.connection_stale ? 'app-pill--amber' : 'app-pill--green'}`}>{row.connection_stale ? 'Chưa nhận tín hiệu' : 'Đang kết nối'}</span>
-                        <span>{row.last_seen_at ? new Date(row.last_seen_at).toLocaleTimeString('vi-VN') : 'Chưa có liên lạc'}</span>
-                        {row.needs_review_at && <strong className="kttn-text-danger">Cần xem xét từ {new Date(row.needs_review_at).toLocaleTimeString('vi-VN')}</strong>}
-                        {row.latest_warning_at && <span>{activityLabel(row.latest_activity_type) || 'Hoạt động'} · {new Date(row.latest_warning_at).toLocaleTimeString('vi-VN')}</span>}
-                        {row.transfer_requested && <strong>Chờ chuyển máy</strong>}
-                      </Space>,
-                    },
-                    {
-                      title: 'Can thiệp phòng thi',
-                      key: 'proctor_actions',
-                      align: 'right',
-                      render: (_, row) => (
-                        <Space wrap size={6}>
-                          <Button onClick={() => handleViewAttemptDetail(row.attempt_id)}>Nhật ký</Button>
-                          <Button onClick={() => openDecision(row, 'reminder')}>Nhắc nhở</Button>
-                          <Button onClick={() => openDecision(row, 'time_added')}>Cộng giờ</Button>
-                          {row.needs_review_at && <Button onClick={() => openDecision(row, 'continue')}>Cho tiếp tục</Button>}
-                          {row.transfer_requested && <>
-                            <Button onClick={() => openDecision(row, 'approve_transfer')}>Duyệt chuyển máy</Button>
-                            <Button onClick={() => openDecision(row, 'reject_transfer')}>Từ chối chuyển</Button>
-                          </>}
-                          {endAttemptButtons(row)}
-                        </Space>
-                      ),
-                    },
-                  ]}
-                />
-              </Card>
-              <Card className="app-card" title="Diễn biến gần đây" style={{ marginTop: 16 }}>
-                {monitorEvents.length ? <ul>{monitorEvents.map((event) => <li key={event.id}>
-                  {new Date(event.created_at).toLocaleTimeString('vi-VN')} · {event.full_name} · {proctorEventLabel(event.type)}{event.actor_name ? ` · ${event.actor_name}` : ''}{event.details ? `: ${event.details}` : ''}{event.type === 'reminder' && (event.read_at ? ' · Đã đọc lúc ' + new Date(event.read_at).toLocaleTimeString('vi-VN') : ' · Chưa xác nhận đọc')}
-                </li>)}</ul> : <Empty description="Chưa có sự kiện" image={Empty.PRESENTED_IMAGE_SIMPLE} />}
-              </Card>
-              </div>
+              <ExamMonitor
+                attempts={liveMonitor}
+                events={monitorEvents}
+                counts={monitorCounts}
+                updatedAt={monitorUpdatedAt}
+                error={monitorError}
+                onRefresh={() => void fetchMonitor()}
+                onViewAttempt={handleViewAttemptDetail}
+                onDecision={openDecision}
+              />
             ),
           },
         ]}
@@ -907,139 +816,14 @@ export default function ExamReportPage() {
         <Input.TextArea id="proctor-reason" value={decisionReason} maxLength={2000} onChange={(event) => setDecisionReason(event.target.value)} /></>}
       </Modal>
 
-      <Modal
-        title={
-          selectedAttempt
-            ? `Bài thi: ${selectedAttempt.student?.full_name}`
-            : 'Chi tiết bài thi'
-        }
-        open={Boolean(selectedAttempt)}
-        onCancel={() => setSelectedAttempt(null)}
-        width={840}
-        footer={[
-          <Button key="close" type="primary" onClick={() => setSelectedAttempt(null)}>
-            Đóng
-          </Button>,
-        ]}
+      <ExamAttemptDetail
+        attempt={selectedAttempt}
         loading={detailLoading}
-      >
-        {selectedAttempt && (
-          <div>
-            <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
-              <Col xs={12} sm={6}>
-                <StatCard
-                  icon={<TrophyOutlined />}
-                  tone="blue"
-                  value={
-                    selectedAttempt.total_score !== null
-                      ? Number(selectedAttempt.total_score).toFixed(2)
-                      : '—'
-                  }
-                  label="Điểm số"
-                />
-              </Col>
-              <Col xs={12} sm={6}>
-                <StatCard
-                  icon={<CheckCircleOutlined />}
-                  tone="green"
-                  value={`${selectedAttempt.correct_count} / ${selectedAttempt.total_questions}`}
-                  label="Số câu đúng"
-                />
-              </Col>
-              <Col xs={12} sm={6}>
-                <StatCard
-                  icon={<ExclamationCircleOutlined />}
-                  tone={selectedAttempt.violation_count > 0 ? 'red' : 'green'}
-                  value={selectedAttempt.violation_count}
-                  label="Vi phạm quy chế"
-                />
-              </Col>
-              <Col xs={12} sm={6}>
-                <StatCard
-                  icon={<ClockCircleOutlined />}
-                  tone="purple"
-                  value={
-                    (selectedAttempt.status !== 'cancelled' && selectedAttempt.intervention && proctorEventLabel(selectedAttempt.intervention.action)) || (ATTEMPT_STATUS_META[selectedAttempt.status] || {}).label ||
-                    selectedAttempt.status
-                  }
-                  label="Trạng thái"
-                />
-              </Col>
-            </Row>
-
-            {timeline.length > 0 && <section aria-label="Nhật ký lượt thi">
-              <h4>Nhật ký lượt thi</h4>
-              <ol>{timeline.map((item) => <li key={item.key}>
-                <time dateTime={item.at}>{new Date(item.at).toLocaleString('vi-VN')}</time>
-                {' · '}<strong>{item.label}</strong>{' · '}{item.note}
-              </li>)}</ol>
-            </section>}
-            <h4 style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 12 }}>
-              Chi tiết bài làm từng câu
-            </h4>
-            {(selectedAttempt.questions || []).map((q, idx) => (
-              <Card
-                key={q.question_id}
-                size="small"
-                className="app-card"
-                style={{
-                  marginBottom: 12,
-                  borderColor: q.is_correct ? 'var(--success-border)' : 'var(--danger-border)',
-                }}
-              >
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    marginBottom: 8,
-                  }}
-                >
-                  <strong style={{ color: 'var(--text-primary)' }}>
-                    Câu {idx + 1} ({q.score_earned} / {q.max_score} điểm)
-                  </strong>
-                  <span className={`app-pill ${q.is_correct ? 'app-pill--green' : 'app-pill--red'}`}>
-                    {q.is_correct ? 'Đúng' : 'Sai'}
-                  </span>
-                </div>
-
-                <MathContent content={q.content} />
-
-                <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {q.options.map((opt) => {
-                    const isSelected = opt.id === q.selected_option_id;
-                    const isAnswer = opt.is_correct;
-                    const boxCls = isAnswer
-                      ? 'option-mini-box is-correct'
-                      : isSelected
-                      ? 'option-mini-box is-wrong'
-                      : 'option-mini-box';
-                    return (
-                      <div key={opt.id} className={boxCls}>
-                        <div style={{ minWidth: 0, flex: 1 }}>
-                          <strong>{opt.display_label}. </strong>
-                          <MathContent content={opt.content} />
-                        </div>
-                        <Space size={6} style={{ flexShrink: 0 }}>
-                          {isSelected && <span className="app-pill app-pill--blue">Thí sinh chọn</span>}
-                          {isAnswer && <span className="app-pill app-pill--green">Đáp án đúng</span>}
-                        </Space>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {q.explanation && (
-                  <div className="explanation-box">
-                    <strong>Lời giải: </strong>
-                    <MathContent content={q.explanation} />
-                  </div>
-                )}
-              </Card>
-            ))}
-          </div>
-        )}
-      </Modal>
+        statusLabel={selectedAttempt?.status !== 'cancelled' && selectedAttempt?.intervention
+          ? proctorEventLabel(selectedAttempt.intervention.action)
+          : ATTEMPT_STATUS_META[selectedAttempt?.status]?.label || selectedAttempt?.status}
+        onClose={closeAttemptDetail}
+      />
     </div>
   );
 }

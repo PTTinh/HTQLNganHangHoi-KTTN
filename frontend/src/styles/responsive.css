@@ -158,10 +158,6 @@
     display: none;
   }
 
-  .ant-picker-dropdown .ant-picker-datetime-panel {
-    flex-direction: column;
-  }
-
   .exam-question-heading,
   .exam-question-navigation {
     flex-wrap: wrap;

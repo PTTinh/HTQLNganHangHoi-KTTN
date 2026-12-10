@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Button,
   Alert,
-  Spin,
   Empty,
   Input,
   Modal,
@@ -10,6 +9,7 @@ import {
 } from 'antd';
 import {
   ArrowRightOutlined,
+  DownOutlined,
   HistoryOutlined,
   LockOutlined,
   ReloadOutlined,
@@ -25,8 +25,9 @@ import { enterExamWithRules } from '../../utils/enterExam';
 const isUnavailable = exam => !exam.can_take && !exam.can_resume &&
     (exam.status === 'closed' || (exam.start_time && dayjs(exam.start_time).isAfter(dayjs())) ||
       (exam.end_time && dayjs(exam.end_time).isBefore(dayjs())));
-const hasSubmitted = exam => exam.attempts_history?.some(({ status }) =>
-  ['submitted', 'auto_submitted', 'violated'].includes(status));
+const isCompletedAttempt = ({ status }) => ['submitted', 'auto_submitted', 'violated'].includes(status);
+const hasSubmitted = (exam) => exam.attempts_history?.some(isCompletedAttempt);
+const PAGE_SIZE = 6;
 
 export default function StudentExamsPage() {
   const navigate = useNavigate();
@@ -35,10 +36,13 @@ export default function StudentExamsPage() {
   const [error, setError] = useState('');
 
   const [examCodeInput, setExamCodeInput] = useState('');
+  const [joinOpen, setJoinOpen] = useState(false);
+  const [joinError, setJoinError] = useState('');
   const [joiningByCode, setJoiningByCode] = useState(false);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [historyExam, setHistoryExam] = useState(null);
 
   const fetchAllExams = useCallback(async () => {
@@ -64,30 +68,34 @@ export default function StudentExamsPage() {
   }, [fetchAllExams]);
 
   const handleJoinByCode = async () => {
+    if (joiningByCode) return;
     const code = examCodeInput.trim().toUpperCase();
     if (!code) {
-      message.warning('Vui lòng nhập mã phòng thi.');
+      setJoinError('Vui lòng nhập mã phòng thi.');
       return;
     }
 
     setJoiningByCode(true);
+    setJoinError('');
     try {
       const res = await api.post('/student/exams/find-by-code', { exam_code: code });
       const ex = res.data?.exam;
       if (!ex) {
-        message.error('Không tìm thấy đề thi với mã này.');
+        setJoinError('Không tìm thấy đề thi với mã này.');
         return;
       }
 
       if (ex.can_resume || ex.can_take) {
+        setJoinOpen(false);
         enterExam(ex);
       } else if (ex.latest_attempt?.id && ex.latest_attempt.status !== 'in_progress') {
+        setJoinOpen(false);
         navigate(`/student/exam-result/${ex.latest_attempt.id}`);
       } else {
-        message.warning('Đề thi hiện không trong thời gian mở.');
+        setJoinError('Đề thi hiện không trong thời gian mở.');
       }
     } catch (err) {
-      message.error(err.response?.data?.message || 'Không tìm thấy kỳ thi phù hợp.');
+      setJoinError(err.response?.data?.message || 'Không tìm thấy kỳ thi phù hợp.');
     } finally {
       setJoiningByCode(false);
     }
@@ -187,7 +195,7 @@ export default function StudentExamsPage() {
     },
     {
       title: '',
-      key: 'action',
+      key: 'actions',
       width: 110,
       align: 'right',
       render: (_, row) =>
@@ -218,81 +226,188 @@ export default function StudentExamsPage() {
     },
   ];
 
+  const examColumns = [
+    {
+      title: 'Kỳ thi', key: 'exam', width: '26%',
+      render: (_, exam) => (
+        <div>
+          <strong className="student-exam-row-title">{exam.title}</strong>
+          <div className="student-exam-secondary">
+            <span>{exam.classroom_name || exam.subject?.name || 'Thi tự do'}</span>
+            {exam.exam_code && <span> · {exam.exam_code}</span>}
+            {exam.has_password && <LockOutlined className="student-exam-lock" aria-label="Có mật khẩu" title="Có mật khẩu" />}
+          </div>
+        </div>
+      ),
+    },
+    {
+      title: 'Hạn thi', key: 'deadline', width: '16%',
+      render: (_, exam) => (
+        <div>
+          {exam.end_time ? <time dateTime={exam.end_time}>{formatDate(exam.end_time)}</time> : 'Không giới hạn'}
+          <div className="student-exam-secondary">{exam.duration_minutes} phút</div>
+        </div>
+      ),
+    },
+    {
+      title: 'Lượt thi', key: 'attempts', align: 'center', width: '9%',
+      render: (_, exam) => `${exam.my_attempts_count ?? 0}/${exam.max_attempts === 0 ? '∞' : exam.max_attempts}`,
+    },
+    {
+      title: 'Điểm gần nhất', key: 'score', align: 'center', width: '12%',
+      render: (_, exam) => {
+        const latest = exam.latest_attempt?.status === 'in_progress'
+          ? exam.attempts_history?.find(isCompletedAttempt)
+          : exam.latest_attempt;
+        if (latest && exam.review_mode === 'no_review') return <span className="student-exam-secondary">Ẩn</span>;
+        return latest?.total_score != null
+          ? <strong>{Number(latest.total_score).toLocaleString('vi-VN', { maximumFractionDigits: 2 })}</strong>
+          : <span className="student-exam-secondary">—</span>;
+      },
+    },
+    {
+      title: 'Trạng thái', key: 'status', width: '13%',
+      render: (_, exam) => {
+        const [label, color] = examStatus(exam);
+        const opensLater = !exam.can_take && !exam.latest_attempt && exam.start_time && dayjs(exam.start_time).isAfter(dayjs());
+        return (
+          <div>
+            <span className={`app-pill app-pill--wrap app-pill--${color}`}><span className="app-pill-dot" />{label}</span>
+            {opensLater && <div className="student-exam-secondary">Mở lúc {formatDate(exam.start_time)}</div>}
+          </div>
+        );
+      },
+    },
+    {
+      title: 'Thao tác', key: 'actions',
+      render: (_, exam) => {
+        const latest = exam.latest_attempt;
+        const hasCancelled = exam.attempts_history?.some(({ status }) => status === 'cancelled');
+        return (
+          <div className="student-exam-row-actions">
+            {(exam.can_resume || exam.can_take) && <Button type="primary" onClick={() => enterExam(exam)}>
+              {exam.can_resume ? 'Tiếp tục' : hasCancelled ? 'Vào thi lại' : 'Vào thi'}
+            </Button>}
+            {latest?.id && latest.status !== 'in_progress' && (
+              <button type="button" className="student-exam-link" onClick={() => navigate('/student/exam-result/' + latest.id)}>
+                Xem biên nhận
+              </button>
+            )}
+            {exam.attempts_history?.length > 0 && (
+              <button type="button" className="student-exam-link" onClick={() => setHistoryExam(exam)}>
+                <HistoryOutlined aria-hidden="true" /> Lịch sử
+              </button>
+            )}
+          </div>
+        );
+      },
+    },
+  ];
+
   return (
     <div className="student-page student-exams">
       <PageHeader
         title="Kỳ thi trực tuyến"
-        subtitle="Kỳ thi của lớp và kỳ thi bạn đã tham gia bằng mã phòng."
         extra={
-          <Button icon={<ReloadOutlined />} loading={loading} onClick={fetchAllExams}>
-            Làm mới
-          </Button>
+          <div className="student-exam-header-actions">
+            <Button icon={<ArrowRightOutlined aria-hidden="true" />} onClick={() => { setJoinError(''); setJoinOpen(true); }}>
+              Vào bằng mã phòng
+            </Button>
+            <Button icon={<ReloadOutlined />} aria-label="Làm mới danh sách kỳ thi" loading={loading} onClick={fetchAllExams} />
+          </div>
         }
       />
 
-      <section className="app-card kttn-filter-card kttn-entry-card" aria-label="Vào thi nhanh">
-        <label htmlFor="student-exam-code">Vào thi nhanh bằng mã phòng</label>
-        <form className="kttn-entry-row" onSubmit={event => { event.preventDefault(); void handleJoinByCode(); }}>
-          <Input id="student-exam-code" placeholder="Nhập mã phòng" value={examCodeInput}
-            onChange={event => setExamCodeInput(event.target.value.toUpperCase())} />
-          <Button type="primary" htmlType="submit" loading={joiningByCode} icon={<ArrowRightOutlined />}>Vào thi</Button>
-        </form>
-      </section>
-
-      <div className="app-card kttn-filter-card kttn-exam-filter">
-        <div><label htmlFor="student-exam-search">Tìm kỳ thi</label>
-          <Input id="student-exam-search" allowClear prefix={<SearchOutlined />} placeholder="Tên kỳ thi, mã phòng hoặc lớp"
-            value={searchTerm} onChange={event => setSearchTerm(event.target.value)} />
-        </div>
-        <div>
-          <div className="kttn-filter-label">Tiến độ</div>
-          <div className="filter-pills" role="group" aria-label="Lọc theo tiến độ">
-            {[
-              ['all', 'Tất cả', counts.all], ['not_started', 'Chưa làm', counts.notStarted],
-              ['in_progress', 'Đang làm', counts.inProgress], ['completed', 'Đã nộp', counts.completed],
-              ['unavailable', 'Chưa mở / Hết hạn', exams.filter(isUnavailable).length],
-            ].map(([key, label, count]) => (
-              <button type="button" key={key} className={statusFilter === key ? 'filter-pill-btn is-active' : 'filter-pill-btn'}
-                aria-pressed={statusFilter === key} aria-label={label + ' (' + count + ')'} onClick={() => setStatusFilter(key)}>{label}</button>
-            ))}
-          </div>
+      <div className="student-exam-toolbar">
+        <Input
+          aria-label="Tìm kỳ thi"
+          allowClear
+          prefix={<SearchOutlined aria-hidden="true" />}
+          placeholder="Tìm theo tên kỳ thi, mã phòng hoặc lớp"
+          value={searchTerm}
+          onChange={(event) => { setSearchTerm(event.target.value); setVisibleCount(PAGE_SIZE); }}
+        />
+        <div className="filter-pills" role="group" aria-label="Lọc theo tiến độ">
+          {[
+            ['all', 'Tất cả', counts.all], ['not_started', 'Chưa làm', counts.notStarted],
+            ['in_progress', 'Đang làm', counts.inProgress], ['completed', 'Đã nộp', counts.completed],
+            ['unavailable', 'Chưa mở / Hết hạn', exams.filter(isUnavailable).length],
+          ].map(([key, label, count]) => (
+            <button type="button" key={key} className={statusFilter === key ? 'filter-pill-btn is-active' : 'filter-pill-btn'}
+              aria-pressed={statusFilter === key} aria-label={label + ' (' + count + ')'}
+              onClick={() => { setStatusFilter(key); setVisibleCount(PAGE_SIZE); }}>
+              {label}
+            </button>
+          ))}
         </div>
       </div>
 
-      {error ? <Alert type="error" showIcon title={error} action={<Button onClick={fetchAllExams}>Thử lại</Button>} />
-        : <Spin spinning={loading}>
-          {filteredExams.length ? (
-            <div className="kttn-exam-grid">
-              {filteredExams.map(exam => {
-                const [label, color] = examStatus(exam);
-                const latest = exam.latest_attempt;
-                const inProgress = latest?.status === 'in_progress';
-                const canView = !inProgress && latest?.id;
-                const hasCancelled = exam.attempts_history?.some(({ status }) => status === 'cancelled');
-                return <article className="app-card kttn-exam-card" key={exam.id}>
-                  <div className="kttn-exam-kicker"><span>{exam.classroom_name || exam.subject?.name || 'Thi tự do'}</span>
-                    <span className={'app-pill app-pill--' + color}><span className="app-pill-dot" />{label}</span>
-                  </div>
-                  <h2>{exam.title}</h2>
-                  <div className="kttn-exam-facts"><span>Hạn thi {formatDate(exam.end_time)}</span><span>{exam.duration_minutes} phút</span></div>
-                  <div className="kttn-exam-facts">
-                    <span>Lượt {exam.my_attempts_count ?? 0}/{exam.max_attempts === 0 ? '∞' : exam.max_attempts}</span>
-                    <code>{exam.exam_code}</code>{exam.has_password && <span><LockOutlined /> Có mật khẩu</span>}
-                  </div>
-                  {canView && exam.review_mode !== 'no_review' && latest.total_score != null && <p>Điểm lượt gần nhất <strong>{Number(latest.total_score).toLocaleString('vi-VN')}</strong></p>}
-                  <div className="kttn-exam-actions">
-                    {(exam.can_resume || exam.can_take) && <Button type="primary" onClick={() => enterExam(exam)}>{exam.can_resume ? 'Tiếp tục' : hasCancelled ? 'Vào thi lại' : 'Vào thi'}</Button>}
-                    {canView && <Button onClick={() => navigate('/student/exam-result/' + latest.id)}>Xem biên nhận</Button>}
-                    {exam.attempts_history?.length > 0 && <Button type="text" icon={<HistoryOutlined />} onClick={() => setHistoryExam(exam)}>Lịch sử</Button>}
-                    {!inProgress && !exam.can_take && !latest && exam.start_time && dayjs(exam.start_time).isAfter(dayjs()) &&
-                      <span>Mở lúc {formatDate(exam.start_time)}</span>}
-                  </div>
-                </article>;
-              })}
+      {error ? (
+        <Alert type="error" showIcon title={error} action={<Button onClick={fetchAllExams}>Thử lại</Button>} />
+      ) : (
+        <>
+          <section className="app-card student-exam-list" aria-label="Danh sách kỳ thi">
+            <RecordTable
+              className="app-table student-exam-table"
+              columns={examColumns}
+              dataSource={filteredExams.slice(0, visibleCount)}
+              rowKey="id"
+              loading={loading}
+              pagination={false}
+              tableLayout="fixed"
+              mobileRender={(_, cell) => (
+                <>
+                  <div className="student-exam-mobile-heading">{cell('exam')}{cell('status')}</div>
+                  <dl>
+                    <div><dt>Hạn thi</dt><dd>{cell('deadline')}</dd></div>
+                    <div><dt>Lượt thi</dt><dd>{cell('attempts')}</dd></div>
+                    <div><dt>Điểm gần nhất</dt><dd>{cell('score')}</dd></div>
+                  </dl>
+                  {cell('actions')}
+                </>
+              )}
+              locale={{
+                emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
+                  description={exams.length ? 'Không tìm thấy kỳ thi phù hợp.' : 'Bạn chưa được giao hoặc tham gia kỳ thi nào.'} />,
+              }}
+            />
+          </section>
+          {filteredExams.length > visibleCount && (
+            <div className="student-exam-more">
+              <Button color="primary" variant="outlined" icon={<DownOutlined aria-hidden="true" />} iconPlacement="end"
+                onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}>
+                Xem thêm kỳ thi
+              </Button>
             </div>
-          ) : !loading && <Empty className="app-card kttn-filter-card" image={Empty.PRESENTED_IMAGE_SIMPLE}
-            description={exams.length ? 'Không tìm thấy kỳ thi phù hợp.' : 'Bạn chưa được giao hoặc tham gia kỳ thi nào.'} />}
-        </Spin>}
+          )}
+        </>
+      )}
+
+      <Modal
+        title="Vào thi bằng mã phòng"
+        open={joinOpen}
+        onCancel={() => { if (!joiningByCode) setJoinOpen(false); }}
+        onOk={handleJoinByCode}
+        confirmLoading={joiningByCode}
+        okText="Vào thi"
+        cancelText="Hủy"
+      >
+        <label className="student-exam-code-label" htmlFor="student-exam-code">Mã phòng thi</label>
+        <Input
+          id="student-exam-code"
+          placeholder="Nhập mã phòng"
+          autoFocus
+          autoComplete="off"
+          disabled={joiningByCode}
+          status={joinError ? 'error' : ''}
+          aria-invalid={Boolean(joinError)}
+          aria-describedby={joinError ? 'student-exam-code-error' : undefined}
+          value={examCodeInput}
+          onPressEnter={handleJoinByCode}
+          onChange={(event) => { setExamCodeInput(event.target.value.toUpperCase()); setJoinError(''); }}
+        />
+        {joinError && <p id="student-exam-code-error" className="kttn-text-danger" role="alert">{joinError}</p>}
+      </Modal>
 
       <Modal
         title={`Lịch sử làm bài: ${historyExam?.title || ''}`}

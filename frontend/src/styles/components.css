@@ -773,8 +773,6 @@
 .kttn-question-record[open] .kttn-question-arrow, .kttn-question-record details[open] .kttn-question-arrow { transform: rotate(180deg); }
 .kttn-question-record .teacher-question-preview { margin-top: 5px; }
 .kttn-question-record details[open] .teacher-question-preview { display: none; }
-.kttn-shortcuts { padding: 16px 20px; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-block: 18px 0; }
-:where(.kttn-shortcuts) > strong { margin-right: 8px; }
 .kttn-kpis .kpi-card { min-height: 115px; display: flex; align-items: flex-start; padding: 18px 20px; }
 .kttn-kpis .kpi-icon { display: none; }
 .kttn-kpis .kpi-body { display: flex; flex-direction: column; }
@@ -825,7 +823,11 @@
 .kttn-exam-password label { font-weight: 600; display: block; margin-bottom: 7px; }
 .kttn-practice-progress { font-size: 13px; font-weight: 600; }
 @media (max-width: 767px) {
-  .kttn-dashboard-hero { padding: 22px; }
+  .kttn-dashboard-hero {
+    padding: 22px;
+    background-image: linear-gradient(90deg, var(--sidebar-bg-start), rgb(19 40 60 / 80%)), url('../assets/study-desk.webp');
+  }
+  .kttn-dashboard-hero > div { overflow-wrap: anywhere; }
   .kttn-student-dashboard { grid-template-columns: minmax(0, 1fr); }
   .kttn-exam-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .kttn-practice-progress { display: none; }

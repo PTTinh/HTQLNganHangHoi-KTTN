@@ -19,11 +19,10 @@ import {
 } from '@ant-design/icons';
 import api from '../../api/client';
 import MathContent from '../../components/MathContent';
-import PageHeader from '../../components/PageHeader';
+import ExamResultReceipt from '../../components/ExamResultReceipt';
 import { useAuthStore } from '../../stores/authStore';
 import { draftKeyFor } from '../../utils/examSession';
 import { enterExamWithRules } from '../../utils/enterExam';
-import { activityLabel, decisionLabel } from '../../utils/examActivity';
 
 export default function ExamResultPage() {
   const { attemptId } = useParams();
@@ -131,119 +130,20 @@ export default function ExamResultPage() {
     );
   }
 
-  const pendingQuestions = Object.keys({ ...retainedDraft?.pending, ...retainedDraft?.review });
-  const receipt = <>
-    {pendingQuestions.length > 0 && <div role="alert" className="soft-banner soft-banner--amber">
-      <div>Còn {pendingQuestions.length} câu trên thiết bị chưa được xác nhận. Bản nháp được giữ để đối chiếu với giám thị.
-        <details><summary>Xem các câu cần đối chiếu</summary>
-          {pendingQuestions.map((id) => retainedDraft.order?.[id] ? 'Câu ' + retainedDraft.order[id] : 'Mã câu #' + id).join(', ')}
-        </details>
-      </div>
-    </div>}
-    {(result.intervention || result.violation_events?.length > 0) && <Card className="app-card" style={{ marginBottom: 16 }}
-      title={result.intervention ? decisionLabel(result.intervention.action) : 'Nhật ký hoạt động phòng thi'}>
-      {result.intervention && <>
-        <p>Giám thị xử lý lúc {new Date(result.intervention.handled_at).toLocaleString('vi-VN')}.</p>
-        <p>{result.intervention.reason || 'Lượt này chưa có lý do công khai được lưu.'}</p>
-      </>}
-      <p>Số cảnh báo được tính <strong>{result.violation_count}</strong></p>
-      {result.violation_events?.length > 0 && <details><summary>Xem {result.violation_events.length} hoạt động gần nhất</summary>
-        <ul>{result.violation_events.map((event, index) => <li key={index}>
-          {new Date(event.detected_at).toLocaleString('vi-VN')} · {activityLabel(event.violation_type)} · {event.counted ? 'Tính cảnh báo' : 'Tham khảo'}
-        </li>)}</ul></details>}
-    </Card>}
-  </>;
-
-  if (result.status === 'cancelled') {
-    return (
-      <div className="student-page student-result">
-        <PageHeader title={result.exam_title} subtitle={`Lượt ${result.attempt_number} · Đã hủy`} />
-        {receipt}
-        <Card className="app-card">
-          <p role="status">Giáo viên đã hủy lượt thi này lúc {new Date(result.cancelled_at).toLocaleString('vi-VN')}. Lượt này được giữ trong lịch sử và không tính điểm.</p>
-          {!result.can_take && !result.can_resume && <p>Chỉ có thể vào lượt mới khi kỳ thi còn mở, tài khoản còn quyền dự thi và còn lượt hợp lệ.</p>}
-          <Space wrap>
-            <Button onClick={() => navigate('/student/exams')}>Về danh sách kỳ thi</Button>
-            {(result.can_take || result.can_resume) && <Button type="primary" onClick={() => enterExamWithRules({ ...result, id: result.exam_id, title: result.exam_title }, navigate)}>
-              {result.can_resume ? 'Tiếp tục lượt đang làm' : 'Vào thi lại'}
-            </Button>}
-          </Space>
-        </Card>
-      </div>
-    );
-  }
-
-  const isViolated = result.status === 'violated';
-  const isAutoSubmitted = result.status === 'auto_submitted';
-  const blankCount = result.questions?.filter(q => q.selected_option_id == null).length;
-  const wrongCount = Math.max(0, (result.total_questions || 0) - (result.correct_count || 0) - (blankCount || 0));
+  const cancelled = result.status === 'cancelled';
+  const blankCount = result.questions?.filter((question) => question.selected_option_id == null).length ?? 0;
+  const wrongCount = Math.max(0, (result.total_questions || 0) - (result.correct_count || 0) - blankCount);
 
   return (
     <div className="student-page student-result">
-      <PageHeader
-        title={result.exam_title || "Kết quả bài thi"}
-        subtitle={[result.intervention ? decisionLabel(result.intervention.action) : isViolated ? "Đình chỉ" : "Đã nộp", "Lượt " + result.attempt_number, result.exam_code].filter(Boolean).join(" · ")}
-        backText="Về danh sách kỳ thi"
+      <ExamResultReceipt
+        result={result}
+        draft={retainedDraft}
         onBack={() => navigate('/student/exams')}
+        onRetake={() => enterExamWithRules({ ...result, id: result.exam_id, title: result.exam_title }, navigate)}
       />
 
-      <div role="status" className="soft-banner soft-banner--green" style={{ marginBottom: 16 }}>
-        <span>Mã lượt thi <strong>#{result.attempt_id}</strong> · Máy chủ xác nhận lúc {result.submitted_at ? new Date(result.submitted_at).toLocaleString('vi-VN') : 'đang xử lý'}</span>
-      </div>
-      {receipt}
-
-      <Card
-        className="app-card student-result-summary kttn-result"
-        styles={{ body: { padding: 0 } }}
-        style={{ marginBottom: 24, overflow: 'hidden' }}
-      >
-        <div className="kttn-result-body">
-          {isViolated && !result.intervention ? (
-            <div className="soft-banner soft-banner--red" style={{ marginTop: 18, textAlign: 'left' }}>
-              <div style={{ fontWeight: 700, marginBottom: 2 }}>
-                Bài thi đã được thu theo quyết định hoặc chính sách của kỳ thi.
-              </div>
-              <div style={{ fontSize: 13 }}>
-                Hệ thống ghi nhận {result.violation_count} cảnh báo được tính theo quy chế của đề.
-              </div>
-            </div>
-          ) : null}
-
-          {isAutoSubmitted ? (
-            <div className="soft-banner soft-banner--amber" style={{ marginTop: 18, textAlign: 'left' }}>
-              <div style={{ fontWeight: 700, marginBottom: 2 }}>
-                Hết thời gian làm bài · Hệ thống đã tự động nộp bài
-              </div>
-              <div style={{ fontSize: 13 }}>
-                Tất cả các đáp án đã lưu của bạn đều được ghi nhận đầy đủ khi hết giờ.
-              </div>
-            </div>
-          ) : null}
-
-          {result.can_view_score ? (
-            <dl className="kttn-result-stats">
-              <div className="kttn-result-score">
-                <dt>Điểm</dt><dd>{result.total_score != null ? Number(result.total_score).toLocaleString('vi-VN', { minimumFractionDigits: 2 }) : '—'}</dd>
-                <span>Thang {result.total_score_scale}</span>
-              </div>
-              {result.can_view_details && <>
-                <div><dt>Câu đúng</dt><dd className="kttn-text-success">{result.correct_count}</dd></div>
-                <div><dt>Câu sai</dt><dd className="kttn-text-danger">{wrongCount}</dd></div>
-                <div><dt>Bỏ trống</dt><dd>{blankCount ?? '—'}</dd></div>
-              </>}
-            </dl>
-          ) : (
-            <div className="soft-banner soft-banner--blue" style={{ textAlign: 'left' }}>
-              <div style={{ fontWeight: 700, marginBottom: 2 }}>Chế độ bảo mật đề thi</div>
-              <div style={{ fontSize: 13.5 }}>
-                Giáo viên đã cấu hình không hiển thị điểm số và đáp án ngay sau khi nộp.
-              </div>
-            </div>
-          )}
-        </div>
-      </Card>
-
-      {result.can_view_details ? (
+      {!cancelled && result.can_view_details ? (
         <div>
           <div
             style={{
@@ -271,7 +171,7 @@ export default function ExamResultPage() {
                 Đáp án & Lời giải chi tiết
               </h2>
               <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-                {result.total_questions} câu hỏi · {result.correct_count} đúng · {wrongCount} sai
+                {result.total_questions} câu hỏi · {result.correct_count} đúng · {wrongCount} sai · {blankCount} bỏ trống
               </div>
             </div>
 
@@ -422,12 +322,12 @@ export default function ExamResultPage() {
             </div>
           )}
         </div>
-      ) : (
+      ) : !cancelled && result.can_view_score && (
         <Card className="app-card" styles={{ body: { padding: 24, textAlign: 'center' } }}>
           <div style={{ color: 'var(--text-secondary)', fontSize: 14 }}>
             {result.review_mode === 'after_closed'
               ? 'Bạn có thể xem đáp án khi kỳ thi kết thúc.'
-              : result.can_view_score ? 'Kỳ thi này chỉ cho phép xem điểm.' : 'Kết quả bài thi được ẩn theo cài đặt của kỳ thi.'}
+              : 'Kỳ thi này chỉ cho phép xem điểm.'}
           </div>
         </Card>
       )}

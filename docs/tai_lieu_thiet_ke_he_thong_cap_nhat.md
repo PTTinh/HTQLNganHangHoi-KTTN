@@ -1082,6 +1082,7 @@ Laravel liệt kê **116 mục route** bằng `php artisan route:list --path=api
 * `GET /api/student/practice/mistakes` — Xem Sổ tay câu hỏi sai (Mistake Notebook).
 * `POST /api/student/practice/parse-file` — Bóc tách file `.docx`/`.pdf` để tạo bộ đề tự ôn tập.
 * `GET|POST /api/student/practice/decks`, `GET|PUT|DELETE /api/student/practice/decks/{id}`, `POST /api/student/practice/decks/{id}/submit` — Quản lý và làm bài trên bộ đề tự ôn tập cá nhân.
+* **Bộ đề của tôi** hiển thị danh sách và chi tiết bộ đề đang chọn. Trên điện thoại, chi tiết mở dưới dòng được chọn. Chọn **Tạo từ file** để nhập Word hoặc PDF, hoặc chọn một bộ đề để luyện tập, sửa hay xóa. Ô tìm kiếm truyền tham số `search` để lọc các bộ đề của sinh viên theo tên đề hoặc tên tệp trước khi phân trang.
 
 ---
 
@@ -1096,10 +1097,10 @@ Laravel liệt kê **116 mục route** bằng `php artisan route:list --path=api
   * `components/import/{ExamReviewCard,ExamTextEditor}.jsx` & `utils/examTextParser.js`: Bộ thẻ rà soát câu hỏi tương tác, trình soạn thảo văn bản đề thi trực tiếp trên nền CodeMirror 6 và bộ phân tích/đồng bộ hai chiều thời gian thực.
 * **Tài khoản (`pages/auth/`).** `RegisterPage.jsx` cho chọn vai trò, `AccountRecoveryPage.jsx` phục vụ xác minh email và khôi phục mật khẩu. `ProfilePage.jsx` hỗ trợ đổi email, đổi mật khẩu và thu hồi phiên khác.
 * **Các trang Quản trị viên (`pages/admin/`):**
-  * `AdminDashboardPage.jsx`: Biểu đồ xu hướng thi 7 ngày, phân bố trạng thái bài thi, giám sát ca thi trực tiếp.
-  * `UsersPage.jsx`: Duyệt giáo viên đã xác minh email, quản lý tài khoản, khóa/mở khóa hàng loạt, đặt lại mật khẩu, tải mẫu và import Excel.
-  * `SubjectsPage.jsx`: Quản lý danh mục môn học.
-  * `AdminSystemPage.jsx`: 4 tab chuyên biệt gồm Kiểm duyệt câu hỏi kho chung, Lớp học toàn trường, Nhật ký an ninh (`Audit Logs`), và Cấu hình tham số hệ thống.
+  * `AdminDashboardPage.jsx`: Biểu đồ xu hướng thi 7 ngày, phân bố trạng thái bài thi và giám sát ca thi trực tiếp. **Lối tắt quản lý** trình bày các mục dạng lưới. Lối tắt **Kiểm duyệt kho chung** mở trực tiếp mục duyệt câu hỏi.
+  * `UsersPage.jsx`: Duyệt giáo viên đã xác minh email, quản lý tài khoản, khóa/mở khóa hàng loạt, đặt lại mật khẩu, tải mẫu và nhập Excel. Trên điện thoại, mở **Bộ lọc** hoặc **Chọn nhiều** ngay dưới ô tìm kiếm. Menu **⋮** chứa thao tác của từng tài khoản.
+  * `SubjectsPage.jsx`: Quản lý danh mục môn học. Trên điện thoại, mỗi dòng hiển thị mã môn, số lớp và số chuyên đề. Bấm **Chi tiết** để xem mô tả.
+  * `AdminSystemPage.jsx`: Kiểm duyệt câu hỏi kho chung, lớp học toàn trường, nhật ký an ninh và cấu hình hệ thống. Trên điện thoại, trang mở ở **Lớp học toàn trường**, có danh sách chọn mục và nút mở nhanh **Nhật ký & Vi phạm**. Mỗi thẻ lớp có giáo viên phụ trách, sĩ số, số đề và nút **Đổi giáo viên**.
 * **Các trang Giáo viên (`pages/teacher/`):**
   * `TeacherDashboardPage.jsx`: Tổng quan giảng dạy, biểu đồ phổ điểm, duyệt nhanh học sinh và trả lời phản hồi câu hỏi.
   * `ClassroomsPage.jsx`: Quản lý lớp học, thành viên, cấu hình duyệt tự động/thủ công và xem/xuất **Sổ điểm tổng hợp (Gradebook)**.

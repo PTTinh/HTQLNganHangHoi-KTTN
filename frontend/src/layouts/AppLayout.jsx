@@ -168,6 +168,7 @@ export default function AppLayout() {
   };
 
   const breadcrumbTitle = getPageTitle(location.pathname);
+  const compactAdminHeader = isMobile && ['/admin/users', '/admin/subjects', '/admin/system'].includes(location.pathname.replace(/\/$/, ''));
   const parentPath = /^\/teacher\/exams\/(create|.+\/(edit|report))$/.test(location.pathname)
     ? '/teacher/exams'
     : location.pathname.startsWith('/student/exam-result/') ? '/student/exams' : null;
@@ -314,7 +315,7 @@ export default function AppLayout() {
       </Drawer>
 
       <Layout style={{ background: 'var(--bg-canvas)', minWidth: 0 }}>
-        <Header className="app-header">
+        <Header className={`app-header${compactAdminHeader ? ' admin-compact-header' : ''}`}>
           <div className="app-header-left">
             <button
               type="button"
@@ -335,7 +336,7 @@ export default function AppLayout() {
           </div>
 
           <div className="app-header-right">
-            <ColorModeControl />
+            <ColorModeControl iconOnly={compactAdminHeader} />
 
             <Dropdown menu={{ items: userDropdownItems }} trigger={['click']} placement="bottomRight">
               <button

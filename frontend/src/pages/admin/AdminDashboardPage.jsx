@@ -7,9 +7,11 @@ import {
   FileSearchOutlined,
   ReadOutlined,
   ReloadOutlined,
+  RightOutlined,
+  SafetyCertificateOutlined,
   TeamOutlined,
 } from '@ant-design/icons';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   ResponsiveContainer,
   BarChart,
@@ -76,10 +78,26 @@ export default function AdminDashboardPage() {
     return () => clearTimeout(load);
   }, [fetchStats]);
 
-  if (loading && !data) {
+  const header = (
+    <PageHeader
+      title="Tổng quan hệ thống"
+      subtitle="Tình hình tài khoản, lớp học và lượt thi toàn trường."
+      extra={data && <Button icon={<ReloadOutlined />} loading={loading} onClick={fetchStats}>Tải lại</Button>}
+    />
+  );
+
+  const loadError = error && (
+    <div role="alert" className="soft-banner soft-banner--red" style={{ marginBottom: 18 }}>
+      <span>{error}{data && ' Đang hiển thị dữ liệu của lần tải thành công gần nhất.'}</span>
+      <Button size="small" onClick={fetchStats}>Thử lại</Button>
+    </div>
+  );
+
+  if (!data) {
     return (
-      <div style={{ textAlign: 'center', padding: 80 }}>
-        <Spin size="large" />
+      <div className="admin-page admin-dashboard">
+        {header}
+        {loading ? <div style={{ textAlign: 'center', padding: 80 }}><Spin size="large" /></div> : loadError}
       </div>
     );
   }
@@ -90,7 +108,7 @@ export default function AdminDashboardPage() {
     recent_attempts,
     attempt_trends,
     live_exams,
-  } = data || {};
+  } = data;
   const hasLiveExams = Boolean(live_exams?.length);
 
   const liveExamColumns = [
@@ -188,22 +206,8 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="admin-page admin-dashboard">
-      <PageHeader
-        title="Tổng quan hệ thống"
-        subtitle="Tình hình tài khoản, lớp học và lượt thi toàn trường."
-        extra={
-          <Button icon={<ReloadOutlined />} loading={loading} onClick={fetchStats}>Tải lại</Button>
-        }
-      />
-
-      {error && data && (
-        <div role="alert" className="soft-banner soft-banner--red" style={{ marginBottom: 18 }}>
-          <span>{error}</span>
-          <Button size="small" onClick={fetchStats}>
-            Thử lại
-          </Button>
-        </div>
-      )}
+      {header}
+      {loadError}
 
       <Row className="admin-summary-grid kttn-kpis" gutter={[16, 16]}>
         <Col xs={24} sm={12} lg={6}>
@@ -224,7 +228,7 @@ export default function AdminDashboardPage() {
             value={stats?.classrooms || 0}
             label="Lớp học đang mở"
             sub="Lớp đang hoạt động trên hệ thống"
-            onClick={() => navigate('/admin/subjects')}
+            onClick={() => navigate('/admin/system?tab=classrooms')}
           />
         </Col>
 
@@ -235,7 +239,7 @@ export default function AdminDashboardPage() {
             value={stats?.pending_public_questions || 0}
             label="Câu hỏi chờ duyệt"
             sub={`Kho chung: ${(stats?.public_questions || 0).toLocaleString('vi-VN')} · Chờ duyệt: ${stats?.pending_public_questions || 0}`}
-            onClick={() => navigate('/teacher/questions')}
+            onClick={() => navigate('/admin/system?tab=questions')}
           />
         </Col>
 
@@ -251,11 +255,22 @@ export default function AdminDashboardPage() {
         </Col>
       </Row>
 
-      <nav className="app-card kttn-shortcuts" aria-label="Lối tắt quản lý">
-        <strong>Lối tắt quản lý</strong>
-        {[['Quản lý người dùng', '/admin/users'], ['Kiểm duyệt kho chung', '/admin/system'], ['Danh mục môn học', '/admin/subjects'], ['Danh sách kỳ thi', '/teacher/exams']].map(([label, path]) =>
-          <Button key={path} onClick={() => navigate(path)}>{label}</Button>
-        )}
+      <nav className="app-card admin-shortcuts" aria-labelledby="admin-shortcuts-title">
+        <h2 id="admin-shortcuts-title">Lối tắt quản lý</h2>
+        <div className="admin-shortcut-grid">
+          {[
+            ['Quản lý người dùng', '/admin/users', TeamOutlined],
+            ['Kiểm duyệt kho chung', '/admin/system?tab=questions', SafetyCertificateOutlined],
+            ['Danh mục môn học', '/admin/subjects', ReadOutlined],
+            ['Danh sách kỳ thi', '/teacher/exams', FileSearchOutlined],
+          ].map(([label, path, Icon]) => (
+            <Link className="admin-shortcut" key={path} to={path}>
+              <span className="admin-shortcut-icon"><Icon aria-hidden="true" /></span>
+              <span>{label}</span>
+              <RightOutlined className="admin-shortcut-chevron" aria-hidden="true" />
+            </Link>
+          ))}
+        </div>
       </nav>
 
       <Row gutter={[16, 16]} style={{ marginTop: 18 }}>
@@ -323,12 +338,7 @@ export default function AdminDashboardPage() {
             }
             styles={{ body: { padding: 0 } }}
           >
-            {!data && error ? (
-              <div className="admin-live-exams-notice" role="alert">
-                <span>{error}</span>
-                <Button size="small" onClick={fetchStats}>Thử lại</Button>
-              </div>
-            ) : !hasLiveExams ? (
+            {!hasLiveExams ? (
               <p className="admin-live-exams-notice">Hiện không có kỳ thi nào trong khung giờ mở.</p>
             ) : isMobile ? (
               <div className="mobile-data-list">

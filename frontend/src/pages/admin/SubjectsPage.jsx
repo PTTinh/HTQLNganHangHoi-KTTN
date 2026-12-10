@@ -1,7 +1,7 @@
 import RecordActions from '../../components/ui/RecordActions';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Card, Button, Input, Space, Modal, Form, message, Empty } from 'antd';
-import { PlusOutlined, SearchOutlined, MoreOutlined } from '@ant-design/icons';
+import { PlusOutlined, SearchOutlined, MoreOutlined, RightOutlined } from '@ant-design/icons';
 import api from '../../api/client';
 import RecordTable from '../../components/ui/RecordTable';
 import PageHeader from '../../components/PageHeader';
@@ -157,15 +157,18 @@ export default function SubjectsPage() {
 
       <Card className="app-card" styles={{ body: { padding: 0 } }}>
         <div className="kttn-filter-card">
-          <label htmlFor="subject-search">Tìm môn học</label>
+          <label htmlFor="subject-search">Tìm theo mã hoặc tên môn</label>
           <Input id="subject-search" placeholder="Mã hoặc tên môn" prefix={<SearchOutlined />}
             value={search} onChange={event => setSearch(event.target.value)} allowClear />
         </div>
         <RecordTable error={loadError} onRetry={fetchSubjects} headingKey="name"
           mobileRender={(record) => <>
-            <div className="record-heading"><h3>{record.name}</h3>{renderSubjectActions(record)}</div>
+            <div className="record-heading admin-record-heading"><h3>{record.name}</h3>{renderSubjectActions(record)}</div>
             <p className="record-secondary">{record.code} · {record.classrooms_count || 0} lớp · {record.question_categories_count || 0} chuyên đề</p>
-            <details><summary>Chi tiết</summary><p>{record.description || 'Chưa có mô tả'}</p></details>
+            <details className="admin-subject-description">
+              <summary>Chi tiết <RightOutlined aria-hidden="true" /></summary>
+              <p>{record.description || 'Chưa có mô tả'}</p>
+            </details>
           </>}
           className="app-table"
           dataSource={subjects}
@@ -178,7 +181,10 @@ export default function SubjectsPage() {
           }}
           pagination={{
             pageSize: 10,
-            showTotal: (total, range) => `Hiển thị ${range[0]}–${range[1]} / ${total} môn học`,
+            hideOnSinglePage: true,
+            showTotal: (total, range) => range[1] === total && range[0] === 1
+              ? `Hiển thị ${total} môn học`
+              : `Hiển thị ${range[0]}–${range[1]} / ${total} môn học`,
           }}
         />
       </Card>
